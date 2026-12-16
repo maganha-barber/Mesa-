@@ -8,7 +8,7 @@ import { SmoothScroll } from "@/components/landing/SmoothScroll";
 import { ScrollFx } from "@/components/landing/ScrollFx";
 import { Botao } from "@/components/landing/Botao";
 import { Precos } from "@/components/landing/Precos";
-import { AcentoReticula, Cruzes, Grao, Manchas, Pixels } from "@/components/landing/Decor";
+import { AcentoReticula, Cruzes, Grao, Manchas } from "@/components/landing/Decor";
 
 const atraso = (ms: number) => ({ "--atraso": `${ms}ms` }) as React.CSSProperties;
 const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://mesa-seven-theta.vercel.app";
@@ -115,7 +115,6 @@ export default async function Home() {
           <div className="mt-16 grid gap-14 md:grid-cols-3 md:gap-8">
             <div data-entra>
               <div className="relative flex aspect-[4/5] items-center justify-center bg-manga p-8">
-                <Pixels variante="escada" tam={26} cor="bg-white" className="absolute -right-[26px] -top-[26px]" />
                 <div className="w-[78%] rotate-[-3deg] rounded-[18px] bg-white p-6 text-center text-jabuticaba shadow-[0_24px_50px_-24px_rgba(58,18,48,0.6)] transition duration-500 hover:rotate-0">
                   <Logo className="text-2xl" />
                   <div className="mx-auto mt-4 w-[78%] [&>svg]:h-auto [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: qr }} />
@@ -129,7 +128,6 @@ export default async function Home() {
 
             <div data-entra style={atraso(90)}>
               <div className="relative flex aspect-[4/5] flex-col justify-center gap-3 bg-loucca p-6 text-jabuticaba md:p-7">
-                <Pixels variante="degrau" tam={26} cor="bg-manga" className="absolute -bottom-[26px] -left-[26px] rotate-180" />
                 <div className="rounded-[16px] bg-[#fff3d6] p-5">
                   <div className="flex items-center justify-between">
                     <span className="flex items-center gap-2 font-display text-2xl font-extrabold"><Acento className="w-6 text-manga-escura" /> Mesa 4</span>
@@ -153,7 +151,6 @@ export default async function Home() {
 
             <div data-entra style={atraso(180)}>
               <div className="relative flex aspect-[4/5] flex-col justify-center gap-3 bg-goiabada p-6 md:p-7">
-                <Pixels variante="quebra" tam={26} cor="bg-manga" className="absolute -left-[26px] -top-[26px]" espelhar />
                 <div className="animate-pulso rounded-[16px] bg-jabuticaba p-5">
                   <div className="flex items-center gap-3">
                     <Acento className="w-8 animate-aceno text-manga" />
@@ -178,7 +175,7 @@ export default async function Home() {
 
       {/* O chamado: o acento vira botão */}
       <section className="relative isolate overflow-hidden bg-goiabada py-28 md:py-36">
-        <AcentoReticula className="-right-[10vw] top-1/2 h-[60vh] w-[60vw] -translate-y-1/2 opacity-70" />
+        <AcentoReticula className="-left-[12vw] top-1/2 h-[60vh] w-[55vw] -translate-y-1/2 opacity-50 max-md:hidden" />
         <Grao suave />
         <div className="relative z-[2] mx-auto grid max-w-7xl items-center gap-12 px-5 md:grid-cols-[0.9fr_1.1fr] md:px-8">
           <div data-entra className="flex justify-center md:justify-start">
@@ -215,9 +212,6 @@ export default async function Home() {
                 <div className="relative h-full overflow-hidden bg-jabuticaba-2">
                   <Image src={p.foto} alt={p.nome} fill sizes="(min-width: 768px) 50vw, 100vw" className="object-cover transition duration-700 group-hover:scale-105" />
                 </div>
-                {i === 0 && <Pixels variante="escada" tam={32} cor="bg-manga" className="absolute -left-[32px] -top-[32px] z-[1] max-md:hidden" espelhar />}
-                {i === 2 && <Pixels variante="ponta" tam={24} cor="bg-white" className="absolute -right-[24px] -top-[24px] z-[1] max-md:hidden" />}
-                {i === 4 && <Pixels variante="degrau" tam={24} cor="bg-manga" className="absolute -bottom-[24px] -right-[24px] z-[1] rotate-90 max-md:hidden" />}
                 <figcaption className="absolute inset-x-3 bottom-3 flex items-center justify-between gap-3 bg-white px-3.5 py-2.5 text-jabuticaba">
                   <span className="truncate font-display text-base font-bold md:text-lg">{p.nome}</span>
                   <span className="preco shrink-0 text-base font-bold md:text-lg">{p.preco}</span>

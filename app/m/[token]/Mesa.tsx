@@ -44,15 +44,21 @@ export default function MesaPage() {
   const catIds = data?.categories.map((c) => c.id).join(",");
   useEffect(() => {
     if (!catIds) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        const vis = entries.filter((e) => e.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-        if (vis) setActiveCat(vis.target.id.replace("cat-", ""));
-      },
-      { rootMargin: "-25% 0px -65% 0px" },
-    );
-    catIds.split(",").forEach((id) => { const el = document.getElementById(`cat-${id}`); if (el) io.observe(el); });
-    return () => io.disconnect();
+    const ids = catIds.split(",");
+    // Ativa = a última seção cujo título já passou de 30% da tela. No fim da lista, a última categoria.
+    const calcular = (e?: Event) => {
+      const box = e?.target instanceof HTMLElement ? e.target : document.scrollingElement;
+      if (box && box.scrollHeight - box.scrollTop - box.clientHeight < 24) return setActiveCat(ids[ids.length - 1]);
+      const linha = window.innerHeight * 0.3;
+      let atual = ids[0];
+      for (const id of ids) {
+        const el = document.getElementById(`cat-${id}`);
+        if (el && el.getBoundingClientRect().top <= linha) atual = id;
+      }
+      setActiveCat(atual);
+    };
+    document.addEventListener("scroll", calcular, { capture: true, passive: true });
+    return () => document.removeEventListener("scroll", calcular, { capture: true });
   }, [catIds]);
 
   const itemsById = useMemo(() => new Map(data?.items.map((i) => [i.id, i]) ?? []), [data]);

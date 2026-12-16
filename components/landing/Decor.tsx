@@ -56,22 +56,30 @@ export function Cruzes() {
   );
 }
 
-// Blocos em escada, como nos cantos das fotos da BB: 1 = quadrado cheio.
-const BLOCOS: Record<string, string[]> = {
-  escada: ["00011", "00110", "01100", "11000"],
-  degrau: ["0011", "0110", "1100", "1000"],
-  quebra: ["0110", "1100", "0001"],
-  ponta: ["011", "110", "100"],
-};
+// Pixels no canto de uma foto, como na BB: grade 4x4 centrada no canto, metade dos quadrados
+// fora da foto e metade em cima dela, sempre alinhados à borda (nada solto, nada torto).
+const CANTOS = {
+  "topo-esq": ["0010", "0101", "1010", "0100"],
+  "topo-dir": ["0100", "1010", "0101", "0010"],
+  "base-esq": ["0010", "0101", "1010", "0100"],
+  "base-dir": ["0100", "1010", "0101", "0010"],
+} as const;
+const POS = {
+  "topo-esq": { left: -2, top: -2 },
+  "topo-dir": { right: -2, top: -2 },
+  "base-esq": { left: -2, bottom: -2 },
+  "base-dir": { right: -2, bottom: -2 },
+} as const;
 
-/** Blocos de pixel grandes que mordem o canto de uma foto (a foto fica de canto reto). */
-export function Pixels({ variante = "escada", tam = 28, cor = "bg-manga", className = "", espelhar = false }: {
-  variante?: keyof typeof BLOCOS; tam?: number; cor?: string; className?: string; espelhar?: boolean;
+/** Mordida de pixels num canto. O pai precisa ser `relative` e não cortar (`overflow-visible`). */
+export function Pixels({ canto = "topo-esq", tam = 28, cor = "bg-manga", className = "" }: {
+  canto?: keyof typeof CANTOS; tam?: number; cor?: string; className?: string;
 }) {
-  const rows = BLOCOS[variante];
+  const rows = CANTOS[canto];
+  const pos = Object.fromEntries(Object.entries(POS[canto]).map(([k, v]) => [k, v * tam]));
   return (
-    <div aria-hidden className={`pointer-events-none grid ${espelhar ? "-scale-x-100" : ""} ${className}`}
-      style={{ gridTemplateColumns: `repeat(${rows[0].length}, ${tam}px)`, gridAutoRows: `${tam}px` }}>
+    <div aria-hidden className={`pointer-events-none absolute z-[2] grid ${className}`}
+      style={{ ...pos, gridTemplateColumns: `repeat(4, ${tam}px)`, gridAutoRows: `${tam}px` }}>
       {rows.flatMap((r, y) => r.split("").map((ch, x) => <span key={`${x}-${y}`} className={ch === "1" ? cor : ""} />))}
     </div>
   );

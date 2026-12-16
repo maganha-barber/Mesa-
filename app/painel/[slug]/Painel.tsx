@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { Check, ChefHat, ExternalLink, Printer, Receipt, UtensilsCrossed, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowLeft, Check, ChefHat, LogOut, ExternalLink, Printer, Receipt, UtensilsCrossed, Volume2, VolumeX, X } from "lucide-react";
 import { api, beep, usePolling } from "@/lib/client";
+import { supabaseBrowser, supabaseLigado } from "@/lib/supabaseBrowser";
 import { Pagination, usePagination } from "@/components/Pagination";
 import { Acento, Logo } from "@/components/Marca";
 import { brl, contaDaMesa, MOTIVOS_CANCELAMENTO, NEXT_STATUS, pct, STATUS_LABEL, type Order, type OrderStatus, type PanelView, type Restaurant, type Table } from "@/lib/types";
@@ -16,6 +17,10 @@ export default function PainelPage() {
   const { slug } = useParams<{ slug: string }>();
   const url = `/api/painel/${slug}`;
   const router = useRouter();
+  async function sair() {
+    if (supabaseLigado) await supabaseBrowser().auth.signOut();
+    router.replace("/entrar");
+  }
   const { data, error, status, refresh } = usePolling<PanelView>(url, 3000);
 
   // Sem login: manda pra tela de entrar e volta pra cá depois.
@@ -83,6 +88,20 @@ export default function PainelPage() {
             className={`ml-auto flex items-center gap-2 rounded-[12px] px-3.5 py-2 text-base font-semibold transition active:scale-95 sm:ml-0 ${sound ? "bg-jabuticaba-2 text-white" : "bg-manga text-jabuticaba"}`}>
             {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />} {sound ? "Som ligado" : "Ligar som"}
           </button>
+          {data.restaurant.isDemo ? (
+            <Link href="/entrar" aria-label="Voltar ao login" className="flex items-center gap-2 rounded-[12px] px-3.5 py-2 text-base font-semibold transition hover:bg-jabuticaba-2 active:scale-95">
+              <ArrowLeft className="size-4" /> <span className="hidden sm:inline">Voltar ao login</span>
+            </Link>
+          ) : (
+            <>
+              <Link href="/painel" className="hidden items-center gap-2 rounded-[12px] px-3.5 py-2 text-base font-semibold transition hover:bg-jabuticaba-2 active:scale-95 md:flex">
+                <ArrowLeft className="size-4" /> Minhas casas
+              </Link>
+              <button onClick={sair} aria-label="Sair" className="flex items-center gap-2 rounded-[12px] px-3.5 py-2 text-base font-semibold transition hover:bg-jabuticaba-2 active:scale-95">
+                <LogOut className="size-4" /> <span className="hidden sm:inline">Sair</span>
+              </button>
+            </>
+          )}
         </div>
       </header>
 
