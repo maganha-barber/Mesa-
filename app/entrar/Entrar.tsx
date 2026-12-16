@@ -28,7 +28,7 @@ export default function Entrar() {
     return v.startsWith("/") && !v.startsWith("//") ? v : "/painel";
   })();
 
-  const [modo, setModo] = useState<Modo>(params.get("modo") === "criar" ? "criar" : "entrar");
+  const [modo, setModo] = useState<Modo>(() => { const m = params.get("modo"); return m === "criar" || m === "esqueci" ? m : "entrar"; });
   // Plano que veio do botão da landing (?plano=salao&periodo=anual): fica guardado e já aparece marcado na etapa do plano.
   useEffect(() => {
     const pl = params.get("plano"), pe = params.get("periodo");
