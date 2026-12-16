@@ -8,21 +8,23 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Delete, Lock, Minus, Plus, Receipt, Search, ShoppingBag, X } from "lucide-react";
 import { Sheet } from "@/components/Sheet";
+import { BoasVindas } from "@/components/BoasVindas";
 import { Acento } from "@/components/Marca";
 import { api, usePolling } from "@/lib/client";
 import { calcular, descreverEscolhas, limiteDoGrupo, precoInicial, temOpcoes, variaPreco, type Escolha } from "@/lib/opcoes";
 import { useTabletFixo } from "@/lib/telaCheia";
-import { apareceNaMesa, gratisNoRodizio, mesaNoRodizio, pessoasNoRodizio, type Rodizio } from "@/lib/rodizio";
+import { gratisNoRodizio, mesaNoRodizio, noCardapio, pessoasNoRodizio, type Cardapio, type Rodizio } from "@/lib/rodizio";
 import { brl, contaDaMesa, couvertDaMesa, pct, STATUS_LABEL, type CallType, type MenuItem, type Order, type TableView } from "@/lib/types";
 
-type CartLine = { itemId: string; qty: number; note: string; variantId?: string | null; choices?: Escolha[] };
+/** rodizio: pedido pelo cardápio do rodízio (sai de graça); sem ele, à la carte. */
+type CartLine = { itemId: string; qty: number; note: string; variantId?: string | null; choices?: Escolha[]; rodizio?: boolean };
 
 /** Preço de uma linha do carrinho pelo cardápio atual. null = o prato mudou e a escolha não vale mais. */
 function precoLinha(item: MenuItem | undefined, l: CartLine, emRodizio = false) {
   if (!item || !item.available) return null;
   const r = calcular(item, l.variantId ?? null, l.choices ?? []);
   if (!r.ok) return null;
-  return gratisNoRodizio(item, emRodizio) ? { ...r, unitCents: 0 } : r;
+  return gratisNoRodizio(item, emRodizio && !!l.rodizio) ? { ...r, unitCents: 0 } : r;
 }
 
 const ETAPAS = ["recebido", "preparando", "pronto", "entregue"] as const;
@@ -95,15 +97,25 @@ export default function MesaPage() {
   const rodizio = data?.restaurant.rodizio?.on ? data.restaurant.rodizio : null;
   const emRodizio = !!rodizio && mesaNoRodizio(data?.orders ?? []);
   const [rodizioAberto, setRodizioAberto] = useState(false);
+  // de qual cardápio a mesa está pedindo agora (mesa mista troca entre os dois)
+  const [escolhido, setEscolhido] = useState<Cardapio | null>(null);
+  // Boas-vindas: uma vez por conta da mesa (guarda o "abriu em" da conta que já viu; conta nova = mostra de novo)
+  const chaveBV = `mesai:boas-vindas:${token}`;
+  const [bvVista, setBvVista] = useState<string | null>(() => (typeof window === "undefined" ? null : localStorage.getItem(chaveBV)));
+  const contaAtual = data?.table.openedAt ?? "-";
+  const mostrarBV = !!data && data.orders.length === 0 && bvVista !== contaAtual;
+  function fecharBV() { localStorage.setItem(chaveBV, contaAtual); setBvVista(contaAtual); }
+  const cardapio: Cardapio = emRodizio ? (escolhido ?? "rodizio") : "carta";
+  const pelaRodizio = cardapio === "rodizio";
   const tablet = useTabletFixo();
   // "só no rodízio" some do carrinho de quem está na carta
   const cartValid = cart.filter((l) => {
     const it = itemsById.get(l.itemId);
-    return it && apareceNaMesa(it, emRodizio, !!rodizio) && precoLinha(it, l, emRodizio);
+    return it && (it.rodizio !== "so" || (emRodizio && l.rodizio)) && precoLinha(it, l, emRodizio);
   });
   const cartCount = cartValid.reduce((s, l) => s + l.qty, 0);
   const cartTotal = cartValid.reduce((s, l) => s + (precoLinha(itemsById.get(l.itemId), l, emRodizio)?.unitCents ?? 0) * l.qty, 0);
-  const naRodada = cartValid.filter((l) => { const it = itemsById.get(l.itemId); return it && gratisNoRodizio(it, emRodizio); }).reduce((s, l) => s + l.qty, 0);
+  const naRodada = cartValid.filter((l) => { const it = itemsById.get(l.itemId); return it && gratisNoRodizio(it, emRodizio && !!l.rodizio); }).reduce((s, l) => s + l.qty, 0);
   const conta = contaDaMesa(data?.orders ?? [], data?.restaurant.serviceFeePct ?? 0, data ? couvertDaMesa(data.restaurant, data.table) : null);
   const tableTotal = conta.totalCents;
 
@@ -123,7 +135,7 @@ export default function MesaPage() {
   const prontos = activeOrders.filter((o) => o.status === "pronto").length;
 
   function addToCart(nova: CartLine) {
-    const chave = (l: CartLine) => JSON.stringify([l.itemId, l.note, l.variantId ?? null, [...(l.choices ?? [])].sort((a, b) => (a.groupId + a.optionId).localeCompare(b.groupId + b.optionId))]);
+    const chave = (l: CartLine) => JSON.stringify([l.itemId, l.note, !!l.rodizio, l.variantId ?? null, [...(l.choices ?? [])].sort((a, b) => (a.groupId + a.optionId).localeCompare(b.groupId + b.optionId))]);
     setCart((c) => {
       const same = c.find((l) => chave(l) === chave(nova));
       if (same) return c.map((l) => (l === same ? { ...l, qty: Math.min(30, l.qty + nova.qty) } : l));
@@ -175,10 +187,10 @@ export default function MesaPage() {
   }
   const billCalled = data.openCalls.some((c) => c.type === "conta");
   const r = data.restaurant;
-  const categorias = data.categories.filter((c) => data.items.some((i) => i.categoryId === c.id && apareceNaMesa(i, emRodizio, !!rodizio)));
+  const categorias = data.categories.filter((c) => data.items.some((i) => i.categoryId === c.id && noCardapio(i, cardapio)));
 
   const termo = busca.trim().toLowerCase();
-  const doModo = data.items.filter((i) => apareceNaMesa(i, emRodizio, !!rodizio));
+  const doModo = data.items.filter((i) => noCardapio(i, cardapio));
   const visiveis = termo
     ? doModo.filter((i) => `${i.name} ${i.description}`.toLowerCase().includes(termo))
     : doModo;
@@ -314,7 +326,7 @@ export default function MesaPage() {
 
           {rodizio && (
             <div className="mx-auto mt-3 max-w-6xl px-4 md:px-8 lg:mt-5 lg:px-6">
-              <FaixaRodizio rodizio={rodizio} pessoas={pessoasNoRodizio(data.orders)} onAbrir={() => setRodizioAberto(true)} />
+              <FaixaRodizio rodizio={rodizio} pessoas={pessoasNoRodizio(data.orders)} cardapio={cardapio} onTrocar={setEscolhido} onAbrir={() => setRodizioAberto(true)} />
             </div>
           )}
 
@@ -347,7 +359,7 @@ export default function MesaPage() {
                             <span className="mt-1 line-clamp-2 text-sm text-tinta-2 md:text-base lg:line-clamp-3">{i.description}</span>
                             {/* preço embaixo à esquerda, botão embaixo à direita: a mesma linha de base em todos os cartões */}
                             <span className="mt-auto flex items-end justify-between gap-2 pt-3">
-                              {gratisNoRodizio(i, emRodizio) ? (
+                              {gratisNoRodizio(i, pelaRodizio) ? (
                                 <span className="flex min-w-0 flex-col leading-none">
                                   <span className="mb-1 text-xs font-semibold text-tinta-2 md:text-sm">incluso</span>
                                   <span className="whitespace-nowrap font-display text-lg font-extrabold md:text-xl lg:text-2xl">No rodízio</span>
@@ -408,20 +420,27 @@ export default function MesaPage() {
       {/* "Adicionar à tela de início" abre esta mesa em tela cheia */}
       <link rel="manifest" href={`/m/${encodeURIComponent(token)}/manifest.webmanifest`} />
 
+      {mostrarBV && !rodizioAberto && (
+        <BoasVindas nome={r.name} tagline={r.tagline} capa={r.coverPhoto} endereco={r.address} horario={r.hours} mesa={data.table.number}
+          rodizio={rodizio} onCarta={() => { setEscolhido("carta"); fecharBV(); }} onRodizio={() => setRodizioAberto(true)} />
+      )}
+
       {rodizioAberto && rodizio && (
         <EntrarRodizio rodizio={rodizio} jaSao={pessoasNoRodizio(data.orders)} onClose={() => setRodizioAberto(false)}
           onConfirmar={async (n) => {
             try {
               await api(`/api/mesa/${token}`, { action: "rodizio", people: n });
               setRodizioAberto(false);
+              setEscolhido("rodizio");
+              fecharBV();
               setToast(`${rodizio.nome} aberto pra ${n} ${n > 1 ? "pessoas" : "pessoa"}. Bom apetite!`);
               refresh();
             } catch (e) { setToast((e as Error).message); }
           }} />
       )}
 
-      <ItemSheet key={picking?.id ?? "nada"} item={picking} gratis={!!picking && gratisNoRodizio(picking, emRodizio)} onClose={() => setPicking(null)}
-        onAdd={(linha) => { addToCart(linha); setPicking(null); setToast(`${picking!.name} no pedido`); }} />
+      <ItemSheet key={picking?.id ?? "nada"} item={picking} gratis={!!picking && gratisNoRodizio(picking, pelaRodizio)} onClose={() => setPicking(null)}
+        onAdd={(linha) => { addToCart({ ...linha, ...(picking && gratisNoRodizio(picking, pelaRodizio) ? { rodizio: true } : {}) }); setPicking(null); setToast(`${picking!.name} no pedido`); }} />
 
       <Sheet open={cartOpen} onClose={() => setCartOpen(false)} title={`Pedido da mesa ${data.table.number}`}>
         <ul className="space-y-2">
@@ -439,7 +458,7 @@ export default function MesaPage() {
                   {preco && (preco.variant || preco.extras.length > 0) && <div className="text-sm text-tinta-2">{descreverEscolhas(preco.variant?.name, preco.extras)}</div>}
                   {l.note && <div className="text-sm text-tinta-2">“{l.note}”</div>}
                   {!preco && <div className="text-sm font-semibold text-goiabada">{item.available ? "O prato mudou, escolha de novo" : "Esgotou, não vai no pedido"}</div>}
-                  {preco && (gratisNoRodizio(item, emRodizio)
+                  {preco && (gratisNoRodizio(item, emRodizio && !!l.rodizio)
                     ? <div className="text-sm font-bold text-manga-escura">No rodízio</div>
                     : <div className="preco text-base font-bold">{brl(preco.unitCents * l.qty)}</div>)}
                 </div>
@@ -836,16 +855,33 @@ function MenuGarcom({ token, mesa, demo, tablet, onClose, onLiberada, onTrocada 
  * Faixa no alto do cardápio. Antes: convite pro rodízio. Depois: quantas pessoas e o que vale.
  * A folha pergunta quantas pessoas; o servidor lança "Rodízio × N" na conta.
  */
-function FaixaRodizio({ rodizio, pessoas, onAbrir }: { rodizio: Rodizio; pessoas: number; onAbrir: () => void }) {
+function FaixaRodizio({ rodizio, pessoas, cardapio, onTrocar, onAbrir }: {
+  rodizio: Rodizio; pessoas: number; cardapio: Cardapio; onTrocar: (c: Cardapio) => void; onAbrir: () => void;
+}) {
   if (pessoas > 0) {
+    // mesa no rodízio: duas abas grandes. Quem está na carta pede pela outra, na mesma conta.
+    const aba = (c: Cardapio, titulo: string, sub: string) => (
+      <button role="tab" aria-selected={cardapio === c} onClick={() => onTrocar(c)}
+        className={`flex min-w-0 flex-1 items-center gap-3 rounded-[12px] px-4 py-3 text-left transition active:scale-[0.98] ${cardapio === c ? "bg-manga text-sobre-manga" : "text-white hover:bg-white/10"}`}>
+        <Acento className={`w-6 shrink-0 ${cardapio === c ? "text-jabuticaba" : "text-white/30"}`} />
+        <span className="min-w-0"><span className="block font-display text-lg font-extrabold leading-tight md:text-xl">{titulo}</span>
+          <span className={`block truncate text-sm ${cardapio === c ? "" : "text-white/70"}`}>{sub}</span></span>
+      </button>
+    );
     return (
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[16px] bg-jabuticaba px-5 py-4 text-white">
-        <Acento className="w-7 shrink-0 text-manga" />
-        <div className="min-w-0 flex-1">
-          <p className="font-display text-xl font-extrabold leading-tight">{rodizio.nome} · {pessoas} {pessoas > 1 ? "pessoas" : "pessoa"}</p>
-          <p className="text-base text-white/80">Peça à vontade o que estiver marcado “No rodízio”.{rodizio.limite > 0 && ` Até ${rodizio.limite} itens por rodada.`}</p>
+      <div className="rounded-[16px] bg-jabuticaba p-2 text-white">
+        <div role="tablist" aria-label="Cardápio" className="flex gap-2">
+          {aba("rodizio", rodizio.nome, `${pessoas} ${pessoas > 1 ? "pessoas" : "pessoa"} · à vontade`)}
+          {aba("carta", "À la carte", "bebidas e quem não está no rodízio")}
         </div>
-        <button onClick={onAbrir} className="shrink-0 rounded-[12px] bg-white/10 px-4 py-2.5 font-display font-bold transition hover:bg-white/20 active:scale-95">Chegou mais gente?</button>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 pb-1 pt-2.5">
+          <p className="text-sm text-white/80">
+            {cardapio === "rodizio"
+              ? `Peça à vontade.${rodizio.limite > 0 ? ` Até ${rodizio.limite} itens por rodada.` : ""} Bebidas ficam no À la carte.`
+              : "Pedidos à la carte são cobrados à parte, na mesma conta da mesa."}
+          </p>
+          <button onClick={onAbrir} className="text-sm font-bold text-manga hover:underline">Chegou mais gente pro rodízio?</button>
+        </div>
       </div>
     );
   }

@@ -37,12 +37,23 @@ export const pessoasNoRodizio = (orders: Order[]) =>
   orders.filter((o) => o.status !== "cancelado").flatMap((o) => o.lines).filter((l) => l.rodizio === "pessoa").reduce((s, l) => s + l.qty, 0);
 export const mesaNoRodizio = (orders: Order[]) => pessoasNoRodizio(orders) > 0;
 
-/** Se este prato sai de graça pra esta mesa. */
-export const gratisNoRodizio = (item: Pick<MenuItem, "rodizio">, emRodizio: boolean) => emRodizio && item.rodizio !== "nao";
+/** Os dois cardápios da mesa. Numa mesa mista (2 no rodízio, 2 na carta) cada pedido sai de um deles. */
+export type Cardapio = "rodizio" | "carta";
 
-/** Se este prato aparece pra esta mesa ("só no rodízio" some de quem pediu à la carte). */
-export const apareceNaMesa = (item: Pick<MenuItem, "rodizio">, emRodizio: boolean, rodizioLigado: boolean) =>
-  item.rodizio !== "so" || (rodizioLigado && emRodizio);
+/** Se este prato sai de graça: pedido pelo cardápio do rodízio, numa mesa que está no rodízio. */
+export const gratisNoRodizio = (item: Pick<MenuItem, "rodizio">, pelaRodizio: boolean) => pelaRodizio && item.rodizio !== "nao";
+
+/** O que cada cardápio mostra: o do rodízio só o que entra nele; a carta tudo menos o "só no rodízio". */
+export const noCardapio = (item: Pick<MenuItem, "rodizio">, cardapio: Cardapio) =>
+  cardapio === "rodizio" ? item.rodizio !== "nao" : item.rodizio !== "so";
+
+/** Etiqueta do pedido na cozinha: de qual cardápio veio. */
+export function origemDoPedido(lines: OrderLine[]): "rodizio" | "carta" | "misto" | null {
+  const comida = lines.filter((l) => l.rodizio !== "pessoa");
+  if (!comida.length) return null;
+  const r = comida.some((l) => l.rodizio === "item"), c = comida.some((l) => !l.rodizio);
+  return r && c ? "misto" : r ? "rodizio" : "carta";
+}
 
 export function linhaDoRodizio(r: Rodizio, pessoas: number): OrderLine {
   return { itemId: ID_RODIZIO, name: r.nome, priceCents: r.precoCents, qty: pessoas, note: "", rodizio: "pessoa" };

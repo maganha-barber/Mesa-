@@ -9,6 +9,7 @@ import { api } from "@/lib/client";
 import { brl, type Category, type MenuItem, type PanelView } from "@/lib/types";
 import { precoInicial, SEM_OPCOES, temOpcoes, type GrupoOpcoes, type OpcoesPrato } from "@/lib/opcoes";
 import { Bloco, OpcoesEditor } from "./OpcoesEditor";
+import { noCardapio, type Cardapio } from "@/lib/rodizio";
 
 /** Nome vazio, grupo sem opção: avisa antes de mandar pro servidor. */
 function conferirOpcoes(o: OpcoesPrato): string | null {
@@ -55,12 +56,15 @@ export function CardapioEditor({ data, slug, refresh, onToggle }: {
   const [editando, setEditando] = useState<Rascunho | null>(null);
   const [categoriasAbertas, setCategoriasAbertas] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
+  // os dois cardápios: o que a mesa vê à la carte e o que vê no rodízio
+  const [qual, setQual] = useState<"tudo" | Cardapio>("tudo");
+  const temRodizio = !!data.restaurant.rodizio?.on || data.items.some((i) => i.rodizio !== "nao");
 
   const catName = new Map(data.categories.map((c) => [c.id, c.name]));
   const termo = busca.trim().toLowerCase();
   const list = useMemo(
-    () => data.items.filter((i) => (cat === "todas" || i.categoryId === cat) && (!termo || i.name.toLowerCase().includes(termo))),
-    [data.items, cat, termo],
+    () => data.items.filter((i) => (cat === "todas" || i.categoryId === cat) && (qual === "tudo" || noCardapio(i, qual)) && (!termo || i.name.toLowerCase().includes(termo))),
+    [data.items, cat, termo, qual],
   );
   const pag = usePagination(list);
 
@@ -104,6 +108,16 @@ export function CardapioEditor({ data, slug, refresh, onToggle }: {
         </button>
       </div>
 
+      {temRodizio && (
+        <div role="tablist" aria-label="Qual cardápio" className="mb-3 grid grid-cols-3 gap-1 rounded-[14px] bg-white p-1 sm:w-fit">
+          {([["tudo", "Tudo"], ["carta", "Cardápio à la carte"], ["rodizio", "Cardápio do rodízio"]] as const).map(([v, t]) => (
+            <button key={v} role="tab" aria-selected={qual === v} onClick={() => { setQual(v); pag.setPage(1); }}
+              className={`rounded-[10px] px-3 py-2.5 font-display text-sm font-bold leading-tight transition active:scale-95 sm:px-5 sm:text-base ${qual === v ? "bg-jabuticaba text-white" : "hover:bg-loucca-2"}`}>
+              {t} <span className={`preco font-sans text-sm font-semibold ${qual === v ? "text-white/70" : "text-tinta-2"}`}>{v === "tudo" ? data.items.length : data.items.filter((i) => noCardapio(i, v)).length}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="no-scrollbar mb-5 flex gap-1 overflow-x-auto">
         {[{ id: "todas", name: "Todas" }, ...data.categories].map((c) => {
           const n = c.id === "todas" ? data.items.length : data.items.filter((i) => i.categoryId === c.id).length;
@@ -143,7 +157,7 @@ export function CardapioEditor({ data, slug, refresh, onToggle }: {
               </button>
               <div className="min-w-0 flex-1">
                 <div className="truncate font-display text-lg font-bold leading-tight">{i.name}</div>
-                <div className="truncate text-base text-tinta-2">{catName.get(i.categoryId)} · <span className="preco font-bold text-jabuticaba">{i.variants.length > 1 ? "a partir de " : ""}{brl(precoInicial(i))}</span>{i.rodizio !== "nao" && <span className="ml-1.5 rounded-[6px] bg-[#fff3d6] px-1.5 text-sm text-manga-escura">{i.rodizio === "so" ? "só rodízio" : "rodízio"}</span>}{temOpcoes(i) && <span className="ml-1.5 rounded-[6px] bg-loucca-2 px-1.5 text-sm">{[i.variants.length && `${i.variants.length} ${(i.variantLabel || "opção").toLowerCase()}s`, i.groups.length && `${i.groups.length} escolha${i.groups.length > 1 ? "s" : ""}`].filter(Boolean).join(" · ")}</span>}</div>
+                <div className="truncate text-base text-tinta-2">{catName.get(i.categoryId)} · <span className="preco font-bold text-jabuticaba">{i.variants.length > 1 ? "a partir de " : ""}{brl(precoInicial(i))}</span>{i.rodizio !== "nao" && <span className="ml-1.5 rounded-[6px] bg-[#fff3d6] px-1.5 text-sm text-manga-escura">{i.rodizio === "so" ? "só rodízio" : "nos dois"}</span>}{temOpcoes(i) && <span className="ml-1.5 rounded-[6px] bg-loucca-2 px-1.5 text-sm">{[i.variants.length && `${i.variants.length} ${(i.variantLabel || "opção").toLowerCase()}s`, i.groups.length && `${i.groups.length} escolha${i.groups.length > 1 ? "s" : ""}`].filter(Boolean).join(" · ")}</span>}</div>
               </div>
               <label className="flex shrink-0 cursor-pointer items-center gap-2 text-base font-semibold">
                 <span className={`hidden sm:inline ${i.available ? "text-jabuticaba" : "text-goiabada"}`}>{i.available ? "Tem" : "Esgotou"}</span>
@@ -307,9 +321,9 @@ function PratoSheet({ inicial, categorias, slug, outros, onClose, onSalvar, onAp
             </div>
             {/* rodízio: só aparece pra mesa quando a casa liga o rodízio (Cardápio → Rodízio) */}
             <fieldset className="mt-4">
-              <legend className="font-display text-base font-bold">No rodízio</legend>
+              <legend className="font-display text-base font-bold">Em qual cardápio aparece</legend>
               <div role="radiogroup" className="mt-2 grid grid-cols-3 gap-1 rounded-[14px] bg-loucca-2 p-1">
-                {([["nao", "Não entra", "Cobra sempre"], ["inclui", "Entra", "Grátis no rodízio"], ["so", "Só no rodízio", "Some da carta"]] as const).map(([v, t, d]) => {
+                {([["nao", "Só à la carte", "Cobra sempre"], ["inclui", "Nos dois", "Grátis no rodízio"], ["so", "Só no rodízio", "Não vende avulso"]] as const).map(([v, t, d]) => {
                   const ativo = (r.opcoes.rodizio ?? "nao") === v;
                   return (
                     <button key={v} type="button" role="radio" aria-checked={ativo} onClick={() => setR((x) => ({ ...x, opcoes: { ...x.opcoes, rodizio: v } }))}

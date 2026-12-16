@@ -8,7 +8,7 @@ import { documentoValido, soNumeros, telefoneValido } from "./documento";
 import { calcular, type Escolha, type GrupoOpcoes, type OpcoesPrato, type Variacao } from "./opcoes";
 import type { CallType, MenuItem, OrderLine, OrderStatus } from "./types";
 
-export type RawLine = { itemId: string; qty: number; note?: string; variantId?: string | null; choices?: Escolha[] };
+export type RawLine = { itemId: string; qty: number; note?: string; variantId?: string | null; choices?: Escolha[]; rodizio?: boolean };
 
 export const ORDER_STATUSES: OrderStatus[] = ["recebido", "preparando", "pronto", "entregue", "cancelado"];
 export const CALL_TYPES: CallType[] = ["garcom", "conta"];
@@ -35,8 +35,10 @@ export function validateOrderLines(lines: unknown, menu: MenuItem[], mesa: { emR
     const line: OrderLine = { itemId: item.id, name: item.name, priceCents: r.unitCents, qty, note: String(raw.note ?? "").slice(0, 140) };
     if (r.variant) line.variant = r.variant.name;
     if (r.extras.length) line.extras = r.extras;
-    if (item.rodizio === "so" && !rodizioAtivo) throw new ApiError(`${item.name} é só pra quem está no rodízio`);
-    if (gratisNoRodizio(item, rodizioAtivo)) { line.priceCents = 0; line.rodizio = "item"; }
+    // a linha diz de qual cardápio veio; só vale "rodízio" se a mesa está mesmo no rodízio
+    const pelaRodizio = rodizioAtivo && raw.rodizio === true;
+    if (item.rodizio === "so" && !pelaRodizio) throw new ApiError(`${item.name} é só pra quem está no rodízio`);
+    if (gratisNoRodizio(item, pelaRodizio)) { line.priceCents = 0; line.rodizio = "item"; }
     return line;
   });
   const limite = rodizioAtivo ? mesa.rodizio!.limite : 0;

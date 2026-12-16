@@ -4,7 +4,7 @@ import { Carregando } from "@/components/Carregando";
 import { CardapioEditor } from "@/components/painel/CardapioEditor";
 import { Financas } from "@/components/painel/Financas";
 import { CoresCardapio } from "@/components/painel/CoresCardapio";
-import { RODIZIO_PADRAO, type Rodizio } from "@/lib/rodizio";
+import { origemDoPedido, RODIZIO_PADRAO, type Rodizio } from "@/lib/rodizio";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -89,6 +89,7 @@ export default function PainelPage() {
 
   return (
     <main className="flex flex-1 flex-col">
+      <link rel="manifest" href={`/painel/${encodeURIComponent(slug)}/manifest.webmanifest`} />
       <header className="nao-imprime bg-jabuticaba text-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 gap-y-3 px-5 py-3.5">
           <Link href="/painel" aria-label="Minhas casas"><Logo className="text-[1.9rem]" /></Link>
@@ -154,7 +155,7 @@ export default function PainelPage() {
           </section>
         )}
 
-        {tab === "pedidos" && <Pedidos slug={slug} orders={data.orders} tables={data.tables} onStatus={(orderId, status, reason) => act({ action: "orderStatus", orderId, status, reason })} />}
+        {tab === "pedidos" && <Pedidos slug={slug} orders={data.orders} tables={data.tables} comRodizio={!!data.restaurant.rodizio?.on} onStatus={(orderId, status, reason) => act({ action: "orderStatus", orderId, status, reason })} />}
         {tab === "financas" && <Financas slug={slug} irPara={setTab} />}
         {tab === "mesas" && <Mesas restaurant={data.restaurant} tables={data.tables} orders={data.orders} act={act} />}
         {tab === "cardapio" && <>
@@ -200,7 +201,7 @@ const COLUNAS: { status: OrderStatus; titulo: string; fundo: string; marca: stri
 const MIN_ATRASO = 15;
 const minutosDesde = (iso: string) => Math.floor((Date.now() - Date.parse(iso)) / 60000);
 
-function Pedidos({ slug, orders, tables, onStatus }: { slug: string; orders: Order[]; tables: Table[]; onStatus: (id: string, s: OrderStatus, reason?: string) => void }) {
+function Pedidos({ slug, orders, tables, comRodizio, onStatus }: { slug: string; orders: Order[]; tables: Table[]; comRodizio: boolean; onStatus: (id: string, s: OrderStatus, reason?: string) => void }) {
   // "Limpar lista" só esconde nesta tela (guarda os ids neste aparelho); os pedidos continuam nas Finanças.
   const chaveLimpos = `mesai:limpos:${slug}`;
   const [limpos, setLimpos] = useState<Set<string>>(() => {
@@ -259,7 +260,7 @@ function Pedidos({ slug, orders, tables, onStatus }: { slug: string; orders: Ord
                     <p className="max-w-56 text-base text-tinta-2">{col.vazio}</p>
                   </div>
                 )}
-                {list.map((o) => <Comanda key={o.id} o={o} barra={col.barra} onStatus={onStatus} />)}
+                {list.map((o) => <Comanda comRodizio={comRodizio} key={o.id} o={o} barra={col.barra} onStatus={onStatus} />)}
               </div>
             </section>
           );
@@ -325,7 +326,8 @@ function Resumo({ icone, titulo, valor, detalhe, cor, texto = false }: { icone: 
 }
 
 /** A comanda: número da mesa grande, o tempo esperando e o que sai da cozinha. */
-function Comanda({ o, barra, onStatus }: { o: Order; barra: string; onStatus: (id: string, s: OrderStatus, reason?: string) => void }) {
+function Comanda({ o, barra, comRodizio, onStatus }: { o: Order; barra: string; comRodizio: boolean; onStatus: (id: string, s: OrderStatus, reason?: string) => void }) {
+  const origem = origemDoPedido(o.lines);
   const espera = minutosDesde(o.createdAt);
   const atrasado = o.status !== "pronto" && espera >= MIN_ATRASO;
   const itens = o.lines.reduce((n, l) => n + l.qty, 0);
@@ -337,7 +339,11 @@ function Comanda({ o, barra, onStatus }: { o: Order; barra: string; onStatus: (i
           <span className="grid size-14 shrink-0 place-items-center rounded-[14px] bg-jabuticaba font-display text-[1.9rem] font-extrabold leading-none text-white">{o.tableNumber}</span>
           <div className="min-w-0 flex-1">
             <p className="font-display text-xl font-extrabold leading-tight">Mesa {o.tableNumber}</p>
-            <p className="text-sm text-tinta-2">{itens} {itens === 1 ? "item" : "itens"}</p>
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-tinta-2">{itens} {itens === 1 ? "item" : "itens"}
+              {origem === "rodizio" && <span className="rounded-[6px] bg-jabuticaba px-1.5 py-0.5 text-xs font-bold text-white">RODÍZIO</span>}
+              {origem === "carta" && comRodizio && <span className="rounded-[6px] bg-manga px-1.5 py-0.5 text-xs font-bold text-jabuticaba">À LA CARTE</span>}
+              {origem === "misto" && <span className="rounded-[6px] bg-goiabada px-1.5 py-0.5 text-xs font-bold text-white">RODÍZIO + À LA CARTE</span>}
+            </p>
           </div>
           <span className={`flex shrink-0 items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 text-sm font-bold ${atrasado ? "animate-pulso bg-goiabada text-white" : "bg-loucca-2 text-tinta-2"}`}>
             <Clock className="size-4" /> {minutesAgo(o.createdAt).replace("há ", "")}
@@ -349,7 +355,7 @@ function Comanda({ o, barra, onStatus }: { o: Order; barra: string; onStatus: (i
               <span className="preco grid h-8 min-w-8 shrink-0 place-items-center rounded-[9px] bg-manga px-1.5 text-base font-extrabold text-jabuticaba">{l.qty}</span>
               <div className="min-w-0 pt-0.5">
                 <p className="text-lg font-bold leading-tight">{l.name}{l.variant && <span className="font-semibold text-jabuticaba-3"> · {l.variant}</span>}
-                  {l.rodizio === "item" && <span className="ml-2 inline-block rounded-[6px] bg-jabuticaba px-1.5 py-0.5 align-middle text-xs font-bold text-white">rodízio</span>}</p>
+                  {origem === "misto" && <span className={`ml-2 inline-block rounded-[6px] px-1.5 py-0.5 align-middle text-xs font-bold ${l.rodizio === "item" ? "bg-jabuticaba text-white" : "bg-manga text-jabuticaba"}`}>{l.rodizio === "item" ? "rodízio" : "à la carte"}</span>}</p>
                 {gruposDaLinha(l.extras).map(([g, ns]) => (
                   <p key={g} className="text-base leading-snug"><span className="text-tinta-2">{g}:</span> <b>{ns}</b></p>
                 ))}
@@ -602,7 +608,7 @@ function RodizioCard({ rodizio, incluidos, onSalvar }: { rodizio: Rodizio | null
         <div className="min-w-0 flex-1 basis-72">
           <h2 className="font-display text-2xl font-extrabold tracking-[-0.02em]">Rodízio</h2>
           <p className="text-base text-tinta-2">
-            A mesa escolhe entre rodízio e à la carte. Quem entra no rodízio paga por pessoa e pede à vontade os pratos marcados “Entra” ou “Só no rodízio”.
+            A mesa escolhe entre rodízio e à la carte logo na boas-vindas (dá pra misturar na mesma mesa). Em cada prato, diga em qual cardápio ele aparece: só à la carte, nos dois ou só no rodízio. Os pedidos chegam na cozinha marcados.
             {" "}{incluidos ? `${incluidos} prato${incluidos > 1 ? "s" : ""} no rodízio hoje.` : "Nenhum prato marcado ainda: marque em cada prato, logo abaixo."}
           </p>
         </div>
@@ -662,7 +668,7 @@ function TabletTravado() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1 basis-72">
           <h2 className="font-display text-2xl font-extrabold tracking-[-0.02em]">Tablet travado no cardápio</h2>
-          <p className="text-base text-tinta-2">Sem barra do navegador e sem o cliente sair pra outro app. Faz uma vez em cada tablet. No próprio tablet, o garçom também pode tocar em “Garçom” → “Deixar este tablet fixo na mesa”.</p>
+          <p className="text-base text-tinta-2">Sem barra do navegador e sem o cliente sair pra outro app. Faz uma vez em cada tablet. O tablet da cozinha é igual: abra este painel nele e adicione à tela de início. No próprio tablet, o garçom também pode tocar em “Garçom” → “Deixar este tablet fixo na mesa”.</p>
         </div>
         <div role="tablist" className="flex shrink-0 gap-1 rounded-[12px] bg-loucca-2 p-1">
           {(["ipad", "android"] as const).map((v) => (
