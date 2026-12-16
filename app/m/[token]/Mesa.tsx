@@ -1,4 +1,5 @@
 "use client";
+import { Carregando } from "@/components/Carregando";
 import Image from "next/image";
 import { FotoPrato } from "@/components/FotoPrato";
 import { useParams, useRouter } from "next/navigation";
@@ -133,7 +134,7 @@ export default function MesaPage() {
   if (!data) {
     return (
       <main className="flex flex-1 items-center justify-center p-8 text-center text-lg">
-        {error ? <p>{error}. Confira o QR code da mesa.</p> : <p>Abrindo o cardápio…</p>}
+        {error ? <p>{error}. Confira o QR code da mesa.</p> : <Carregando texto="Abrindo o cardápio…" className="text-jabuticaba" />}
       </main>
     );
   }

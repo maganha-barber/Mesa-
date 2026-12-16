@@ -1,4 +1,5 @@
 "use client";
+import { Carregando } from "@/components/Carregando";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -139,7 +140,7 @@ export default function MinhasCasas() {
       </header>
 
       <div className="relative z-[2] mx-auto my-auto w-full max-w-6xl px-5 py-10 md:px-8 md:py-16">
-        {!casas && !erro && <p className="text-lg">Abrindo…</p>}
+        {!casas && !erro && <Carregando texto="Abrindo as suas casas…" className="py-16" />}
         {erro && !casas && <p role="alert" className="max-w-xl rounded-[12px] bg-goiabada px-4 py-3 text-lg font-semibold">{erro}</p>}
 
         {casas && casas.restaurants.length > 0 && (

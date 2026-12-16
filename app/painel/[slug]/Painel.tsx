@@ -1,4 +1,5 @@
 "use client";
+import { Carregando } from "@/components/Carregando";
 import { CardapioEditor } from "@/components/painel/CardapioEditor";
 import { Financas } from "@/components/painel/Financas";
 import Link from "next/link";
@@ -70,8 +71,9 @@ export default function PainelPage() {
   if (!data) {
     return (
       <main className="flex flex-1 flex-col items-center justify-center gap-5 bg-jabuticaba p-8 text-center text-white">
-        <Logo className="text-5xl" />
-        <p className="text-lg">{status === 401 ? "Levando pra tela de entrar…" : error ?? "Abrindo o painel…"}</p>
+        {error && status !== 401 ? (
+          <><Logo className="text-5xl" /><p className="text-lg">{error}</p></>
+        ) : <Carregando texto={status === 401 ? "Levando pra tela de entrar…" : "Abrindo o painel…"} />}
         {status === 403 && (
           <Link href="/painel" className="rounded-[12px] bg-manga px-5 py-3 font-display font-bold text-jabuticaba">Ver as minhas casas</Link>
         )}
