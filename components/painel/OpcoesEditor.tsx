@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
-import { ArrowDown, ArrowUp, Copy, Plus, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, Copy, Plus, Trash2, X } from "lucide-react";
+import { Acento } from "@/components/Marca";
 import type { GrupoOpcoes, OpcoesPrato, Opcao, Variacao } from "@/lib/opcoes";
 import type { MenuItem } from "@/lib/types";
 
@@ -17,7 +18,7 @@ export const precoTexto = (c: number) => (c / 100).toFixed(2).replace(".", ",");
 function Preco({ valor, onChange, label, mais = false }: { valor: number; onChange: (c: number) => void; label: string; mais?: boolean }) {
   const [txt, setTxt] = useState(valor ? precoTexto(valor) : "");
   return (
-    <span className="flex w-[7.5rem] shrink-0 items-center rounded-[10px] border-2 border-loucca-3 bg-white px-2.5 focus-within:border-jabuticaba">
+    <span className="flex w-[7.5rem] shrink-0 items-center rounded-[10px] max-sm:flex-1 border-2 border-loucca-3 bg-white px-2.5 focus-within:border-jabuticaba">
       <span className="preco text-sm text-tinta-2">{mais ? "+R$" : "R$"}</span>
       <input aria-label={label} inputMode="decimal" value={txt} placeholder="0,00"
         onChange={(e) => setTxt(e.target.value.replace(/[^\d,.]/g, "").slice(0, 9))}
@@ -54,6 +55,7 @@ export function OpcoesEditor({ valor, onChange, outros }: { valor: OpcoesPrato; 
   const setG = (gs: GrupoOpcoes[]) => onChange({ ...valor, groups: gs });
   const setUmG = (id: string, g: Partial<GrupoOpcoes>) => setG(groups.map((x) => (x.id === id ? { ...x, ...g } : x)));
   const comGrupos = outros.filter((i) => i.groups.length > 0);
+  const nomeVar = (valor.variantLabel || "tamanho").toLowerCase();
 
   function novoGrupo(m?: (typeof MODELOS)[number]) {
     setG([...groups, {
@@ -67,30 +69,38 @@ export function OpcoesEditor({ valor, onChange, outros }: { valor: OpcoesPrato; 
     // ids novos: os limites por variação do outro prato não valem aqui
     setG([...groups, ...it.groups.map((g) => ({ ...g, id: novoId(), porVariacao: {}, options: g.options.map((o) => ({ ...o, id: novoId() })) }))]);
   }
+  function comecarVariacoes(label: string, nomes: [string, string]) {
+    onChange({ ...valor, variantLabel: label, variants: nomes.map(() => ({ id: novoId(), name: "", priceCents: 0, available: true })) });
+  }
 
   return (
-    <div className="mt-6 space-y-6">
-      {/* Variações */}
-      <section className="rounded-[16px] bg-white p-4">
-        <h3 className="font-display text-lg font-bold">Tamanhos ou sabores</h3>
-        <p className="text-sm text-tinta-2">Um prato só com vários preços. Ex.: Refrigerante → Coca, Guaraná. Poke → M, G.</p>
-        {variants.length > 0 && (
+    <>
+      {/* Preço: um só, ou por tamanho/sabor */}
+      <Bloco titulo="Mais de um preço?" texto="Use quando o mesmo prato tem tamanhos ou sabores com preços diferentes.">
+        {variants.length === 0 ? (
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Escolha titulo="Por tamanho" exemplo="Poke M e G · Pizza broto e grande" onClick={() => comecarVariacoes("Tamanho", ["", ""])} />
+            <Escolha titulo="Por sabor" exemplo="Refrigerante: Coca, Guaraná, Sprite" onClick={() => comecarVariacoes("Sabor", ["", ""])} />
+          </div>
+        ) : (
           <>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span className="text-sm font-semibold">O cliente escolhe o</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-base">O cliente escolhe o</span>
               {["Tamanho", "Sabor", "Tipo"].map((l) => (
                 <button type="button" key={l} onClick={() => onChange({ ...valor, variantLabel: l })}
-                  className={`rounded-[8px] px-2.5 py-1 text-sm font-bold ${valor.variantLabel === l ? "bg-jabuticaba text-white" : "bg-loucca-2"}`}>{l.toLowerCase()}</button>
+                  className={`rounded-[10px] px-3 py-1.5 text-base font-bold transition ${valor.variantLabel === l ? "bg-jabuticaba text-white" : "bg-loucca-2 hover:bg-loucca-3"}`}>{l.toLowerCase()}</button>
               ))}
               <input value={["Tamanho", "Sabor", "Tipo"].includes(valor.variantLabel) ? "" : valor.variantLabel} maxLength={30} placeholder="outro…"
                 aria-label="Nome da variação" onChange={(e) => onChange({ ...valor, variantLabel: e.target.value })}
-                className="w-28 rounded-[8px] border-2 border-loucca-3 px-2 py-0.5 text-sm outline-none focus:border-jabuticaba" />
+                className="w-28 rounded-[10px] border-2 border-loucca-3 px-2.5 py-1 text-base outline-none focus:border-jabuticaba" />
             </div>
-            <ul className="mt-3 space-y-2">
-              {variants.map((v) => (
-                <li key={v.id} className="flex items-center gap-2">
-                  <input value={v.name} maxLength={60} placeholder="Ex.: Coca-Cola, Grande" aria-label="Nome da variação"
-                    onChange={(e) => setV(variants.map((x) => (x.id === v.id ? { ...x, name: e.target.value } : x)))} className={campo} />
+            <Cabecalho colunas={[`Nome do ${nomeVar}`, "Preço", "À venda"]} />
+            <ul className="space-y-2">
+              {variants.map((v, k) => (
+                <li key={v.id} className="flex flex-wrap items-center gap-2 max-sm:rounded-[12px] max-sm:bg-loucca max-sm:p-2 sm:flex-nowrap">
+                  <input value={v.name} maxLength={60} placeholder={valor.variantLabel === "Sabor" ? ["Ex.: Coca-Cola", "Ex.: Guaraná"][k] ?? "Outro sabor" : ["Ex.: Pequeno", "Ex.: Grande"][k] ?? "Outro tamanho"}
+                    aria-label={`Nome do ${nomeVar}`}
+                    onChange={(e) => setV(variants.map((x) => (x.id === v.id ? { ...x, name: e.target.value } : x)))} className={`${campo} max-sm:basis-full`} />
                   <Preco valor={v.priceCents} label={`Preço de ${v.name}`} onChange={(c) => setV(variants.map((x) => (x.id === v.id ? { ...x, priceCents: c } : x)))} />
                   <Disponivel on={v.available} nome={v.name} onChange={(a) => setV(variants.map((x) => (x.id === v.id ? { ...x, available: a } : x)))} />
                   <button type="button" aria-label={`Tirar ${v.name}`} onClick={() => setV(variants.filter((x) => x.id !== v.id))}
@@ -98,86 +108,141 @@ export function OpcoesEditor({ valor, onChange, outros }: { valor: OpcoesPrato; 
                 </li>
               ))}
             </ul>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <button type="button" onClick={() => setV([...variants, { id: novoId(), name: "", priceCents: 0, available: true }])} className={botaoMais}>
+                <Plus className="size-4" strokeWidth={3} /> Mais um {nomeVar}
+              </button>
+              <button type="button" onClick={() => onChange({ ...valor, variants: [], variantLabel: "" })} className="text-sm font-semibold text-tinta-2 underline-offset-4 hover:underline">
+                Voltar pra preço único
+              </button>
+            </div>
           </>
         )}
-        <button type="button" onClick={() => setV([...variants, ...(variants.length ? [] : [{ id: novoId(), name: "", priceCents: 0, available: true }]), { id: novoId(), name: "", priceCents: 0, available: true }])}
-          className={`${botaoMais} mt-2`}><Plus className="size-4" strokeWidth={3} /> {variants.length ? "Mais uma" : "Ter tamanhos ou sabores"}</button>
-      </section>
+      </Bloco>
 
       {/* Grupos de escolha */}
-      <section className="rounded-[16px] bg-white p-4">
-        <h3 className="font-display text-lg font-bold">Escolhas e adicionais</h3>
-        <p className="text-sm text-tinta-2">Proteína, molho, adicionais pagos, o que tirar. Você decide o mínimo e o máximo de cada um.</p>
-
-        <div className="mt-3 space-y-3">
+      <Bloco titulo="O que o cliente escolhe" texto="Proteína, molho, ponto da carne, adicionais pagos, o que tirar. Cada grupo diz quantas opções o cliente pode marcar.">
+        <div className="space-y-3">
           {groups.map((g, k) => (
-            <Grupo key={g.id} g={g} variants={variants} primeiro={k === 0} ultimo={k === groups.length - 1}
+            <Grupo key={g.id} g={g} variants={variants} nomeVar={nomeVar} primeiro={k === 0} ultimo={k === groups.length - 1}
               onChange={(p) => setUmG(g.id, p)}
               onMover={(d) => { const n = [...groups]; [n[k], n[k + d]] = [n[k + d], n[k]]; setG(n); }}
               onTirar={() => setG(groups.filter((x) => x.id !== g.id))} />
           ))}
         </div>
 
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          <button type="button" onClick={() => novoGrupo()} className={`${botaoMais} bg-loucca`}><Plus className="size-4" strokeWidth={3} /> Grupo</button>
+        <p className={`font-display text-base font-bold ${groups.length ? "mt-5" : ""}`}>{groups.length ? "Adicionar outro grupo" : "Comece por um pronto ou em branco"}</p>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
           {MODELOS.filter((m) => !groups.some((g) => g.name === m.nome)).map((m) => (
-            <button type="button" key={m.nome} onClick={() => novoGrupo(m)} className="rounded-[10px] px-2.5 py-2 text-sm font-semibold text-tinta-2 hover:bg-loucca-2 hover:text-jabuticaba">+ {m.nome}</button>
+            <Escolha key={m.nome} titulo={m.nome} exemplo={m.opcoes.map(([n]) => n).join(", ")} onClick={() => novoGrupo(m)} />
           ))}
+          <Escolha titulo="Em branco" exemplo="Você dá o nome e as opções" onClick={() => novoGrupo()} />
         </div>
         {comGrupos.length > 0 && (
-          <label className="mt-2 flex items-center gap-2 text-sm text-tinta-2">
-            <Copy className="size-4" />
-            <select value="" onChange={(e) => copiarDe(e.target.value)} className="rounded-[8px] bg-loucca px-2 py-1.5 font-semibold text-jabuticaba outline-none">
-              <option value="">Copiar escolhas de outro prato…</option>
+          <label className="mt-3 flex items-center gap-2 text-base text-tinta-2">
+            <Copy className="size-4 shrink-0" />
+            <select value="" onChange={(e) => copiarDe(e.target.value)} className="min-w-0 flex-1 rounded-[10px] bg-loucca px-3 py-2 font-semibold text-jabuticaba outline-none">
+              <option value="">Copiar os grupos de outro prato…</option>
               {comGrupos.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.groups.map((g) => g.name).join(", ")})</option>)}
             </select>
           </label>
         )}
-      </section>
+      </Bloco>
+    </>
+  );
+}
+
+/** Um bloco do editor: título, uma frase do que é, o conteúdo. */
+export function Bloco({ titulo, texto, children }: { titulo: string; texto: string; children: React.ReactNode }) {
+  return (
+    <section className="mt-4 rounded-[18px] bg-white p-4 sm:p-5">
+      <h3 className="flex items-center gap-2 font-display text-xl font-extrabold tracking-[-0.01em]"><Acento className="w-5 text-manga-escura" /> {titulo}</h3>
+      <p className="mb-4 mt-1 text-base text-tinta-2">{texto}</p>
+      {children}
+    </section>
+  );
+}
+
+function Escolha({ titulo, exemplo, onClick }: { titulo: string; exemplo: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick}
+      className="group flex items-start gap-3 rounded-[14px] bg-loucca p-3.5 text-left ring-2 ring-transparent transition hover:ring-jabuticaba/30 active:scale-[0.99]">
+      <span className="grid size-8 shrink-0 place-items-center rounded-[9px] bg-white text-jabuticaba transition group-hover:bg-manga"><Plus className="size-4" strokeWidth={3} /></span>
+      <span className="min-w-0">
+        <span className="block font-display text-base font-bold">{titulo}</span>
+        <span className="block truncate text-sm text-tinta-2">{exemplo}</span>
+      </span>
+    </button>
+  );
+}
+
+function Cabecalho({ colunas }: { colunas: [string, string, string] }) {
+  return (
+    <div className="mb-1.5 mt-4 hidden items-center gap-2 text-sm font-semibold text-tinta-2 sm:flex">
+      <span className="flex-1">{colunas[0]}</span>
+      <span className="w-[7.5rem]">{colunas[1]}</span>
+      <span className="w-[4.6rem]">{colunas[2]}</span>
+      <span className="w-8" />
     </div>
   );
 }
 
 function Disponivel({ on, nome, onChange }: { on: boolean; nome: string; onChange: (a: boolean) => void }) {
   return (
-    <button type="button" onClick={() => onChange(!on)} aria-pressed={!on} aria-label={`${nome || "Opção"}: ${on ? "tem" : "esgotou"}`}
-      className={`shrink-0 rounded-[8px] px-2 py-1.5 text-xs font-bold ${on ? "bg-loucca-2 text-jabuticaba" : "bg-goiabada text-white"}`}>
-      {on ? "Tem" : "Esgotou"}
+    <button type="button" onClick={() => onChange(!on)} aria-pressed={!on} aria-label={`${nome || "Opção"}: ${on ? "à venda" : "esgotou"}`}
+      className={`w-[4.6rem] shrink-0 rounded-[10px] px-2 py-2 text-sm font-bold transition ${on ? "bg-loucca-2 text-jabuticaba hover:bg-loucca-3" : "bg-goiabada text-white"}`}>
+      {on ? "Sim" : "Esgotou"}
     </button>
   );
 }
 
-function Grupo({ g, variants, primeiro, ultimo, onChange, onMover, onTirar }: {
-  g: GrupoOpcoes; variants: Variacao[]; primeiro: boolean; ultimo: boolean;
+/** A regra do grupo em frase: obrigatório/opcional e quantas. */
+const regraDe = (min: number, max: number) =>
+  min === 0 ? (max === 1 ? "opcional, escolhe até 1" : `opcional, escolhe até ${max}`)
+    : min === max ? `obrigatório, escolhe ${min}` : `obrigatório, escolhe de ${min} a ${max}`;
+
+function Grupo({ g, variants, nomeVar, primeiro, ultimo, onChange, onMover, onTirar }: {
+  g: GrupoOpcoes; variants: Variacao[]; nomeVar: string; primeiro: boolean; ultimo: boolean;
   onChange: (p: Partial<GrupoOpcoes>) => void; onMover: (d: -1 | 1) => void; onTirar: () => void;
 }) {
   const setO = (os: Opcao[]) => onChange({ options: os });
-  const regra = g.min === 0 ? `opcional, até ${g.max}` : g.min === g.max ? `escolhe ${g.min}` : `de ${g.min} a ${g.max}`;
+  const obrigatorio = g.min > 0;
+  const regrasExtras = [g.repetir && "pode repetir", g.gratis > 0 && `${g.gratis} grátis`, Object.keys(g.porVariacao).length > 0 && `limite por ${nomeVar}`].filter(Boolean) as string[];
   return (
-    <div className="rounded-[14px] bg-loucca p-3">
+    <div className="rounded-[16px] bg-loucca p-3 sm:p-4">
       <div className="flex items-center gap-2">
         <input value={g.name} maxLength={60} placeholder="Nome do grupo (ex.: Proteína)" aria-label="Nome do grupo"
-          onChange={(e) => onChange({ name: e.target.value })} className={`${campo} font-display font-bold`} />
-        <button type="button" aria-label="Subir grupo" disabled={primeiro} onClick={() => onMover(-1)} className="rounded-[8px] p-1.5 hover:bg-loucca-2 disabled:opacity-25"><ArrowUp className="size-4" /></button>
-        <button type="button" aria-label="Descer grupo" disabled={ultimo} onClick={() => onMover(1)} className="rounded-[8px] p-1.5 hover:bg-loucca-2 disabled:opacity-25"><ArrowDown className="size-4" /></button>
-        <button type="button" aria-label="Apagar grupo" onClick={onTirar} className="rounded-[8px] p-1.5 text-goiabada hover:bg-[#f7dde4]"><Trash2 className="size-4" /></button>
+          onChange={(e) => onChange({ name: e.target.value })} className={`${campo} font-display text-lg font-bold`} />
+        <button type="button" aria-label="Subir grupo" disabled={primeiro} onClick={() => onMover(-1)} className="rounded-[8px] p-2 hover:bg-loucca-2 disabled:opacity-25"><ArrowUp className="size-4" /></button>
+        <button type="button" aria-label="Descer grupo" disabled={ultimo} onClick={() => onMover(1)} className="rounded-[8px] p-2 hover:bg-loucca-2 disabled:opacity-25"><ArrowDown className="size-4" /></button>
+        <button type="button" aria-label="Apagar grupo" onClick={onTirar} className="rounded-[8px] p-2 text-goiabada hover:bg-[#f7dde4]"><Trash2 className="size-4" /></button>
       </div>
 
-      <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-        <span className="flex items-center gap-2">Mínimo <Numero valor={g.min} label="mínimo" max={g.max} onChange={(min) => onChange({ min })} /></span>
-        <span className="flex items-center gap-2">Máximo <Numero valor={g.max} label="máximo" min={Math.max(1, g.min)} onChange={(max) => onChange({ max })} /></span>
-        <span className="rounded-[8px] bg-white px-2 py-1 font-semibold text-tinta-2">{regra}</span>
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-        <label className="flex items-center gap-2"><input type="checkbox" checked={g.repetir} onChange={(e) => onChange({ repetir: e.target.checked })} className="size-4 accent-jabuticaba" /> Pode repetir (2× bacon)</label>
-        <span className="flex items-center gap-2">Grátis até <Numero valor={g.gratis} label="grátis" max={g.max} onChange={(gratis) => onChange({ gratis })} /> <span className="text-tinta-2">{g.gratis ? "depois cobra" : "todas cobram"}</span></span>
+      {/* A regra, como frase */}
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-[12px] bg-white p-3 text-base">
+        <span role="radiogroup" aria-label="Obrigatório ou opcional" className="inline-flex rounded-[10px] bg-loucca-2 p-0.5">
+          {([[true, "Obrigatório"], [false, "Opcional"]] as const).map(([v, rot]) => (
+            <button key={rot} type="button" role="radio" aria-checked={obrigatorio === v}
+              onClick={() => onChange(v ? { min: Math.max(1, g.min), max: Math.max(g.max, 1) } : { min: 0 })}
+              className={`rounded-[8px] px-3 py-1.5 font-bold transition ${obrigatorio === v ? "bg-jabuticaba text-white" : "text-tinta-2 hover:text-jabuticaba"}`}>{rot}</button>
+          ))}
+        </span>
+        {obrigatorio ? (
+          <span className="flex flex-wrap items-center gap-2">
+            escolhe de <Numero valor={g.min} label="mínimo" min={1} max={g.max} onChange={(min) => onChange({ min })} />
+            até <Numero valor={g.max} label="máximo" min={g.min} onChange={(max) => onChange({ max })} />
+          </span>
+        ) : (
+          <span className="flex items-center gap-2">escolhe até <Numero valor={g.max} label="máximo" min={1} onChange={(max) => onChange({ max })} /></span>
+        )}
       </div>
 
-      <ul className="mt-3 space-y-2">
+      <Cabecalho colunas={["Opção", "Valor a mais", "À venda"]} />
+      <ul className="space-y-2">
         {g.options.map((o) => (
-          <li key={o.id} className="flex items-center gap-2">
-            <input value={o.name} maxLength={60} placeholder="Opção (ex.: Salmão)" aria-label="Nome da opção"
-              onChange={(e) => setO(g.options.map((x) => (x.id === o.id ? { ...x, name: e.target.value } : x)))} className={campo} />
+          <li key={o.id} className="flex flex-wrap items-center gap-2 max-sm:rounded-[12px] max-sm:bg-white max-sm:p-2 sm:flex-nowrap">
+            <input value={o.name} maxLength={60} placeholder="Ex.: Salmão" aria-label="Nome da opção"
+              onChange={(e) => setO(g.options.map((x) => (x.id === o.id ? { ...x, name: e.target.value } : x)))} className={`${campo} max-sm:basis-full`} />
             <Preco mais valor={o.priceCents} label={`Valor a mais de ${o.name}`} onChange={(c) => setO(g.options.map((x) => (x.id === o.id ? { ...x, priceCents: c } : x)))} />
             <Disponivel on={o.available} nome={o.name} onChange={(a) => setO(g.options.map((x) => (x.id === o.id ? { ...x, available: a } : x)))} />
             <button type="button" aria-label={`Tirar ${o.name}`} disabled={g.options.length === 1} onClick={() => setO(g.options.filter((x) => x.id !== o.id))}
@@ -185,42 +250,63 @@ function Grupo({ g, variants, primeiro, ultimo, onChange, onMover, onTirar }: {
           </li>
         ))}
       </ul>
-      <button type="button" onClick={() => setO([...g.options, { id: novoId(), name: "", priceCents: 0, available: true }])} className={`${botaoMais} mt-1`}>
+      <button type="button" onClick={() => setO([...g.options, { id: novoId(), name: "", priceCents: 0, available: true }])} className={`${botaoMais} mt-1.5`}>
         <Plus className="size-4" strokeWidth={3} /> Opção
       </button>
 
-      {variants.length > 0 && (
-        <details className="mt-2 rounded-[10px] bg-white px-3 py-2" open={Object.keys(g.porVariacao).length > 0}>
-          <summary className="cursor-pointer text-sm font-semibold">Limite diferente por {variants.length ? "tamanho/sabor" : ""} (ex.: M escolhe 1, G escolhe 2)</summary>
-          <ul className="mt-2 space-y-2 text-sm">
-            {variants.map((v) => {
-              const l = g.porVariacao[v.id];
-              const set = (n: { min: number; max: number } | null) => {
-                const pv = { ...g.porVariacao };
-                if (n) pv[v.id] = n; else delete pv[v.id];
-                onChange({ porVariacao: pv });
-              };
-              return (
-                <li key={v.id} className="flex flex-wrap items-center gap-2">
-                  <span className="w-28 truncate font-semibold">{v.name || "sem nome"}</span>
-                  {l ? (
-                    <>
-                      mín <Numero valor={l.min} label={`mínimo em ${v.name}`} max={l.max} onChange={(min) => set({ ...l, min })} />
-                      máx <Numero valor={l.max} label={`máximo em ${v.name}`} min={l.min} onChange={(max) => set({ ...l, max })} />
-                      <button type="button" onClick={() => set(null)} className="text-tinta-2 underline-offset-2 hover:underline">usar o padrão</button>
-                      {l.max === 0 && <span className="text-goiabada">esse grupo some nesse tamanho</span>}
-                    </>
-                  ) : (
-                    <button type="button" onClick={() => set({ min: g.min, max: g.max })} className="text-tinta-2 underline-offset-2 hover:underline">
-                      padrão ({regra}) · mudar
-                    </button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </details>
-      )}
+      <details className="group mt-2 rounded-[12px] bg-white" open={regrasExtras.length > 0}>
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-base font-semibold [&::-webkit-details-marker]:hidden">
+          <ChevronDown className="size-4 transition group-open:rotate-180" /> Mais regras
+          <span className="ml-auto flex flex-wrap justify-end gap-1">
+            {regrasExtras.length ? regrasExtras.map((r) => <span key={r} className="rounded-[8px] bg-[#fff3d6] px-2 py-0.5 text-sm text-manga-escura">{r}</span>)
+              : <span className="text-sm font-normal text-tinta-2">repetir, grátis, limite por {nomeVar}</span>}
+          </span>
+        </summary>
+        <div className="space-y-3 px-3 pb-3 text-base">
+          <label className="flex items-start gap-3">
+            <input type="checkbox" checked={g.repetir} onChange={(e) => onChange({ repetir: e.target.checked })} className="mt-1 size-5 accent-jabuticaba" />
+            <span><b>Pode repetir a mesma opção</b><span className="block text-sm text-tinta-2">Ex.: 2× bacon, 3× salmão.</span></span>
+          </label>
+          <div className="flex flex-wrap items-center gap-2">
+            <b>As primeiras</b> <Numero valor={g.gratis} label="grátis" max={g.max} onChange={(gratis) => onChange({ gratis })} /> <b>saem de graça</b>
+            <span className="w-full text-sm text-tinta-2">{g.gratis ? `Cobra o valor a mais só a partir da ${g.gratis + 1}ª escolha (as mais caras ficam grátis).` : "Hoje todas cobram o valor a mais."}</span>
+          </div>
+          {variants.length > 0 && (
+            <div>
+              <b>Limite diferente por {nomeVar}</b>
+              <span className="block text-sm text-tinta-2">Ex.: o M escolhe 1 proteína, o G escolhe 2. Máximo 0 esconde o grupo nesse {nomeVar}.</span>
+              <ul className="mt-2 space-y-2">
+                {variants.map((v) => {
+                  const l = g.porVariacao[v.id];
+                  const set = (n: { min: number; max: number } | null) => {
+                    const pv = { ...g.porVariacao };
+                    if (n) pv[v.id] = n; else delete pv[v.id];
+                    onChange({ porVariacao: pv });
+                  };
+                  return (
+                    <li key={v.id} className="flex flex-wrap items-center gap-2 rounded-[10px] bg-loucca px-3 py-2">
+                      <span className="w-28 truncate font-semibold">{v.name || `sem nome`}</span>
+                      {l ? (
+                        <>
+                          de <Numero valor={l.min} label={`mínimo em ${v.name}`} max={l.max} onChange={(min) => set({ ...l, min })} />
+                          até <Numero valor={l.max} label={`máximo em ${v.name}`} min={l.min} onChange={(max) => set({ ...l, max })} />
+                          <button type="button" onClick={() => set(null)} className="ml-auto text-sm text-tinta-2 underline-offset-2 hover:underline">usar a regra do grupo</button>
+                          {l.max === 0 && <span className="w-full text-sm text-goiabada">Esse grupo não aparece no {v.name || nomeVar}.</span>}
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-tinta-2">{regraDe(g.min, g.max)}</span>
+                          <button type="button" onClick={() => set({ min: g.min, max: g.max })} className="ml-auto text-sm font-semibold underline-offset-2 hover:underline">mudar</button>
+                        </>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+        </div>
+      </details>
     </div>
   );
 }

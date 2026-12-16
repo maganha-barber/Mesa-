@@ -1,14 +1,14 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ImagePlus, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, ImagePlus, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { FotoPrato } from "@/components/FotoPrato";
 import { Sheet } from "@/components/Sheet";
 import { Pagination, usePagination } from "@/components/Pagination";
 import { Acento } from "@/components/Marca";
 import { api } from "@/lib/client";
 import { brl, type Category, type MenuItem, type PanelView } from "@/lib/types";
-import { precoInicial, SEM_OPCOES, temOpcoes, type OpcoesPrato } from "@/lib/opcoes";
-import { OpcoesEditor } from "./OpcoesEditor";
+import { precoInicial, SEM_OPCOES, temOpcoes, type GrupoOpcoes, type OpcoesPrato } from "@/lib/opcoes";
+import { Bloco, OpcoesEditor } from "./OpcoesEditor";
 
 /** Nome vazio, grupo sem opção: avisa antes de mandar pro servidor. */
 function conferirOpcoes(o: OpcoesPrato): string | null {
@@ -224,86 +224,151 @@ function PratoSheet({ inicial, categorias, slug, outros, onClose, onSalvar, onAp
     setSalvando(false);
   }
 
-  const campo = "mt-2 w-full rounded-[12px] border-2 border-loucca-3 bg-white px-4 py-3 text-lg outline-none placeholder:text-tinta-2/70 focus:border-jabuticaba";
+  const campo = "mt-2 w-full rounded-[12px] border-2 border-loucca-3 bg-white px-4 py-3 font-sans text-lg font-normal outline-none placeholder:text-tinta-2/70 focus:border-jabuticaba";
+  const rodape = (
+    <div>
+      {erro && <p role="alert" className="mb-3 rounded-[12px] bg-goiabada px-4 py-3 text-base font-semibold text-white">{erro}</p>}
+      <div className="flex flex-wrap items-center gap-3">
+        {r.id && (confirmaApagar ? (
+          <span className="flex items-center gap-2 text-base">
+            Apagar mesmo?
+            <button type="button" onClick={() => onApagar(r.id!)} className="rounded-[10px] bg-goiabada px-3 py-2 font-display font-bold text-white">Apagar</button>
+            <button type="button" onClick={() => setConfirmaApagar(false)} className="px-2 py-2 font-semibold">Não</button>
+          </span>
+        ) : (
+          <button type="button" onClick={() => setConfirmaApagar(true)}
+            className="flex items-center gap-2 rounded-[12px] px-3 py-3 font-semibold text-goiabada transition hover:bg-[#f7dde4]">
+            <Trash2 className="size-5" /> Apagar
+          </button>
+        ))}
+        <button form="form-prato" disabled={salvando || subindo}
+          className="ml-auto flex min-w-48 flex-1 items-center justify-between gap-3 rounded-[12px] bg-manga px-5 py-3.5 font-display text-lg font-bold text-jabuticaba transition hover:bg-[#ffbd26] active:scale-[0.98] disabled:opacity-60 sm:flex-none">
+          <span>{salvando ? "Salvando…" : r.id ? "Salvar" : "Criar prato"}</span>
+          {Number.isFinite(preco) && preco > 0 && <span className="preco">{vs.length > 1 ? "a partir de " : ""}{brl(preco)}</span>}
+        </button>
+      </div>
+    </div>
+  );
+
   return (
-    <Sheet open onClose={onClose} title={r.id ? "Editar prato" : "Novo prato"}>
-      <form onSubmit={salvar}>
-        {/* Foto: toca pra escolher; mostra como vai ficar no cardápio */}
-        <div className="grid grid-cols-[132px_1fr] items-center gap-4">
-          <button type="button" onClick={() => arquivo.current?.click()} disabled={subindo}
-            className="group relative aspect-[4/3] overflow-hidden rounded-[14px] bg-loucca-2 ring-2 ring-loucca-3 transition hover:ring-jabuticaba">
-            {r.photo || r.name ? <FotoPrato photo={r.photo} name={r.name || "?"} alt="" sizes="132px" tamanho="mini" /> : null}
-            <span className={`absolute inset-0 flex items-center justify-center bg-jabuticaba/50 text-white transition ${r.photo && !subindo ? "opacity-0 group-hover:opacity-100" : ""}`}>
-              {subindo ? <span className="text-sm font-semibold">Subindo…</span> : <ImagePlus className="size-7" />}
-            </span>
-          </button>
-          <div className="text-base">
-            <p className="font-display font-bold">Foto do prato</p>
-            <p className="text-tinta-2">De cima ou de lado, com luz boa. A gente diminui sozinho.</p>
-            <div className="mt-2 flex gap-3">
-              <button type="button" onClick={() => arquivo.current?.click()} className="font-semibold underline-offset-4 hover:underline">{r.photo ? "Trocar" : "Escolher foto"}</button>
-              {r.photo && <button type="button" onClick={() => setR({ ...r, photo: "" })} className="text-goiabada underline-offset-4 hover:underline">Tirar</button>}
+    <Sheet open largo onClose={onClose} title={r.id ? "Editar prato" : "Novo prato"} rodape={rodape}>
+      <form id="form-prato" onSubmit={salvar} className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="min-w-0">
+          <Bloco titulo="O prato" texto="Foto, nome e o que vem nele. É o que o cliente vê no cardápio.">
+            {/* Foto: toca pra escolher */}
+            <div className="grid grid-cols-[120px_1fr] items-center gap-4">
+              <button type="button" onClick={() => arquivo.current?.click()} disabled={subindo}
+                className="group relative aspect-[4/3] overflow-hidden rounded-[14px] bg-loucca-2 ring-2 ring-loucca-3 transition hover:ring-jabuticaba">
+                {r.photo || r.name ? <FotoPrato photo={r.photo} name={r.name || "?"} alt="" sizes="120px" tamanho="mini" /> : null}
+                <span className={`absolute inset-0 flex items-center justify-center bg-jabuticaba/50 text-white transition ${r.photo && !subindo ? "opacity-0 group-hover:opacity-100" : ""}`}>
+                  {subindo ? <span className="text-sm font-semibold">Subindo…</span> : <ImagePlus className="size-7" />}
+                </span>
+              </button>
+              <div className="text-base">
+                <p className="font-display font-bold">Foto</p>
+                <p className="text-tinta-2">De cima ou de lado, com luz boa. A gente diminui sozinho.</p>
+                <div className="mt-1.5 flex gap-3">
+                  <button type="button" onClick={() => arquivo.current?.click()} className="font-semibold underline-offset-4 hover:underline">{r.photo ? "Trocar" : "Escolher foto"}</button>
+                  {r.photo && <button type="button" onClick={() => setR({ ...r, photo: "" })} className="text-goiabada underline-offset-4 hover:underline">Tirar</button>}
+                </div>
+              </div>
+              <input ref={arquivo} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => escolherFoto(e.target.files?.[0])} />
             </div>
+
+            <label className="mt-5 block font-display text-base font-bold">Nome
+              <input required maxLength={80} value={r.name} onChange={(e) => setR({ ...r, name: e.target.value })} placeholder="Ex.: Poke de salmão" className={campo} />
+            </label>
+            <label className="mt-4 block font-display text-base font-bold">Descrição <span className="font-sans text-sm font-normal text-tinta-2">(opcional)</span>
+              <textarea maxLength={240} rows={2} value={r.description} onChange={(e) => setR({ ...r, description: e.target.value })}
+                placeholder="O que vem, tamanho, pra quantas pessoas" className={`${campo} resize-none`} />
+            </label>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <label className="block font-display text-base font-bold">Categoria
+                <select value={r.categoryId} onChange={(e) => setR({ ...r, categoryId: e.target.value })} className={campo}>
+                  {categorias.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </label>
+              {vs.length ? (
+                <div className="font-display text-base font-bold">Preço
+                  <p className="mt-2 rounded-[12px] bg-loucca-2 px-4 py-3.5 font-sans text-base font-normal text-tinta-2">
+                    Cada {r.opcoes.variantLabel.toLowerCase() || "opção"} tem o seu, logo abaixo.
+                  </p>
+                </div>
+              ) : (
+                <label className="block font-display text-base font-bold">Preço
+                  <span className="mt-2 flex items-center rounded-[12px] border-2 border-loucca-3 bg-white px-4 focus-within:border-jabuticaba">
+                    <span className="preco text-lg text-tinta-2">R$</span>
+                    <input required inputMode="decimal" value={r.preco} onChange={(e) => setR({ ...r, preco: e.target.value.replace(/[^\d,.]/g, "").slice(0, 10) })}
+                      onBlur={() => Number.isFinite(preco) && setR((x) => ({ ...x, preco: precoTexto(preco) }))}
+                      placeholder="0,00" className="preco w-full bg-transparent px-2 py-3 text-lg font-bold outline-none" />
+                  </span>
+                </label>
+              )}
+            </div>
+          </Bloco>
+
+          <OpcoesEditor valor={r.opcoes} onChange={(opcoes) => setR((x) => ({ ...x, opcoes }))} outros={outros} />
+        </div>
+
+        {/* Prévia ao vivo: o prato como aparece pro cliente no tablet */}
+        <aside className="hidden lg:block">
+          <div className="sticky top-0 pt-4">
+            <p className="mb-2 flex items-center gap-2 font-display text-base font-bold"><Eye className="size-4" /> Como o cliente vê</p>
+            <Previa r={r} preco={preco} />
           </div>
-          <input ref={arquivo} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => escolherFoto(e.target.files?.[0])} />
-        </div>
-
-        <label className="mt-5 block font-display text-base font-bold">Nome
-          <input required maxLength={80} value={r.name} onChange={(e) => setR({ ...r, name: e.target.value })} placeholder="Ex.: Combinado do chef" className={campo} />
-        </label>
-        <label className="mt-4 block font-display text-base font-bold">Descrição
-          <textarea maxLength={240} rows={2} value={r.description} onChange={(e) => setR({ ...r, description: e.target.value })}
-            placeholder="O que vem no prato, tamanho, pra quantas pessoas" className={`${campo} resize-none`} />
-        </label>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          {vs.length ? (
-            <div className="font-display text-base font-bold">Preço
-              <p className="mt-2 rounded-[12px] bg-loucca-2 px-4 py-3 font-sans text-base font-normal text-tinta-2">
-                Vem de cada {r.opcoes.variantLabel.toLowerCase() || "opção"}, lá embaixo.
-              </p>
-            </div>
-          ) : (
-          <label className="block font-display text-base font-bold">Preço
-            <span className="mt-2 flex items-center rounded-[12px] border-2 border-loucca-3 bg-white px-4 focus-within:border-jabuticaba">
-              <span className="preco text-lg text-tinta-2">R$</span>
-              <input required inputMode="decimal" value={r.preco} onChange={(e) => setR({ ...r, preco: e.target.value.replace(/[^\d,.]/g, "").slice(0, 10) })}
-                onBlur={() => Number.isFinite(preco) && setR((x) => ({ ...x, preco: precoTexto(preco) }))}
-                placeholder="0,00" className="preco w-full bg-transparent px-2 py-3 text-lg font-bold outline-none" />
-            </span>
-          </label>
-          )}
-          <label className="block font-display text-base font-bold">Categoria
-            <select value={r.categoryId} onChange={(e) => setR({ ...r, categoryId: e.target.value })} className={`${campo} font-sans`}>
-              {categorias.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </label>
-        </div>
-
-        <OpcoesEditor valor={r.opcoes} onChange={(opcoes) => setR((x) => ({ ...x, opcoes }))} outros={outros} />
-
-        {erro && <p role="alert" className="mt-4 rounded-[12px] bg-goiabada px-4 py-3 text-base font-semibold text-white">{erro}</p>}
-
-        <div className="mt-6 flex flex-wrap items-center gap-3">
-          {r.id && (confirmaApagar ? (
-            <span className="flex items-center gap-2 text-base">
-              Apagar mesmo?
-              <button type="button" onClick={() => onApagar(r.id!)} className="rounded-[10px] bg-goiabada px-3 py-2 font-display font-bold text-white">Apagar</button>
-              <button type="button" onClick={() => setConfirmaApagar(false)} className="px-2 py-2 font-semibold">Não</button>
-            </span>
-          ) : (
-            <button type="button" onClick={() => setConfirmaApagar(true)}
-              className="flex items-center gap-2 rounded-[12px] px-3 py-3 font-semibold text-goiabada transition hover:bg-[#f7dde4]">
-              <Trash2 className="size-5" /> Apagar
-            </button>
-          ))}
-          <button disabled={salvando || subindo}
-            className="ml-auto flex min-w-48 flex-1 items-center justify-between gap-3 rounded-[12px] bg-manga px-5 py-3.5 font-display text-lg font-bold text-jabuticaba transition hover:bg-[#ffbd26] active:scale-[0.98] disabled:opacity-60 sm:flex-none">
-            <span>{salvando ? "Salvando…" : r.id ? "Salvar" : "Criar prato"}</span>
-            {Number.isFinite(preco) && <span className="preco">{vs.length > 1 ? "a partir de " : ""}{brl(preco)}</span>}
-          </button>
-        </div>
+        </aside>
       </form>
     </Sheet>
+  );
+}
+
+/** O prato como sai no tablet: foto, preço, tamanhos e cada grupo com a regra escrita. */
+function Previa({ r, preco }: { r: Rascunho; preco: number }) {
+  const { variants, groups, variantLabel } = r.opcoes;
+  const item = { ...r, priceCents: Number.isFinite(preco) ? preco : 0, variants, groups, variantLabel } as unknown as MenuItem;
+  const inicial = precoInicial(item);
+  const regra = (g: GrupoOpcoes) => g.min === 0 ? `Opcional · até ${g.max}` : g.min === g.max ? `Obrigatório · ${g.min}` : `Obrigatório · ${g.min} a ${g.max}`;
+  return (
+    <div className="overflow-hidden rounded-[20px] bg-white shadow-[0_18px_40px_-26px_rgba(58,18,48,0.5)] ring-1 ring-loucca-3">
+      <div className="relative aspect-[16/10] bg-loucca-2">
+        {(r.photo || r.name) && <FotoPrato photo={r.photo} name={r.name || "?"} alt="" sizes="300px" />}
+      </div>
+      <div className="max-h-[52svh] overflow-y-auto p-4">
+        <p className="font-display text-xl font-extrabold leading-tight">{r.name || "Nome do prato"}</p>
+        {r.description && <p className="mt-1 text-sm text-tinta-2">{r.description}</p>}
+        {variants.length > 0 && (
+          <div className="mt-4">
+            <p className="flex items-center justify-between font-display text-base font-bold">{variantLabel || "Tamanho"} <span className="rounded-[6px] bg-loucca-2 px-1.5 py-0.5 font-sans text-xs">Obrigatório</span></p>
+            <ul className="mt-1.5 space-y-1">
+              {variants.map((v) => (
+                <li key={v.id} className={`flex items-center gap-2 rounded-[10px] bg-loucca px-2.5 py-2 text-sm ${v.available ? "" : "opacity-40"}`}>
+                  <span className="size-4 rounded-full ring-2 ring-loucca-3" />
+                  <span className="flex-1 truncate">{v.name || "…"}</span>
+                  <span className="preco font-bold">{v.available ? brl(v.priceCents) : "esgotou"}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {groups.map((g) => (
+          <div key={g.id} className="mt-4">
+            <p className="flex items-center justify-between gap-2 font-display text-base font-bold"><span className="truncate">{g.name || "Grupo"}</span> <span className="shrink-0 rounded-[6px] bg-loucca-2 px-1.5 py-0.5 font-sans text-xs">{regra(g)}</span></p>
+            <ul className="mt-1.5 space-y-1">
+              {g.options.map((o) => (
+                <li key={o.id} className={`flex items-center gap-2 rounded-[10px] bg-loucca px-2.5 py-2 text-sm ${o.available ? "" : "opacity-40"}`}>
+                  <span className={`size-4 ring-2 ring-loucca-3 ${g.max === 1 && !g.repetir ? "rounded-full" : "rounded-[4px]"}`} />
+                  <span className="flex-1 truncate">{o.name || "…"}</span>
+                  {o.priceCents > 0 && <span className="preco text-tinta-2">+{brl(o.priceCents)}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+        <div className="mt-4 flex items-center justify-between rounded-[12px] bg-manga px-3.5 py-3 font-display font-bold">
+          Adicionar <span className="preco">{variants.length > 1 ? "a partir de " : ""}{brl(inicial)}</span>
+        </div>
+      </div>
+    </div>
   );
 }
 
