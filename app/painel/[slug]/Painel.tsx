@@ -1,5 +1,6 @@
 "use client";
 import { useTempoMinimo } from "@/lib/useTempoMinimo";
+import { useTemaDaCasa } from "@/lib/useTema";
 import { Carregando } from "@/components/Carregando";
 import { CardapioEditor, comprimir } from "@/components/painel/CardapioEditor";
 import { Financas } from "@/components/painel/Financas";
@@ -36,6 +37,8 @@ export default function PainelPage() {
     router.replace("/entrar");
   }
   const { data, error, status, refresh } = usePolling<PanelView>(url, 3000);
+  // o painel veste as mesmas cores do cardápio da casa
+  useTemaDaCasa(data?.restaurant.tema);
 
   // Sem login: manda pra tela de entrar e volta pra cá depois.
   useEffect(() => {
