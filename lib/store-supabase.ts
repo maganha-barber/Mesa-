@@ -1,4 +1,5 @@
 import "server-only";
+import { lerBoasVindas } from "./boasVindas";
 import type { InfoCasa } from "./regras";
 import { ApiError } from "./erros";
 import { type DadosCobranca, CALL_TYPES, ORDER_STATUSES, slugify, tableToken, validateOrderLines, type ItemInput, type RawLine } from "./regras";
@@ -31,6 +32,7 @@ const toRestaurant = (r: any): Restaurant => ({
   plan: r.plan === "salao" ? "salao" : "mesa", billing: r.billing === "anual" ? "anual" : "mensal",
   hasStaffPin: !!r.staff_pin_hash,
   couvertCents: Number(r.couvert_cents ?? 0), couvertOn: !!r.couvert_on, tema: lerTema(r.tema), rodizio: lerRodizio(r.rodizio),
+  boasVindas: r.boas_vindas ? lerBoasVindas(r.boas_vindas) : null,
   coupon: r.coupon_code ? { codigo: r.coupon_code, descontoCents: r.coupon_discount_cents ?? 0, ate: r.coupon_until } : null,
 });
 const toTable = (t: any): Table => ({ id: t.id, restaurantId: t.restaurant_id, number: t.number, token: t.token, openedAt: t.opened_at ?? null, people: t.people ?? null });
@@ -469,4 +471,8 @@ export async function tablesWithStatus(restaurantId: string) {
 
 export async function setInfoCasa(restaurantId: string, info: InfoCasa) {
   check(await db().from("restaurants").update({ cover_photo: info.coverPhoto, tagline: info.tagline, address: info.address, hours: info.hours }).eq("id", restaurantId), "boas-vindas");
+  // os textos ficam numa coluna própria (migração 09); foto, frase, endereço e horário já salvaram acima
+  const res = await db().from("restaurants").update({ boas_vindas: info.boasVindas }).eq("id", restaurantId);
+  if (semColuna(res.error)) throw new ApiError("Foto, frase, endereço e horário salvos. Pros outros textos, falta rodar a migração 09 no Supabase.", 503);
+  check(res, "textos das boas-vindas");
 }

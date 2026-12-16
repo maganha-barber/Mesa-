@@ -1,3 +1,4 @@
+import type { TextosBoasVindas } from "./boasVindas";
 import type { Tema } from "./tema";
 import type { NoRodizio, Rodizio } from "./rodizio";
 import { descreverEscolhas, type ExtraLinha, type GrupoOpcoes, type Variacao } from "./opcoes";
@@ -27,6 +28,8 @@ export interface Restaurant {
   tema: Tema | null;
   /** rodízio da casa (preço por pessoa); null = a casa não tem */
   rodizio: Rodizio | null;
+  /** textos da tela de boas-vindas (null = textos padrão) */
+  boasVindas?: TextosBoasVindas | null;
 }
 
 export interface Table {

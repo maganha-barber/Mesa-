@@ -5,6 +5,8 @@ import { Carregando } from "@/components/Carregando";
 import { CardapioEditor, comprimir } from "@/components/painel/CardapioEditor";
 import { Financas } from "@/components/painel/Financas";
 import { CoresCardapio } from "@/components/painel/CoresCardapio";
+import { BoasVindas } from "@/components/BoasVindas";
+import { BOAS_VINDAS_PADRAO, type TextosBoasVindas } from "@/lib/boasVindas";
 import { origemDoPedido, RODIZIO_PADRAO, type Rodizio } from "@/lib/rodizio";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -25,7 +27,7 @@ import { Pagination, usePagination } from "@/components/Pagination";
 import { Acento, Logo } from "@/components/Marca";
 import { brl, contaDaMesa, couvertDaMesa, mesasOcupadas, MOTIVOS_CANCELAMENTO, NEXT_STATUS, pct, STATUS_LABEL, type Order, type OrderStatus, type PanelView, type Restaurant, type Table } from "@/lib/types";
 
-type Tab = "pedidos" | "mesas" | "cardapio" | "financas";
+type Tab = "pedidos" | "mesas" | "cardapio" | "visual" | "financas";
 
 export default function PainelPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -97,11 +99,12 @@ export default function PainelPage() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 gap-y-3 px-5 py-3.5">
           <Link href="/painel" aria-label="Minhas casas"><Logo className="text-[1.9rem]" /></Link>
           <span className="hidden text-white/70 sm:inline">{data.restaurant.name}</span>
-          <nav className="order-last grid w-full grid-cols-4 gap-1 sm:order-none sm:ml-auto sm:flex sm:w-auto">
+          <nav className="order-last grid w-full grid-cols-5 gap-1 sm:order-none sm:ml-auto sm:flex sm:w-auto">
             {([
               ["pedidos", "Pedidos", ativos.length, "Pedidos"],
               ["mesas", "Mesas e QR", 0, "Mesas"],
               ["cardapio", "Cardápio", 0, "Cardápio"],
+              ["visual", "Visual", 0, "Visual"],
               ["financas", "Finanças", 0, "Finanças"],
             ] as const).map(([k, label, n, curto]) => (
               <button key={k} onClick={() => setTab(k)}
@@ -161,19 +164,20 @@ export default function PainelPage() {
         {tab === "pedidos" && <Pedidos slug={slug} orders={data.orders} tables={data.tables} comRodizio={!!data.restaurant.rodizio?.on} onStatus={(orderId, status, reason) => act({ action: "orderStatus", orderId, status, reason })} />}
         {tab === "financas" && <Financas slug={slug} irPara={setTab} />}
         {tab === "mesas" && <Mesas restaurant={data.restaurant} tables={data.tables} orders={data.orders} act={act} />}
-        {tab === "cardapio" && <>
+        {tab === "visual" && <>
+          {/* boas-vindas primeiro: é a primeira coisa que o cliente vê ao sentar */}
+          <BoasVindasCard key={JSON.stringify([data.restaurant.coverPhoto, data.restaurant.tagline, data.restaurant.address, data.restaurant.hours, data.restaurant.boasVindas])}
+            slug={slug} restaurant={data.restaurant} onSalvar={(info) => act({ action: "casaInfo", info })} />
           <CoresCardapio key={`${data.restaurant.tema?.principal}${data.restaurant.tema?.destaque}`} tema={data.restaurant.tema ?? null} nome={data.restaurant.name}
             itens={data.items} isDemo={data.restaurant.isDemo} onSalvar={(tema) => act({ action: "tema", tema })} />
+        </>}
+        {tab === "cardapio" && <>
           {!data.restaurant.isDemo && (
             <div className="mb-6 grid gap-4 lg:grid-cols-2">
               <TaxaServico key={data.restaurant.serviceFeePct} atual={data.restaurant.serviceFeePct} onSalvar={(value) => act({ action: "serviceFee", value })} />
               <Couvert key={`${data.restaurant.couvertCents}-${data.restaurant.couvertOn}`} cents={data.restaurant.couvertCents} on={data.restaurant.couvertOn}
                 onSalvar={(cents, on) => act({ action: "couvert", cents, on })} />
             </div>
-          )}
-          {!data.restaurant.isDemo && (
-            <BoasVindasCard key={`${data.restaurant.coverPhoto}|${data.restaurant.tagline}|${data.restaurant.address}|${data.restaurant.hours}`}
-              slug={slug} restaurant={data.restaurant} onSalvar={(info) => act({ action: "casaInfo", info })} />
           )}
           {!data.restaurant.isDemo && (
             <RodizioCard key={JSON.stringify(data.restaurant.rodizio)} rodizio={data.restaurant.rodizio}
@@ -698,18 +702,33 @@ function TabletTravado() {
   );
 }
 
-/** A primeira tela que o cliente vê na mesa: foto de fundo, frase, endereço e horário, com prévia ao lado. */
+/** A primeira tela que o cliente vê na mesa: tudo editável (foto, textos, botão, QR), com a tela de verdade ao lado em miniatura. */
 function BoasVindasCard({ slug, restaurant, onSalvar }: {
-  slug: string; restaurant: Restaurant; onSalvar: (info: { coverPhoto: string; tagline: string; address: string; hours: string }) => Promise<boolean>;
+  slug: string; restaurant: Restaurant;
+  onSalvar: (info: { coverPhoto: string; tagline: string; address: string; hours: string; boasVindas: TextosBoasVindas }) => Promise<boolean>;
 }) {
+  const inicial = restaurant.boasVindas ?? BOAS_VINDAS_PADRAO;
   const [foto, setFoto] = useState(restaurant.coverPhoto);
   const [frase, setFrase] = useState(restaurant.tagline);
   const [endereco, setEndereco] = useState(restaurant.address);
   const [horario, setHorario] = useState(restaurant.hours);
+  const [txt, setTxt] = useState<TextosBoasVindas>(inicial);
   const [subindo, setSubindo] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const arquivo = useRef<HTMLInputElement>(null);
-  const mudou = foto !== restaurant.coverPhoto || frase !== restaurant.tagline || endereco !== restaurant.address || horario !== restaurant.hours;
+  const caixa = useRef<HTMLDivElement>(null);
+  const [escala, setEscala] = useState(0.4);
+  useEffect(() => {
+    const el = caixa.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setEscala(el.clientWidth / 1180));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const mudou = foto !== restaurant.coverPhoto || frase !== restaurant.tagline || endereco !== restaurant.address
+    || horario !== restaurant.hours || JSON.stringify(txt) !== JSON.stringify(inicial);
+  const muda = <K extends keyof TextosBoasVindas>(k: K, v: TextosBoasVindas[K]) => setTxt((x) => ({ ...x, [k]: v }));
 
   async function escolher(file: File | undefined) {
     if (!file) return;
@@ -727,46 +746,83 @@ function BoasVindasCard({ slug, restaurant, onSalvar }: {
   }
 
   const campo = "mt-1.5 w-full rounded-[12px] bg-loucca px-4 py-3 font-sans text-lg font-normal outline-none focus:ring-2 focus:ring-jabuticaba";
+  const rotulo = "block font-display text-base font-bold";
+  const dica = "mt-1 block font-sans text-sm font-normal text-tinta-2";
   return (
-    <form onSubmit={(e) => { e.preventDefault(); onSalvar({ coverPhoto: foto, tagline: frase, address: endereco, hours: horario }); }}
-      className="mb-6 grid gap-5 rounded-[20px] bg-white p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+    <form onSubmit={(e) => { e.preventDefault(); if (!restaurant.isDemo) onSalvar({ coverPhoto: foto, tagline: frase, address: endereco, hours: horario, boasVindas: txt }); }}
+      className="mb-6 grid gap-6 rounded-[20px] bg-white p-5 sm:p-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
       <div className="min-w-0">
         <h2 className="font-display text-2xl font-extrabold tracking-[-0.02em]">Boas-vindas da mesa</h2>
-        <p className="text-base text-tinta-2">A primeira tela que o cliente vê ao sentar, antes do botão “Ver o cardápio”. Escolha uma foto da sua casa pro fundo: o salão, a fachada, um prato bonito.</p>
-        <div className="mt-4 flex flex-wrap items-center gap-2">
+        <p className="text-base text-tinta-2">A primeira tela que o cliente vê ao sentar. Mude a foto e qualquer texto: a prévia ao lado mostra como fica no tablet.</p>
+
+        <h3 className="mt-6 font-display text-lg font-extrabold">Foto de fundo</h3>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
           <input ref={arquivo} type="file" accept="image/*" className="hidden" onChange={(e) => escolher(e.target.files?.[0])} />
-          <button type="button" onClick={() => arquivo.current?.click()} disabled={subindo}
+          <button type="button" onClick={() => arquivo.current?.click()} disabled={subindo || restaurant.isDemo}
             className="rounded-[12px] bg-jabuticaba px-4 py-2.5 font-display font-bold text-white transition hover:bg-jabuticaba-2 active:scale-95 disabled:opacity-60">
-            {subindo ? "Subindo a foto…" : foto ? "Trocar a foto de fundo" : "Escolher a foto de fundo"}
+            {subindo ? "Subindo a foto…" : foto ? "Trocar a foto" : "Escolher a foto"}
           </button>
           {foto && <button type="button" onClick={() => setFoto("")} className="rounded-[12px] px-4 py-2.5 font-display font-bold text-tinta-2 hover:bg-loucca-2">Tirar a foto</button>}
         </div>
+        <p className="mt-1 text-sm text-tinta-2">O salão, a fachada ou um prato bonito. Foto deitada fica melhor.</p>
         {erro && <p className="mt-2 text-base font-semibold text-goiabada">{erro}</p>}
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <label className="block font-display text-base font-bold sm:col-span-2">Frase embaixo do nome
+        <label className={`${rotulo} mt-4`}>Escurecer a foto: {txt.escuro}%
+          <input type="range" min={20} max={90} step={5} value={txt.escuro} onChange={(e) => muda("escuro", Number(e.target.value))} className="mt-2 w-full accent-jabuticaba" />
+          <span className={dica}>Mais escuro deixa o texto mais fácil de ler.</span>
+        </label>
+
+        <h3 className="mt-6 font-display text-lg font-extrabold">Textos</h3>
+        <div className="mt-2 grid gap-4 sm:grid-cols-2">
+          <label className={rotulo}>Saudação
+            <input value={txt.saudacao} maxLength={40} onChange={(e) => muda("saudacao", e.target.value)} placeholder="Seja bem-vindo ao" className={campo} />
+          </label>
+          <label className={rotulo}>Nome em destaque
+            <input value={txt.titulo} maxLength={60} onChange={(e) => muda("titulo", e.target.value)} placeholder={restaurant.name} className={campo} />
+            <span className={dica}>Vazio usa o nome da casa.</span>
+          </label>
+          <label className={`${rotulo} sm:col-span-2`}>Frase embaixo do nome
             <input value={frase} maxLength={80} onChange={(e) => setFrase(e.target.value)} placeholder="Ex.: Sushi bar · rodízio e à la carte" className={campo} />
           </label>
-          <label className="block font-display text-base font-bold">Endereço
+          <label className={`${rotulo} sm:col-span-2`}>Texto de apresentação
+            <textarea value={txt.texto} maxLength={220} rows={3} onChange={(e) => muda("texto", e.target.value)} className={`${campo} resize-none`} />
+          </label>
+          <label className={rotulo}>Texto do botão
+            <input value={txt.botao} maxLength={28} onChange={(e) => muda("botao", e.target.value)} placeholder="Ver o cardápio" className={campo} />
+          </label>
+          <label className={rotulo}>Pergunta do rodízio
+            <input value={txt.pergunta} maxLength={50} onChange={(e) => muda("pergunta", e.target.value)} placeholder="Como vocês vão pedir?" className={campo} />
+            <span className={dica}>Aparece depois do botão, se o rodízio estiver ligado.</span>
+          </label>
+          <label className={rotulo}>Endereço
             <input value={endereco} maxLength={120} onChange={(e) => setEndereco(e.target.value)} placeholder="Rua, número · cidade" className={campo} />
           </label>
-          <label className="block font-display text-base font-bold">Horário
+          <label className={rotulo}>Horário
             <input value={horario} maxLength={80} onChange={(e) => setHorario(e.target.value)} placeholder="Ex.: Ter a dom, 11h30 às 23h" className={campo} />
           </label>
         </div>
-        {mudou && <button disabled={subindo} className="mt-4 rounded-[12px] bg-manga px-5 py-3 font-display text-lg font-bold text-jabuticaba transition hover:bg-manga-hover active:scale-95 disabled:opacity-60">Salvar boas-vindas</button>}
-      </div>
-      {/* prévia: como fica no tablet */}
-      <div className="relative aspect-[4/3] overflow-hidden rounded-[16px] bg-jabuticaba text-white">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {foto && <img src={foto} alt="" className="absolute inset-0 size-full object-cover opacity-45" />}
-        <div className="absolute inset-0 bg-jabuticaba/55" />
-        <div className="relative flex h-full flex-col justify-end p-5">
-          <p className="font-display text-sm font-bold text-manga">Seja bem-vindo ao</p>
-          <p className="font-display text-3xl font-extrabold leading-none tracking-[-0.02em]">{restaurant.name}</p>
-          {frase && <p className="mt-1.5 text-sm text-white/85">{frase}</p>}
-          <span className="mt-3 w-fit rounded-[10px] bg-manga px-3 py-2 font-display text-sm font-extrabold text-jabuticaba">Ver o cardápio</span>
-          {(endereco || horario) && <p className="mt-3 text-xs text-white/70">{[endereco, horario].filter(Boolean).join(" · ")}</p>}
+        <label className="mt-4 flex cursor-pointer items-center gap-3 rounded-[12px] bg-loucca px-4 py-3 font-display text-base font-bold">
+          <input type="checkbox" checked={txt.qr} onChange={(e) => muda("qr", e.target.checked)} className="size-5 accent-jabuticaba" />
+          Mostrar o QR da mesa no tablet (pra pedir também pelo celular)
+        </label>
+
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          {restaurant.isDemo
+            ? <p className="text-base font-semibold text-tinta-2">No restaurante de exemplo não dá pra salvar. Crie a sua casa pra editar.</p>
+            : <button disabled={subindo || !mudou} className="rounded-[12px] bg-manga px-5 py-3 font-display text-lg font-bold text-jabuticaba transition hover:bg-manga-hover active:scale-95 disabled:opacity-50">Salvar boas-vindas</button>}
+          <button type="button" onClick={() => setTxt({ ...BOAS_VINDAS_PADRAO })} className="rounded-[12px] px-4 py-3 font-display font-bold text-tinta-2 transition hover:bg-loucca-2">Voltar os textos padrão</button>
         </div>
+      </div>
+
+      {/* prévia: a tela de verdade, em miniatura (1180×820, o tamanho de um iPad deitado) */}
+      <div className="min-w-0 xl:sticky xl:top-4 xl:self-start">
+        <p className="mb-2 font-display text-lg font-extrabold">Como fica no tablet</p>
+        <div ref={caixa} className="relative w-full overflow-hidden rounded-[16px] bg-jabuticaba" style={{ aspectRatio: "1180 / 820" }}>
+          <div className="absolute left-0 top-0 origin-top-left" style={{ width: 1180, height: 820, transform: `scale(${escala})` }}>
+            <BoasVindas previa nome={restaurant.name} tagline={frase} capa={foto} endereco={endereco} horario={horario} mesa={4}
+              rodizio={restaurant.rodizio?.on ? restaurant.rodizio : null} textos={txt} onCarta={() => {}} onRodizio={() => {}} />
+          </div>
+        </div>
+        <p className="mt-2 text-sm text-tinta-2">Toque em “{txt.botao}” na prévia pra ver a pergunta do rodízio.</p>
       </div>
     </form>
   );

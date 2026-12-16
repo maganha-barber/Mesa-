@@ -307,7 +307,8 @@ export default function MesaPage() {
               </div>
             </div>
           )}
-          {data.orders.length > 0 && (
+          {/* só enquanto tem pedido andando; com tudo entregue, a conta fica no botão "Ver a conta" lá em cima */}
+          {(activeOrders.length > 0 || prontos > 0) && (
             <div className="mx-auto mt-3 max-w-6xl px-4 md:px-8 lg:mt-5 lg:px-6">
               <button onClick={() => setOrdersOpen(true)}
                 className={`flex w-full items-center justify-between gap-4 rounded-[16px] px-5 py-4 text-left transition active:scale-[0.99] ${prontos ? "bg-goiabada text-white" : "bg-white text-jabuticaba hover:bg-loucca-2"}`}>
@@ -315,9 +316,7 @@ export default function MesaPage() {
                   <Acento className={`w-6 ${prontos ? "animate-aceno text-manga" : "text-manga-escura"}`} />
                   {prontos
                     ? `${prontos} pedido${prontos > 1 ? "s" : ""} pronto${prontos > 1 ? "s" : ""}, já vai pra mesa`
-                    : activeOrders.length > 0
-                      ? `${activeOrders.length} pedido${activeOrders.length > 1 ? "s" : ""} · ${STATUS_LABEL[activeOrders[0].status].toLowerCase()}`
-                      : "Tudo entregue · ver a conta"}
+                    : `${activeOrders.length} pedido${activeOrders.length > 1 ? "s" : ""} · ${STATUS_LABEL[activeOrders[0].status].toLowerCase()}`}
                 </span>
                 <span className="preco shrink-0 text-lg font-bold">{brl(tableTotal)}</span>
               </button>
@@ -422,7 +421,7 @@ export default function MesaPage() {
 
       {mostrarBV && !rodizioAberto && (
         <BoasVindas nome={r.name} tagline={r.tagline} capa={r.coverPhoto} endereco={r.address} horario={r.hours} mesa={data.table.number}
-          rodizio={rodizio} onCarta={() => { setEscolhido("carta"); fecharBV(); }} onRodizio={() => setRodizioAberto(true)} />
+          rodizio={rodizio} textos={r.boasVindas} onCarta={() => { setEscolhido("carta"); fecharBV(); }} onRodizio={() => setRodizioAberto(true)} />
       )}
 
       {rodizioAberto && rodizio && (

@@ -1,4 +1,5 @@
 import "server-only";
+import { lerBoasVindas, type TextosBoasVindas } from "./boasVindas";
 import { gratisNoRodizio, lerNoRodizio, type Rodizio } from "./rodizio";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { ApiError } from "./erros";
@@ -227,9 +228,9 @@ export function validFoto(raw: unknown) {
 }
 
 /** O que aparece nas boas-vindas da mesa: foto de fundo, frase, endereço e horário. */
-export type InfoCasa = { coverPhoto: string; tagline: string; address: string; hours: string };
+export type InfoCasa = { coverPhoto: string; tagline: string; address: string; hours: string; boasVindas: TextosBoasVindas };
 export function validInfoCasa(raw: unknown): InfoCasa {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const txt = (v: unknown, max: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
-  return { coverPhoto: validFoto(r.coverPhoto), tagline: txt(r.tagline, 80), address: txt(r.address, 120), hours: txt(r.hours, 80) };
+  return { coverPhoto: validFoto(r.coverPhoto), tagline: txt(r.tagline, 80), address: txt(r.address, 120), hours: txt(r.hours, 80), boasVindas: lerBoasVindas(r.boasVindas) };
 }
