@@ -14,7 +14,7 @@ import { Precos } from "@/components/landing/Precos";
 import { AcentoReticula, Cruzes, Grao, Manchas } from "@/components/landing/Decor";
 
 const atraso = (ms: number) => ({ "--atraso": `${ms}ms` }) as React.CSSProperties;
-const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://mesa-seven-theta.vercel.app";
+const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.xn--mesa-ypa.com"; // mesaí.com
 
 const VITRINE = [
   { foto: "/fotos/lasanha.jpg", nome: "Lasanha à bolonhesa", preco: "R$ 62,90", classe: "col-span-2 row-span-2 md:col-span-7" },
