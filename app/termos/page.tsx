@@ -53,8 +53,8 @@ export default function Termos() {
       <Sec id="quem-somos">
         <p>
           O Mesaí é uma plataforma de cardápio digital e pedidos na mesa, oferecida por assinatura a restaurantes, bares, cafés e
-          estabelecimentos parecidos. Quem oferece o serviço é <V valor={EMPRESA.razaoSocial} falta="razão social" />, inscrita no
-          CNPJ sob o nº <V valor={EMPRESA.documento} falta="CNPJ" />, com sede em <V valor={EMPRESA.endereco} falta="endereço" />{" "}
+          estabelecimentos parecidos. Quem oferece o serviço é <V valor={EMPRESA.razaoSocial} falta="razão social" />, inscrito no
+          {EMPRESA.tipoDocumento} sob o nº <V valor={EMPRESA.documento} falta={EMPRESA.tipoDocumento} />, com endereço em <V valor={EMPRESA.endereco} falta="endereço" />{" "}
           (chamada aqui de &quot;Mesaí&quot; ou &quot;a gente&quot;).
         </p>
         <p>
@@ -254,7 +254,7 @@ export default function Termos() {
           "A gente trabalha para que o Mesaí funcione 24 horas por dia, todos os dias, mas não é possível garantir que ele nunca vá parar.",
           "Manutenções programadas são feitas, sempre que possível, de madrugada, com aviso prévio quando puderem afetar o uso.",
           "O funcionamento também depende de coisas fora do nosso controle: a internet e os aparelhos do restaurante, provedores de hospedagem, de banco de dados e de pagamento, e falhas de energia.",
-          <>O suporte é feito pelo e-mail <V valor={EMPRESA.email} falta="e-mail de contato" /> e por WhatsApp, em dias úteis, em horário comercial. Problemas que impedem a casa de receber pedidos têm prioridade.</>,
+          <>O suporte é feito pelo e-mail <V valor={EMPRESA.email} falta="e-mail de contato" /> e pelo WhatsApp{EMPRESA.whatsapp ? ` ${EMPRESA.whatsapp}` : ""}, em dias úteis, em horário comercial. Problemas que impedem a casa de receber pedidos têm prioridade.</>,
           "Se o Mesaí ficar fora do ar por culpa nossa por mais de 24 horas seguidas, o restaurante pode pedir desconto proporcional ao tempo parado na mensalidade seguinte.",
         ]} />
       </Sec>
@@ -308,7 +308,7 @@ export default function Termos() {
       <Sec id="comunicacao">
         <p>
           Os avisos do Mesaí vão para o e-mail da conta e para o painel. O restaurante fala com a gente pelo e-mail{" "}
-          <V valor={EMPRESA.email} falta="e-mail de contato" />. Avisos sobre cobrança podem ir também por WhatsApp, para o celular
+          <V valor={EMPRESA.email} falta="e-mail de contato" />{EMPRESA.whatsapp && <> ou pelo WhatsApp {EMPRESA.whatsapp}</>}. Avisos sobre cobrança podem ir também por WhatsApp, para o celular
           informado no cadastro.
         </p>
       </Sec>

@@ -1,13 +1,14 @@
+import { lerTema } from "@/lib/tema";
 import { requirePanelAccess } from "@/lib/auth";
 import { handle } from "@/lib/http";
 import { validCategoryName, validCouvert, validItemInput, validPessoas, validServiceFee, validPin } from "@/lib/regras";
 import {
   ApiError, createCategory, createItem, deleteCategory, deleteItem, getPanelView, moveCategory, renameCategory,
   resolveCall, setItemAvailable, setOrderStatus, setServiceFee, updateItem,
-  closeTable, moveTable, setStaffPin, setCouvert, setTablePeople,
+  closeTable, moveTable, setStaffPin, setCouvert, setTablePeople, setTema,
 } from "@/lib/store";
 
-const EDITA_CASA = new Set(["categoryCreate", "categoryRename", "categoryDelete", "categoryMove", "itemCreate", "itemUpdate", "itemDelete", "serviceFee", "staffPin", "couvert"]);
+const EDITA_CASA = new Set(["categoryCreate", "categoryRename", "categoryDelete", "categoryMove", "itemCreate", "itemUpdate", "itemDelete", "serviceFee", "staffPin", "couvert", "tema"]);
 
 type Ctx = { params: Promise<{ slug: string }> };
 
@@ -56,6 +57,13 @@ export async function POST(req: Request, { params }: Ctx) {
         return deleteItem(slug, id(body.id));
       case "serviceFee":
         return setServiceFee(slug, validServiceFee(body.value));
+      case "tema": {
+        // null volta pras cores do Mesaí
+        if (body.tema === null) return setTema(acesso.id, null);
+        const tema = lerTema(body.tema);
+        if (!tema) throw new ApiError("Cor inválida");
+        return setTema(acesso.id, tema);
+      }
       case "couvert":
         return setCouvert(acesso.id, validCouvert(body.cents), !!body.on);
       case "tablePeople":

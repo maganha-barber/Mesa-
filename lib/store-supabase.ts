@@ -8,6 +8,7 @@ import { cupomAte, type Cupom, type Periodo, type PlanoId } from "./planos";
 import type {
   Call, CallType, Category, MenuItem, MyRestaurant, Order, OrderStatus, PanelView, Restaurant, Table, TableView,
 } from "./types";
+import { lerTema, type Tema } from "./tema";
 import { casaPraMesa, inicioSessao, PEDIDOS_POR_MINUTO } from "./types";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -27,7 +28,7 @@ const toRestaurant = (r: any): Restaurant => ({
   address: r.address, hours: r.hours, isDemo: r.is_demo, serviceFeePct: Number(r.service_fee_pct ?? 0),
   plan: r.plan === "salao" ? "salao" : "mesa", billing: r.billing === "anual" ? "anual" : "mensal",
   hasStaffPin: !!r.staff_pin_hash,
-  couvertCents: Number(r.couvert_cents ?? 0), couvertOn: !!r.couvert_on,
+  couvertCents: Number(r.couvert_cents ?? 0), couvertOn: !!r.couvert_on, tema: lerTema(r.tema),
   coupon: r.coupon_code ? { codigo: r.coupon_code, descontoCents: r.coupon_discount_cents ?? 0, ate: r.coupon_until } : null,
 });
 const toTable = (t: any): Table => ({ id: t.id, restaurantId: t.restaurant_id, number: t.number, token: t.token, openedAt: t.opened_at ?? null, people: t.people ?? null });
@@ -171,6 +172,13 @@ export async function setCouvert(restaurantId: string, cents: number, on: boolea
   if (semColuna(res.error)) throw new ApiError(RODAR_MIGRACAO_04, 503);
   check(res, "couvert");
 }
+
+export async function setTema(restaurantId: string, tema: Tema | null) {
+  const res = await db().from("restaurants").update({ tema }).eq("id", restaurantId);
+  if (semColuna(res.error)) throw new ApiError(RODAR_MIGRACAO_07, 503);
+  check(res, "cores");
+}
+const RODAR_MIGRACAO_07 = "Falta rodar a migração 07 (cores do cardápio) no Supabase.";
 
 /** Pessoas na mesa (pro couvert). Vem do tablet do cliente ou do painel. */
 async function gravarPessoas(tableId: string, people: number | null) {

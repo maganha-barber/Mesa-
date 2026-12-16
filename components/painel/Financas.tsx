@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowDownRight, ArrowUpRight, Download, Minus, RefreshCw } from "lucide-react";
+import { ArrowDownRight, ArrowRight, ArrowUpRight, Download, Minus, QrCode, RefreshCw, UtensilsCrossed } from "lucide-react";
 import { api } from "@/lib/client";
 import { Acento } from "@/components/Marca";
 import { Pagination, usePagination } from "@/components/Pagination";
@@ -53,7 +53,7 @@ function baixarCsv(pedidos: Order[], periodo: Periodo) {
   URL.revokeObjectURL(url);
 }
 
-export function Financas({ slug }: { slug: string }) {
+export function Financas({ slug, irPara }: { slug: string; irPara?: (aba: "mesas" | "cardapio") => void }) {
   const [periodo, setPeriodo] = useState<Periodo>("7");
   const [dados, setDados] = useState<Dados | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -97,6 +97,8 @@ export function Financas({ slug }: { slug: string }) {
       {erro && <p role="alert" className="mt-4 rounded-[12px] bg-goiabada px-4 py-3 font-semibold text-white">{erro}</p>}
       {!dados ? (
         <p className="mt-10 text-center text-lg text-tinta-2">{erro ? "" : "Somando os pedidos…"}</p>
+      ) : semNada(dados) && periodo !== "90" ? (
+        <PrimeiraVenda periodo={periodo} irPara={irPara} ver90={() => setPeriodo("90")} />
       ) : (
         <>
           {/* Quanto entrou */}
@@ -225,6 +227,44 @@ export function Financas({ slug }: { slug: string }) {
         </>
       )}
     </div>
+  );
+}
+
+const semNada = (d: Dados) => !d.atual.pedidos && !d.anterior.pedidos && !d.atual.cancelados && !d.anterior.cancelados;
+
+/** Casa sem venda no período: em vez de uma tela de zeros, o que fazer pra primeira venda chegar. */
+function PrimeiraVenda({ periodo, irPara, ver90 }: { periodo: Periodo; irPara?: (aba: "mesas" | "cardapio") => void; ver90: () => void }) {
+  const passos = [
+    { icone: <UtensilsCrossed className="size-6" />, titulo: "Monte o cardápio", texto: "Pratos com foto, preço e opções. É o que a mesa vai ver.", aba: "cardapio" as const },
+    { icone: <QrCode className="size-6" />, titulo: "Coloque o QR nas mesas", texto: "Imprima os QR codes ou abra a mesa no tablet.", aba: "mesas" as const },
+  ];
+  return (
+    <section className="mt-5 grid gap-3 lg:grid-cols-[1.3fr_1fr]">
+      <div className="relative overflow-hidden rounded-[24px] bg-jabuticaba p-7 text-white sm:p-9">
+        <Acento className="absolute -right-8 -top-6 w-52 text-jabuticaba-2" />
+        <p className="relative text-base text-white/75">{periodo === "hoje" ? "Hoje" : `Nos últimos ${periodo} dias`}</p>
+        <p className="relative mt-2 max-w-md font-display text-[clamp(2rem,4vw,2.9rem)] font-extrabold leading-[1.02] tracking-[-0.03em]">A primeira venda ainda vai chegar.</p>
+        <p className="relative mt-4 max-w-md text-lg text-white/85">
+          Quando uma mesa pedir, aparece aqui quanto entrou, o ticket médio, os pratos campeões e o horário de pico, comparando com o período anterior.
+        </p>
+        <button onClick={ver90} className="relative mt-6 inline-flex items-center gap-2 rounded-[12px] bg-white/10 px-4 py-2.5 font-display font-bold transition hover:bg-white/20 active:scale-95">
+          Ver os últimos 90 dias <ArrowRight className="size-4" />
+        </button>
+      </div>
+      <div className="grid gap-3">
+        {passos.map((p) => (
+          <button key={p.aba} onClick={() => irPara?.(p.aba)} disabled={!irPara}
+            className="group flex items-center gap-4 rounded-[22px] bg-white p-5 text-left transition hover:bg-[#fff3d6] active:scale-[0.99]">
+            <span className="grid size-14 shrink-0 place-items-center rounded-[16px] bg-manga text-jabuticaba">{p.icone}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-display text-xl font-extrabold tracking-[-0.01em]">{p.titulo}</span>
+              <span className="mt-0.5 block text-base text-tinta-2">{p.texto}</span>
+            </span>
+            <ArrowRight className="size-5 shrink-0 text-tinta-2 transition group-hover:translate-x-1 group-hover:text-jabuticaba" />
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 

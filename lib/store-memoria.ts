@@ -8,6 +8,7 @@ import type {
   Call, CallType, Category, MenuItem, MyRestaurant, Order, OrderStatus,
   PanelView, Restaurant, Table, TableView,
 } from "./types";
+import type { Tema } from "./tema";
 import { casaPraMesa, inicioSessao, PEDIDOS_POR_MINUTO } from "./types";
 
 /**
@@ -30,7 +31,7 @@ const uid = () => crypto.randomUUID();
 
 function seed(): Db {
   const r: Restaurant = { id: uid(), slug: "demo", name: "Cantina da Praça", tagline: "Massa fresca e chope gelado",
-    coverPhoto: "/fotos/lasanha.jpg", address: "Praça da Matriz, 41", hours: "Ter a dom · 11h30 às 23h", isDemo: true, serviceFeePct: 10, plan: "salao", billing: "mensal", hasStaffPin: false, couvertCents: 1500, couvertOn: false };
+    coverPhoto: "/fotos/lasanha.jpg", address: "Praça da Matriz, 41", hours: "Ter a dom · 11h30 às 23h", isDemo: true, serviceFeePct: 10, plan: "salao", billing: "mensal", hasStaffPin: false, couvertCents: 1500, couvertOn: false, tema: null };
   const tables: Table[] = Array.from({ length: 8 }, (_, i) => ({
     id: uid(), restaurantId: r.id, number: i + 1, token: `demo-${i + 1}`, openedAt: null, people: null,
   }));
@@ -176,6 +177,10 @@ export async function setCouvert(restaurantId: string, cents: number, on: boolea
   const r = db.restaurants.find((x) => x.id === restaurantId);
   if (r) { r.couvertCents = cents; r.couvertOn = on; }
 }
+export async function setTema(restaurantId: string, tema: Tema | null) {
+  const r = db.restaurants.find((x) => x.id === restaurantId);
+  if (r) r.tema = tema;
+}
 export async function setTablePeople(restaurantId: string, tableId: string, people: number) {
   mesaDaCasa(restaurantId, tableId).people = people;
 }
@@ -223,7 +228,7 @@ const cobrancas = new Map<string, DadosCobranca & { status: string }>();
 export async function createRestaurant(userId: string, name: string, tableCount: number, plan: PlanoId = "mesa", billing: Periodo = "mensal", cupom: Cupom | null = null, dados: DadosCobranca | null = null): Promise<{ slug: string }> {
   let slug = slugify(name);
   for (let n = 2; db.restaurants.some((r) => r.slug === slug); n++) slug = `${slugify(name)}-${n}`;
-  const r: Restaurant = { id: uid(), slug, name, tagline: "", coverPhoto: "", address: "", hours: "", isDemo: false, serviceFeePct: 10, plan, billing, hasStaffPin: false, coupon: cupomAte(cupom), couvertCents: 0, couvertOn: false };
+  const r: Restaurant = { id: uid(), slug, name, tagline: "", coverPhoto: "", address: "", hours: "", isDemo: false, serviceFeePct: 10, plan, billing, hasStaffPin: false, coupon: cupomAte(cupom), couvertCents: 0, couvertOn: false, tema: null };
   db.restaurants.push(r);
   db.members.push({ restaurantId: r.id, userId, role: "dono" });
   if (dados) cobrancas.set(r.id, { ...dados, status: "pendente" });

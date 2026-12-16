@@ -6,7 +6,7 @@ import { Acento } from "@/components/Marca";
  * em vez de uma foto ruim ou de um ícone genérico.
  */
 const FUNDOS = [
-  "bg-manga text-jabuticaba",
+  "bg-manga text-sobre-manga",
   "bg-goiabada text-white",
   "bg-jabuticaba-2 text-white",
 ] as const;
@@ -38,7 +38,7 @@ export function FotoPrato({ photo, name, sizes, className = "", alt, tamanho = "
   const t = TAM[tamanho];
   return (
     <span role="img" aria-label={alt ?? name} className={`absolute inset-0 flex items-end overflow-hidden ${fundo} ${className}`}>
-      <Acento className={`absolute ${t.acento} ${fundo.startsWith("bg-manga") ? "text-jabuticaba" : "text-manga"}`} />
+      <Acento className={`absolute ${t.acento} ${fundo.startsWith("bg-manga") ? "text-sobre-manga" : "text-manga"}`} />
       <span className={`font-display font-extrabold leading-[0.8] tracking-[-0.05em] ${t.letra}`}>
         {name.trim().charAt(0).toUpperCase()}
       </span>

@@ -47,7 +47,7 @@ export default function Privacidade() {
           13.709/2018) e o Marco Civil da Internet (Lei 12.965/2014).
         </p>
         <L itens={[
-          <>Empresa responsável: <V valor={EMPRESA.razaoSocial} falta="razão social" />, CNPJ <V valor={EMPRESA.documento} falta="CNPJ" />, com sede em <V valor={EMPRESA.endereco} falta="endereço" />.</>,
+          <>Responsável: <V valor={EMPRESA.razaoSocial} falta="razão social" />, {EMPRESA.tipoDocumento} <V valor={EMPRESA.documento} falta={EMPRESA.tipoDocumento} />, com endereço em <V valor={EMPRESA.endereco} falta="endereço" />.</>,
           <>Encarregado pelo tratamento de dados pessoais (DPO): <V valor={EMPRESA.encarregado} falta="nome do encarregado" />.</>,
           <>Contato sobre privacidade: <V valor={emailPriv} falta="e-mail de privacidade" />.</>,
         ]} />
@@ -231,7 +231,7 @@ export default function Privacidade() {
         <L itens={[
           <>Privacidade e pedidos de titulares: <V valor={emailPriv} falta="e-mail de privacidade" />.</>,
           <>Encarregado (DPO): <V valor={EMPRESA.encarregado} falta="nome do encarregado" />.</>,
-          <>Assuntos gerais e suporte: <V valor={EMPRESA.email} falta="e-mail de contato" />.</>,
+          <>Assuntos gerais e suporte: <V valor={EMPRESA.email} falta="e-mail de contato" />{EMPRESA.whatsapp && <> ou WhatsApp {EMPRESA.whatsapp}</>}.</>,
         ]} />
       </Sec>
     </PaginaLegal>

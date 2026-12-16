@@ -4,15 +4,17 @@
  */
 export const EMPRESA = {
   marca: "Mesaí",
-  razaoSocial: null as string | null, // ex.: "Mesaí Tecnologia Ltda." ou o nome do MEI
-  documento: null as string | null, // CNPJ
+  razaoSocial: "Luiz Paulo Moreno Ragi" as string | null, // troque pela razão social quando abrir o CNPJ
+  tipoDocumento: "CPF" as "CPF" | "CNPJ", // passa pra "CNPJ" quando abrir a empresa
+  documento: "133.531.006-10" as string | null,
   endereco: null as string | null, // endereço completo da sede
-  email: null as string | null, // ex.: "contato@seudominio.com.br"
-  emailPrivacidade: null as string | null, // ex.: "privacidade@seudominio.com.br" (pode ser o mesmo)
-  encarregado: null as string | null, // nome de quem responde pelos dados pessoais (encarregado/DPO)
+  email: "lpmragi@gmail.com" as string | null,
+  emailPrivacidade: null as string | null, // vazio = usa o mesmo e-mail de contato
+  whatsapp: "(35) 98887-7102" as string | null,
+  encarregado: "Luiz Paulo Moreno Ragi" as string | null, // quem responde pelos dados pessoais (encarregado/DPO)
   foro: null as string | null, // cidade/UF do foro, ex.: "São Paulo/SP"
 };
 
 /** Muda sempre que o texto mudar de verdade: quem aceitou fica registrado com a versão. */
-export const VERSAO_TERMOS = "2026-12-16";
+export const VERSAO_TERMOS = "2026-12-16.2";
 export const VIGENCIA = "16 de dezembro de 2026";

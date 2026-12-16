@@ -3,6 +3,7 @@ import { useTempoMinimo } from "@/lib/useTempoMinimo";
 import { Carregando } from "@/components/Carregando";
 import { CardapioEditor } from "@/components/painel/CardapioEditor";
 import { Financas } from "@/components/painel/Financas";
+import { CoresCardapio } from "@/components/painel/CoresCardapio";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -153,9 +154,11 @@ export default function PainelPage() {
         )}
 
         {tab === "pedidos" && <Pedidos slug={slug} orders={data.orders} tables={data.tables} onStatus={(orderId, status, reason) => act({ action: "orderStatus", orderId, status, reason })} />}
-        {tab === "financas" && <Financas slug={slug} />}
+        {tab === "financas" && <Financas slug={slug} irPara={setTab} />}
         {tab === "mesas" && <Mesas restaurant={data.restaurant} tables={data.tables} orders={data.orders} act={act} />}
         {tab === "cardapio" && <>
+          <CoresCardapio key={`${data.restaurant.tema?.principal}${data.restaurant.tema?.destaque}`} tema={data.restaurant.tema ?? null} nome={data.restaurant.name}
+            itens={data.items} isDemo={data.restaurant.isDemo} onSalvar={(tema) => act({ action: "tema", tema })} />
           {!data.restaurant.isDemo && (
             <div className="mb-6 grid gap-4 lg:grid-cols-2">
               <TaxaServico key={data.restaurant.serviceFeePct} atual={data.restaurant.serviceFeePct} onSalvar={(value) => act({ action: "serviceFee", value })} />
@@ -371,7 +374,7 @@ function Mesas({ restaurant, tables, orders, act }: { restaurant: Restaurant; ta
   const livres = tables.filter((t) => !ocupadas.has(t.id));
   return (
     <>
-      <div className="nao-imprime mb-6 grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+      <div className="nao-imprime mb-6 grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[1.2fr_1fr]">
         <div className="flex flex-col justify-between gap-4 rounded-[20px] bg-white p-5">
           <p className="text-lg">Imprima e ponha uma plaquinha em cada mesa: o cliente aponta a câmera do celular e o cardápio abre já sabendo a mesa. Ou abra o link num tablet fixo.</p>
           <div className="flex flex-wrap items-center gap-3">

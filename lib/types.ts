@@ -1,3 +1,4 @@
+import type { Tema } from "./tema";
 import { descreverEscolhas, type ExtraLinha, type GrupoOpcoes, type Variacao } from "./opcoes";
 
 export type OrderStatus = "recebido" | "preparando" | "pronto" | "entregue" | "cancelado";
@@ -21,6 +22,8 @@ export interface Restaurant {
   /** couvert artístico por pessoa; só entra na conta com `couvertOn` (noite de música) */
   couvertCents: number;
   couvertOn: boolean;
+  /** cores da casa no cardápio da mesa; null = cores do Mesaí */
+  tema: Tema | null;
 }
 
 export interface Table {

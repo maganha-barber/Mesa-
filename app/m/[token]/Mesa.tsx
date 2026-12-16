@@ -1,5 +1,6 @@
 "use client";
 import { useTempoMinimo } from "@/lib/useTempoMinimo";
+import { useTemaDaCasa } from "@/lib/useTema";
 import { Carregando } from "@/components/Carregando";
 import Image from "next/image";
 import { FotoPrato } from "@/components/FotoPrato";
@@ -27,6 +28,7 @@ export default function MesaPage() {
   const { token } = useParams<{ token: string }>();
   const { data, error, refresh } = usePolling<TableView>(`/api/mesa/${token}`, 4000);
   const viuFrigideira = useTempoMinimo();
+  useTemaDaCasa(data?.restaurant.tema);
 
   const cartKey = `mesai:carrinho:${token}`;
   // O carrinho só aparece depois que o cardápio carrega, então ler o localStorage aqui não dá diferença de hidratação.
@@ -173,7 +175,7 @@ export default function MesaPage() {
   );
   const botaoPedido = (extra = "") => (
     <button onClick={() => setCartOpen(true)} disabled={cartCount === 0}
-      className={`flex items-center justify-between gap-3 rounded-[12px] bg-manga px-4 py-3 font-display font-bold text-jabuticaba transition hover:bg-[#ffbd26] active:scale-[0.98] disabled:bg-jabuticaba-2 disabled:text-white/60 ${extra}`}>
+      className={`flex items-center justify-between gap-3 rounded-[12px] bg-manga px-4 py-3 font-display font-bold text-sobre-manga transition hover:bg-manga-hover active:scale-[0.98] disabled:bg-jabuticaba-2 disabled:text-white/60 ${extra}`}>
       <span className="flex items-center gap-2 text-base md:text-lg">
         <ShoppingBag className="size-5" />
         {cartCount > 0 ? <>Meu pedido <span className="font-sans font-semibold">· {cartCount}</span></> : "Meu pedido"}
@@ -190,7 +192,7 @@ export default function MesaPage() {
           <div className="truncate font-display text-2xl font-extrabold leading-none tracking-[-0.02em]">{r.name}</div>
           {r.tagline && <div className="mt-1 truncate text-sm text-white/75">{r.tagline}</div>}
         </div>
-        <span className="flex shrink-0 items-center gap-2 rounded-[12px] bg-manga px-3.5 py-2.5 font-display text-xl font-extrabold text-jabuticaba">
+        <span className="flex shrink-0 items-center gap-2 rounded-[12px] bg-manga px-3.5 py-2.5 font-display text-xl font-extrabold text-sobre-manga">
           <Acento className="w-5 text-jabuticaba" /> Mesa {data.table.number}
         </span>
         <label className="ml-2 flex min-w-0 flex-1 items-center gap-2 rounded-[12px] bg-jabuticaba-2 px-4 py-3 focus-within:ring-2 focus-within:ring-manga">
@@ -237,7 +239,7 @@ export default function MesaPage() {
         <nav aria-label="Categorias" className="hidden flex-col gap-1.5 overflow-y-auto bg-jabuticaba-2 p-3 lg:flex">
           {categorias.map((c) => (
             <a key={c.id} href={`#cat-${c.id}`} onClick={() => setBusca("")}
-              className={`flex items-center gap-3 rounded-[14px] px-4 py-5 font-display text-xl font-bold transition active:scale-[0.97] ${catAtiva === c.id && !termo ? "bg-manga text-jabuticaba" : "text-white hover:bg-jabuticaba-3"}`}>
+              className={`flex items-center gap-3 rounded-[14px] px-4 py-5 font-display text-xl font-bold transition active:scale-[0.97] ${catAtiva === c.id && !termo ? "bg-manga text-sobre-manga" : "text-white hover:bg-jabuticaba-3"}`}>
               <Acento className={`w-6 shrink-0 ${catAtiva === c.id && !termo ? "text-jabuticaba" : "text-white/25"}`} />
               {c.name}
             </a>
@@ -314,7 +316,7 @@ export default function MesaPage() {
                             <span className="mt-auto flex items-center justify-between gap-2 pt-3">
                               <span className="preco text-lg font-bold md:text-xl lg:text-2xl">{variaPreco(i) && <span className="mr-1 font-sans text-sm font-semibold text-tinta-2">a partir de</span>}{brl(precoInicial(i))}</span>
                               {i.available && (
-                                <span className="flex size-10 items-center justify-center rounded-[12px] bg-manga text-jabuticaba transition group-hover:bg-manga-escura group-hover:text-white lg:size-auto lg:gap-1.5 lg:px-4 lg:py-2.5 lg:font-display lg:font-bold">
+                                <span className="flex size-10 items-center justify-center rounded-[12px] bg-manga text-sobre-manga transition group-hover:bg-manga-escura group-hover:text-white lg:size-auto lg:gap-1.5 lg:px-4 lg:py-2.5 lg:font-display lg:font-bold">
                                   <Plus className="size-5" strokeWidth={3} /><span className="hidden lg:inline">Adicionar</span>
                                 </span>
                               )}
@@ -388,7 +390,7 @@ export default function MesaPage() {
           })}
         </ul>
         <button onClick={send} disabled={sending || cartValid.length === 0}
-          className="mt-5 flex w-full items-center justify-between rounded-[12px] bg-manga px-5 py-4 font-display text-lg font-bold text-jabuticaba transition hover:bg-[#ffbd26] active:scale-[0.99] disabled:opacity-60">
+          className="mt-5 flex w-full items-center justify-between rounded-[12px] bg-manga px-5 py-4 font-display text-lg font-bold text-sobre-manga transition hover:bg-manga-hover active:scale-[0.99] disabled:opacity-60">
           <span>{sending ? "Enviando…" : "Enviar pedido para a cozinha"}</span>
           <span className="preco text-xl">{brl(cartTotal)}</span>
         </button>
@@ -441,7 +443,7 @@ export default function MesaPage() {
         </section>
 
         <button onClick={() => call("conta")} disabled={billCalled || conta.linhas.length === 0}
-          className={`mt-4 flex w-full items-center justify-center gap-2.5 rounded-[12px] px-5 py-4 font-display text-lg font-bold transition active:scale-[0.99] disabled:cursor-default ${billCalled ? "bg-goiabada text-white" : "bg-manga text-jabuticaba hover:bg-[#ffbd26] disabled:opacity-50"}`}>
+          className={`mt-4 flex w-full items-center justify-center gap-2.5 rounded-[12px] px-5 py-4 font-display text-lg font-bold transition active:scale-[0.99] disabled:cursor-default ${billCalled ? "bg-goiabada text-white" : "bg-manga text-sobre-manga hover:bg-manga-hover disabled:opacity-50"}`}>
           {billCalled ? <><Acento className="w-6 animate-aceno text-manga" /> Conta pedida, o garçom já vem</> : <><Receipt className="size-5" /> Pedir a conta ao garçom</>}
         </button>
 
@@ -567,7 +569,7 @@ function ItemSheet({ item, onClose, onAdd }: { item: MenuItem | null; onClose: (
             {item.variants.map((v) => (
               <button key={v.id} type="button" disabled={!v.available} onClick={() => trocarVariacao(v.id)} aria-pressed={variantId === v.id}
                 className={opcaoCls(variantId === v.id, !v.available)}>
-                <span className={`grid size-6 shrink-0 place-items-center rounded-full ${variantId === v.id ? "bg-manga text-jabuticaba" : "ring-2 ring-loucca-3"}`}>
+                <span className={`grid size-6 shrink-0 place-items-center rounded-full ${variantId === v.id ? "bg-manga text-sobre-manga" : "ring-2 ring-loucca-3"}`}>
                   {variantId === v.id && <Check className="size-4" strokeWidth={3} />}
                 </span>
                 <span className="flex-1 font-semibold">{v.name}{!v.available && " · acabou"}</span>
@@ -588,7 +590,7 @@ function ItemSheet({ item, onClose, onAdd }: { item: MenuItem | null; onClose: (
           <fieldset key={g.id} className="mt-6">
             <legend className="flex w-full items-center justify-between gap-3 font-display text-xl font-bold">
               {g.name}
-              <span className={`shrink-0 rounded-[8px] px-2 py-0.5 font-sans text-sm font-semibold ${falta ? "bg-goiabada text-white" : n >= lim.max ? "bg-manga text-jabuticaba" : "bg-loucca-2 text-tinta-2"}`}>
+              <span className={`shrink-0 rounded-[8px] px-2 py-0.5 font-sans text-sm font-semibold ${falta ? "bg-goiabada text-white" : n >= lim.max ? "bg-manga text-sobre-manga" : "bg-loucca-2 text-tinta-2"}`}>
                 {lim.max > 1 && n > 0 ? `${n} de ${lim.max}` : chip(lim.min, lim.max)}
               </span>
             </legend>
@@ -616,7 +618,7 @@ function ItemSheet({ item, onClose, onAdd }: { item: MenuItem | null; onClose: (
                 }
                 return (
                   <button key={o.id} type="button" disabled={off} aria-pressed={q > 0} onClick={() => mudar(g.id, o.id, q ? 0 : 1, unico)} className={opcaoCls(q > 0, off)}>
-                    <span className={`grid size-6 shrink-0 place-items-center ${unico ? "rounded-full" : "rounded-[7px]"} ${q > 0 ? "bg-manga text-jabuticaba" : "ring-2 ring-loucca-3"}`}>
+                    <span className={`grid size-6 shrink-0 place-items-center ${unico ? "rounded-full" : "rounded-[7px]"} ${q > 0 ? "bg-manga text-sobre-manga" : "ring-2 ring-loucca-3"}`}>
                       {q > 0 && <Check className="size-4" strokeWidth={3} />}
                     </span>
                     <span className="flex-1 font-semibold">{o.name}{!o.available && " · acabou"}</span>
@@ -640,7 +642,7 @@ function ItemSheet({ item, onClose, onAdd }: { item: MenuItem | null; onClose: (
           if (!res.ok) return setTentou(true);
           onAdd({ itemId: item.id, qty, note: note.trim(), ...(temOpcoes(item) ? { variantId, choices } : {}) });
         }}
-          className={`flex flex-1 items-center justify-between gap-3 rounded-[12px] px-5 py-3.5 font-display text-lg font-bold transition active:scale-[0.98] ${res.ok ? "bg-manga text-jabuticaba hover:bg-[#ffbd26]" : "bg-loucca-3 text-jabuticaba"}`}>
+          className={`flex flex-1 items-center justify-between gap-3 rounded-[12px] px-5 py-3.5 font-display text-lg font-bold transition active:scale-[0.98] ${res.ok ? "bg-manga text-sobre-manga hover:bg-manga-hover" : "bg-loucca-3 text-sobre-manga"}`}>
           <span className="truncate">{res.ok ? "Adicionar" : res.erro}</span>
           {res.ok && <span className="preco shrink-0">{brl(res.unitCents * qty)}</span>}
         </button>
@@ -697,14 +699,14 @@ function MenuGarcom({ token, mesa, demo, onClose, onLiberada, onTrocada }: {
             ))}
             <button type="button" aria-label="Apagar" onClick={() => setPin((p) => p.slice(0, -1))} className="grid place-items-center rounded-[14px] py-4 text-tinta-2 active:scale-95"><Delete className="size-6" /></button>
             <button type="button" onClick={() => digito("0")} className="preco rounded-[14px] bg-white py-4 text-2xl font-bold transition active:scale-95 active:bg-loucca-2">0</button>
-            <button disabled={pin.length < 4} className="rounded-[14px] bg-manga py-4 font-display text-lg font-bold text-jabuticaba transition active:scale-95 disabled:opacity-40">OK</button>
+            <button disabled={pin.length < 4} className="rounded-[14px] bg-manga py-4 font-display text-lg font-bold text-sobre-manga transition active:scale-95 disabled:opacity-40">OK</button>
           </div>
         </form>
       ) : levada ? (
         <div>
           <p className="text-lg">Os pedidos e a conta agora estão na <b>mesa {levada.number}</b>. A mesa {mesa} ficou livre.</p>
           <div className="mt-5 space-y-2">
-            <button onClick={() => router.push(`/m/${levada.token}`)} className={`${btn} bg-manga text-jabuticaba`}>Levar este aparelho pra mesa {levada.number}</button>
+            <button onClick={() => router.push(`/m/${levada.token}`)} className={`${btn} bg-manga text-sobre-manga`}>Levar este aparelho pra mesa {levada.number}</button>
             <button onClick={() => { onTrocada(); onClose(); }} className={`${btn} bg-white`}>Este tablet fica na mesa {mesa}</button>
           </div>
           <p className="mt-3 text-sm text-tinta-2">Celular do cliente (QR): leve junto. Tablet fixo na mesa: deixe onde está.</p>
@@ -743,7 +745,7 @@ function MenuGarcom({ token, mesa, demo, onClose, onLiberada, onTrocada }: {
           <button onClick={() => setTela("trocar")} className={`${btn} bg-white`}>Trocar de mesa <span className="font-sans text-sm font-semibold text-tinta-2">leva os pedidos junto</span></button>
           <button onClick={() => setTela("fechar")} className={`${btn} bg-white`}>Fechar a conta <span className="font-sans text-sm font-semibold text-tinta-2">mesa zera pro próximo</span></button>
           <button onClick={() => router.push(`/painel/${menu.slug}`)} className={`${btn} bg-white`}>Abrir o painel da casa <span className="font-sans text-sm font-semibold text-tinta-2">pede o login</span></button>
-          <button onClick={onClose} className={`${btn} justify-center bg-manga text-jabuticaba`}>Voltar pro cardápio</button>
+          <button onClick={onClose} className={`${btn} justify-center bg-manga text-sobre-manga`}>Voltar pro cardápio</button>
         </div>
       )}
     </Sheet>

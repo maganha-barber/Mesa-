@@ -134,7 +134,7 @@ export function CardapioEditor({ data, slug, refresh, onToggle }: {
       ) : list.length === 0 ? (
         <p className="rounded-[16px] bg-white p-6 text-lg text-tinta-2">Nenhum prato com esse filtro.</p>
       ) : (
-        <ul className="grid gap-2 md:grid-cols-2">
+        <ul className="grid grid-cols-[minmax(0,1fr)] gap-2 md:grid-cols-2">
           {pag.items.map((i) => (
             <li key={i.id} className="flex items-center gap-3 rounded-[16px] bg-white p-2 pr-3 sm:gap-4 sm:pr-4">
               <button onClick={() => !demo && editar(i)} disabled={demo} aria-label={`Editar ${i.name}`}

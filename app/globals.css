@@ -3,12 +3,15 @@
 /* Mesaí — jabuticaba, manga, goiabada e louça.
    Gabarito nos títulos e preços, Atkinson Hyperlegible Next na interface.
    O acento do "í" marca o que está valendo: categoria aberta, chamado, pedido pronto. */
-@theme inline {
+/* As cores ficam em variável de verdade (sem "inline"): o cardápio da mesa troca pelas cores da casa (lib/tema.ts). */
+@theme {
   --color-jabuticaba: #3a1230;
   --color-jabuticaba-2: #4d1a41;
   --color-jabuticaba-3: #6a3a5e;
   --color-manga: #ffb000;
   --color-manga-escura: #c98a00;
+  --color-manga-hover: #ffbd26;
+  --color-sobre-manga: #3a1230; /* texto em cima do manga; muda com as cores da casa */
   --color-goiabada: #b3284c;
   --color-loucca: #f6f1f5;
   --color-loucca-2: #ede4eb;
@@ -16,7 +19,9 @@
   --color-branco: #ffffff;
   --color-tinta: #3a1230;
   --color-tinta-2: #6f5468;
+}
 
+@theme inline {
   --font-sans: var(--font-atkinson);
   --font-display: var(--font-gabarito);
 
@@ -28,7 +33,9 @@ html { -webkit-text-size-adjust: 100%; }
 body { background: var(--color-loucca); color: var(--color-tinta); }
 /* Telas escuras (home, entrar, casas, créditos…): o fundo da página também é jabuticaba.
    O Safari do iPhone pinta as barras de cima e de baixo e o "puxar além do fim" com essa cor. */
-html:has(body > main.bg-jabuticaba), html:has(body > main.bg-jabuticaba) body { background: var(--color-jabuticaba); }
+/* Só a página à vista: o Next guarda a página anterior escondida (display: none) e ela não pode pintar a atual. */
+html:has(body > main.bg-jabuticaba:not([style*="display: none"])),
+html:has(body > main.bg-jabuticaba:not([style*="display: none"])) body { background: var(--color-jabuticaba); }
 .preco { font-family: var(--font-gabarito); font-feature-settings: "tnum"; }
 
 /* Entrada: sobe e aparece, uma vez. Sem JS o conteúdo fica visível. */

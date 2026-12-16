@@ -38,3 +38,4 @@ export const setStaffPin: typeof memoria.setStaffPin = (...a) => impl().setStaff
 export const staffByPin: typeof memoria.staffByPin = (...a) => impl().staffByPin(...a);
 export const tablesWithStatus: typeof memoria.tablesWithStatus = (...a) => impl().tablesWithStatus(...a);
 export const anotarPin: typeof memoria.anotarPin = (...a) => impl().anotarPin(...a);
+export const setTema: typeof memoria.setTema = (...a) => impl().setTema(...a);
