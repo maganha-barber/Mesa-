@@ -80,16 +80,16 @@ export default function PainelPage() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 gap-y-3 px-5 py-3.5">
           <Link href="/painel" aria-label="Minhas casas"><Logo className="text-[1.9rem]" /></Link>
           <span className="hidden text-white/70 sm:inline">{data.restaurant.name}</span>
-          <nav className="order-last flex w-full gap-1 sm:order-none sm:ml-auto sm:w-auto">
+          <nav className="order-last grid w-full grid-cols-3 gap-1 sm:order-none sm:ml-auto sm:flex sm:w-auto">
             {([
-              ["pedidos", "Pedidos", ativos.length],
-              ["mesas", "Mesas e QR", 0],
-              ["cardapio", "Cardápio", 0],
-            ] as const).map(([k, label, n]) => (
+              ["pedidos", "Pedidos", ativos.length, "Pedidos"],
+              ["mesas", "Mesas e QR", 0, "Mesas"],
+              ["cardapio", "Cardápio", 0, "Cardápio"],
+            ] as const).map(([k, label, n, curto]) => (
               <button key={k} onClick={() => setTab(k)}
-                className={`flex items-center gap-2 rounded-[12px] px-4 py-2 font-display text-base font-bold transition active:scale-95 ${tab === k ? "bg-white text-jabuticaba" : "text-white hover:bg-jabuticaba-2"}`}>
-                {tab === k && <Acento className="w-5 text-manga-escura" />}
-                {label}
+                className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] px-2 py-2.5 font-display text-base font-bold transition active:scale-95 sm:gap-2 sm:px-4 sm:py-2 ${tab === k ? "bg-white text-jabuticaba" : "text-white hover:bg-jabuticaba-2"}`}>
+                {tab === k && <Acento className="w-4 text-manga-escura max-sm:hidden sm:w-5" />}
+                <span className="sm:hidden">{curto}</span><span className="max-sm:hidden">{label}</span>
                 {n > 0 && <span className="rounded-[8px] bg-manga px-1.5 text-sm text-jabuticaba">{n}</span>}
               </button>
             ))}
@@ -153,7 +153,10 @@ export default function PainelPage() {
 
 function minutesAgo(iso: string) {
   const m = Math.floor((Date.now() - Date.parse(iso)) / 60000);
-  return m < 1 ? "agora" : `há ${m} min`;
+  if (m < 1) return "agora";
+  if (m < 60) return `há ${m} min`;
+  const h = Math.floor(m / 60), resto = m % 60;
+  return h >= 24 ? `há ${Math.floor(h / 24)} d` : resto && h < 3 ? `há ${h} h ${resto} min` : `há ${h} h`;
 }
 
 const COLUNAS: { status: OrderStatus; titulo: string; fundo: string; marca: string }[] = [

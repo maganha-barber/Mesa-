@@ -88,16 +88,17 @@ export default async function Home() {
           </div>
 
           <div data-entra className="mt-14">
-            <div className="rounded-[30px] bg-[#140510] p-3 ring-1 ring-white/10">
-              <iframe src="/m/demo-7" title="Cardápio da mesa 7 no tablet (exemplo)" loading="lazy" data-lenis-prevent
-                className="aspect-[16/10] max-h-[760px] w-full rounded-[20px] bg-loucca" />
+            {/* No celular a moldura vira celular em pé: o cardápio aparece do tamanho que o cliente vê pelo QR. */}
+            <div className="mx-auto rounded-[30px] bg-[#140510] p-2.5 ring-1 ring-white/10 max-md:max-w-[430px] md:p-3">
+              <iframe src="/m/demo-7" title="Cardápio da mesa 7 (exemplo)" loading="lazy" data-lenis-prevent
+                className="h-[78svh] max-h-[760px] w-full rounded-[22px] bg-loucca md:aspect-[16/10] md:h-auto md:rounded-[20px]" />
             </div>
-            <p className="mt-3 text-center text-base text-white/70">O tablet da mesa 7</p>
+            <p className="mt-3 text-center text-base text-white/70"><span className="md:hidden">A mesa 7 pelo QR, no celular</span><span className="max-md:hidden">O tablet da mesa 7</span></p>
           </div>
           <div data-entra style={atraso(100)} className="mt-12">
-            <div className="rounded-[26px] bg-white/10 p-3 ring-1 ring-white/10">
+            <div className="mx-auto rounded-[26px] bg-white/10 p-2.5 ring-1 ring-white/10 max-md:max-w-[430px] md:p-3">
               <iframe src="/painel/demo" title="Painel da cozinha (exemplo)" loading="lazy" data-lenis-prevent
-                className="h-[640px] w-full rounded-[18px] bg-loucca" />
+                className="h-[78svh] max-h-[640px] w-full rounded-[18px] bg-loucca md:h-[640px]" />
             </div>
             <p className="mt-3 text-center text-base text-white/70">A tela da cozinha, no computador do caixa ou num tablet na parede</p>
           </div>

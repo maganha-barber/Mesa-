@@ -6,7 +6,8 @@ export function ScrollFx({ children, className = "", forca = 1 }: { children: Re
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
-    if (!el || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // no celular o tablet fica parado: mexer nele durante a rolagem é o que trava no iPhone
+    if (!el || window.matchMedia("(prefers-reduced-motion: reduce), (max-width: 767px)").matches) return;
     let raf = 0;
     const update = () => {
       raf = 0;

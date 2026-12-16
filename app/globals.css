@@ -130,3 +130,10 @@ html.lenis, html.lenis body { height: auto; }
 @media (prefers-reduced-motion: reduce) {
   .deriva-a, .deriva-b { animation: none; }
 }
+
+/* Celular: o mesmo visual, sem o que pesa pra GPU (grão com blend duplo, manchas borradas se mexendo, avisos flutuando). */
+@media (max-width: 767px) {
+  .mancha { filter: blur(56px); will-change: auto; }
+  .deriva-a, .deriva-b { animation: none; }
+  .aviso-hero { animation: aviso 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+}
