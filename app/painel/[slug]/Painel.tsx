@@ -1,11 +1,12 @@
 "use client";
 import { CardapioEditor } from "@/components/painel/CardapioEditor";
+import { Financas } from "@/components/painel/Financas";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { Armchair, ArrowLeft, BellRing, Check, ChefHat, Clock, Flame, Lock, Trophy, LogOut, ExternalLink, Printer, Receipt, UtensilsCrossed, Volume2, VolumeX, X } from "lucide-react";
-import { api, beep, usePolling } from "@/lib/client";
+import { api, somChamado, somPedido, usePolling } from "@/lib/client";
 import type { ExtraLinha } from "@/lib/opcoes";
 
 /** Escolhas da linha agrupadas pra comanda: [["Proteína", "Salmão, 2× Frango"], …] */
@@ -19,7 +20,7 @@ import { Pagination, usePagination } from "@/components/Pagination";
 import { Acento, Logo } from "@/components/Marca";
 import { brl, contaDaMesa, mesasOcupadas, MOTIVOS_CANCELAMENTO, NEXT_STATUS, pct, STATUS_LABEL, type Order, type OrderStatus, type PanelView, type Restaurant, type Table } from "@/lib/types";
 
-type Tab = "pedidos" | "mesas" | "cardapio";
+type Tab = "pedidos" | "mesas" | "cardapio" | "financas";
 
 export default function PainelPage() {
   const { slug } = useParams<{ slug: string }>();
@@ -39,12 +40,18 @@ export default function PainelPage() {
   const [sound, setSound] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  // Apita quando chega pedido ou chamado novo.
+  // Pedido novo toca o sino da cozinha; garçom ou conta toca a campainha (dá pra saber sem olhar).
   const seen = useRef<Set<string> | null>(null);
   useEffect(() => {
     if (!data) return;
     const ids = new Set([...data.orders.map((o) => o.id), ...data.openCalls.map((c) => c.id)]);
-    if (seen.current && sound && [...ids].some((id) => !seen.current!.has(id))) beep(3);
+    if (seen.current && sound) {
+      const novo = (id: string) => !seen.current!.has(id);
+      const chamado = data.openCalls.some((c) => novo(c.id));
+      const pedido = data.orders.some((o) => novo(o.id));
+      if (chamado) somChamado();
+      if (pedido) setTimeout(somPedido, chamado ? 2400 : 0);
+    }
     seen.current = ids;
   }, [data, sound]);
 
@@ -80,11 +87,12 @@ export default function PainelPage() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 gap-y-3 px-5 py-3.5">
           <Link href="/painel" aria-label="Minhas casas"><Logo className="text-[1.9rem]" /></Link>
           <span className="hidden text-white/70 sm:inline">{data.restaurant.name}</span>
-          <nav className="order-last grid w-full grid-cols-3 gap-1 sm:order-none sm:ml-auto sm:flex sm:w-auto">
+          <nav className="order-last grid w-full grid-cols-4 gap-1 sm:order-none sm:ml-auto sm:flex sm:w-auto">
             {([
               ["pedidos", "Pedidos", ativos.length, "Pedidos"],
               ["mesas", "Mesas e QR", 0, "Mesas"],
               ["cardapio", "Cardápio", 0, "Cardápio"],
+              ["financas", "Finanças", 0, "Finanças"],
             ] as const).map(([k, label, n, curto]) => (
               <button key={k} onClick={() => setTab(k)}
                 className={`flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[12px] px-2 py-2.5 font-display text-base font-bold transition active:scale-95 sm:gap-2 sm:px-4 sm:py-2 ${tab === k ? "bg-white text-jabuticaba" : "text-white hover:bg-jabuticaba-2"}`}>
@@ -94,7 +102,7 @@ export default function PainelPage() {
               </button>
             ))}
           </nav>
-          <button onClick={() => { setSound((s) => !s); if (!sound) beep(1); }}
+          <button onClick={() => { setSound((s) => !s); if (!sound) somPedido(); }}
             className={`ml-auto flex items-center gap-2 rounded-[12px] px-3.5 py-2 text-base font-semibold transition active:scale-95 sm:ml-0 ${sound ? "bg-jabuticaba-2 text-white" : "bg-manga text-jabuticaba"}`}>
             {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />} {sound ? "Som ligado" : "Ligar som"}
           </button>
@@ -141,6 +149,7 @@ export default function PainelPage() {
         )}
 
         {tab === "pedidos" && <Pedidos orders={data.orders} tables={data.tables} onStatus={(orderId, status, reason) => act({ action: "orderStatus", orderId, status, reason })} />}
+        {tab === "financas" && <Financas slug={slug} />}
         {tab === "mesas" && <Mesas restaurant={data.restaurant} tables={data.tables} orders={data.orders} act={act} />}
         {tab === "cardapio" && <>
           {!data.restaurant.isDemo && <TaxaServico key={data.restaurant.serviceFeePct} atual={data.restaurant.serviceFeePct} onSalvar={(value) => act({ action: "serviceFee", value })} />}

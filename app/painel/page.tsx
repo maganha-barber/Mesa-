@@ -88,9 +88,9 @@ export default function MinhasCasas() {
         {!casas && !erro && <p className="text-lg">Abrindo…</p>}
         {erro && !casas && <p role="alert" className="max-w-xl rounded-[12px] bg-goiabada px-4 py-3 text-lg font-semibold">{erro}</p>}
 
-        {casas && casas.restaurants.length > 1 && (
+        {casas && casas.restaurants.length > 0 && (
           <section className="max-w-xl">
-            <h1 className="font-display text-[clamp(2.2rem,5vw,3.4rem)] font-extrabold leading-[1] tracking-[-0.035em]">Qual casa?</h1>
+            <h1 className="font-display text-[clamp(2.2rem,5vw,3.4rem)] font-extrabold leading-[1] tracking-[-0.035em]">{casas.restaurants.length > 1 ? "Qual casa?" : "Sua casa"}</h1>
             <ul className="mt-6 space-y-2">
               {casas.restaurants.map((r) => (
                 <li key={r.slug}>
@@ -103,8 +103,8 @@ export default function MinhasCasas() {
           </section>
         )}
 
-        {casas && casas.restaurants.length !== 1 && (
-          <div className={`grid items-center gap-10 lg:grid-cols-[1.05fr_1fr] lg:gap-16 ${casas.restaurants.length > 1 ? "mt-16" : ""}`}>
+        {casas && (
+          <div className={`grid items-center gap-10 lg:grid-cols-[1.05fr_1fr] lg:gap-16 ${casas.restaurants.length > 0 ? "mt-16" : ""}`}>
             <form onSubmit={criar} className="rounded-[24px] bg-white p-6 text-jabuticaba sm:p-8">
               <h1 className="font-display text-[clamp(2.1rem,4.6vw,3.2rem)] font-extrabold leading-[1] tracking-[-0.035em]">
                 {casas.restaurants.length ? "Cadastrar outra casa" : "Vamos montar a sua casa"}

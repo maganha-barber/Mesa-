@@ -19,6 +19,7 @@ export const setItemAvailable: typeof memoria.setItemAvailable = (...a) => impl(
 export const getRestaurantAccess: typeof memoria.getRestaurantAccess = (...a) => impl().getRestaurantAccess(...a);
 export const isMember: typeof memoria.isMember = (...a) => impl().isMember(...a);
 export const listMyRestaurants: typeof memoria.listMyRestaurants = (...a) => impl().listMyRestaurants(...a);
+export const ordersSince: typeof memoria.ordersSince = (...a) => impl().ordersSince(...a);
 export const createRestaurant: typeof memoria.createRestaurant = (...a) => impl().createRestaurant(...a);
 export const createCategory: typeof memoria.createCategory = (...a) => impl().createCategory(...a);
 export const renameCategory: typeof memoria.renameCategory = (...a) => impl().renameCategory(...a);

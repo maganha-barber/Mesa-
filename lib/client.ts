@@ -62,3 +62,57 @@ export function beep(times = 2) {
     }
   } catch {}
 }
+
+/* Sons do painel, gerados por WebAudio (sem arquivo). Um contexto só, reaproveitado:
+ * o navegador libera o som depois do primeiro clique em "Ligar som". */
+let ctxSom: AudioContext | null = null;
+function audio() {
+  ctxSom ??= new AudioContext();
+  if (ctxSom.state === "suspended") void ctxSom.resume();
+  return ctxSom;
+}
+
+/** Uma batida de sino: parciais inarmônicas de metal que somem devagar. */
+function batida(ctx: AudioContext, t: number, base: number, volume: number) {
+  const parciais: [number, number, number][] = [[1, 1, 1.6], [2.76, 0.5, 0.9], [5.4, 0.25, 0.5], [8.93, 0.12, 0.3]];
+  const saida = ctx.createGain();
+  saida.gain.value = volume;
+  saida.connect(ctx.destination);
+  for (const [razao, amp, dur] of parciais) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "sine";
+    o.frequency.value = base * razao;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(amp, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(saida);
+    o.start(t); o.stop(t + dur + 0.05);
+  }
+}
+
+/** Pedido novo: o sino de balcão da cozinha, "ding-ding". */
+export function somPedido() {
+  try {
+    const ctx = audio(), t = ctx.currentTime + 0.02;
+    batida(ctx, t, 1760, 0.35);
+    batida(ctx, t + 0.32, 1760, 0.35);
+  } catch {}
+}
+
+/** Garçom ou conta: campainha de duas notas descendo, "dim-dom", bem diferente do sino. */
+export function somChamado() {
+  try {
+    const ctx = audio(), t0 = ctx.currentTime + 0.02;
+    [[659.25, 0], [523.25, 0.42], [659.25, 1.1], [523.25, 1.52]].forEach(([f, d]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "triangle";
+      o.frequency.value = f;
+      const t = t0 + d;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.4, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(t); o.stop(t + 0.75);
+    });
+  } catch {}
+}

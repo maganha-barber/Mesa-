@@ -124,6 +124,19 @@ export async function getPanelView(slug: string): Promise<PanelView> {
   };
 }
 
+/** Pedidos desde uma data, pras finanças. Vem em lotes de 1000 (limite do Supabase por consulta). */
+export async function ordersSince(slug: string, desde: string) {
+  const r = await restaurantBySlug(slug);
+  const todos: Order[] = [];
+  for (let de = 0; de < 30_000; de += 1000) {
+    const lote = check(await db().from("orders").select("*").eq("restaurant_id", r.id).gte("created_at", desde)
+      .order("created_at", { ascending: false }).range(de, de + 999), "pedidos").map(toOrder);
+    todos.push(...lote);
+    if (lote.length < 1000) break;
+  }
+  return { restaurant: r, orders: todos };
+}
+
 /** Coluna nova que ainda não existe no banco: o dono não rodou a migração. */
 const semColuna = (e: { code?: string; message?: string } | null) =>
   !!e && (e.code === "42703" || e.code === "PGRST204" || /column .* does not exist|schema cache/i.test(e.message ?? ""));

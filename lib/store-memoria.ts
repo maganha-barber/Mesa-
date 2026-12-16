@@ -152,6 +152,11 @@ export async function getPanelView(slug: string): Promise<PanelView> {
   };
 }
 
+export async function ordersSince(slug: string, desde: string) {
+  const r = restaurantBySlug(slug);
+  return { restaurant: r, orders: db.orders.filter((o) => o.restaurantId === r.id && o.createdAt >= desde) };
+}
+
 export async function setOrderStatus(slug: string, orderId: string, status: OrderStatus, reason = "") {
   const r = restaurantBySlug(slug);
   const o = db.orders.find((x) => x.id === orderId && x.restaurantId === r.id);
