@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { Armchair, ArrowLeft, BellRing, Check, ChefHat, Clock, Flame, Lock, Trophy, LogOut, ExternalLink, Printer, Receipt, UtensilsCrossed, Volume2, VolumeX, X } from "lucide-react";
+import { RotateCcw, Armchair, ArrowLeft, BellRing, Check, ChefHat, Clock, Flame, Lock, Trophy, LogOut, ExternalLink, Printer, Receipt, UtensilsCrossed, Volume2, VolumeX, X } from "lucide-react";
 import { api, somChamado, somPedido, usePolling } from "@/lib/client";
 import type { ExtraLinha } from "@/lib/opcoes";
 
@@ -18,7 +18,7 @@ function gruposDaLinha(extras: ExtraLinha[] | undefined): [string, string][] {
 import { supabaseBrowser, supabaseLigado } from "@/lib/supabaseBrowser";
 import { Pagination, usePagination } from "@/components/Pagination";
 import { Acento, Logo } from "@/components/Marca";
-import { brl, contaDaMesa, mesasOcupadas, MOTIVOS_CANCELAMENTO, NEXT_STATUS, pct, STATUS_LABEL, type Order, type OrderStatus, type PanelView, type Restaurant, type Table } from "@/lib/types";
+import { brl, contaDaMesa, couvertDaMesa, mesasOcupadas, MOTIVOS_CANCELAMENTO, NEXT_STATUS, pct, STATUS_LABEL, type Order, type OrderStatus, type PanelView, type Restaurant, type Table } from "@/lib/types";
 
 type Tab = "pedidos" | "mesas" | "cardapio" | "financas";
 
@@ -135,8 +135,8 @@ export default function PainelPage() {
                   <div className="font-display text-xl font-bold leading-tight">Mesa {c.tableNumber}</div>
                   <div className="text-base">{c.type === "conta" ? "pediu a conta" : "chamou o garçom"} · {minutesAgo(c.createdAt)}</div>
                   {c.type === "conta" && (() => {
-                    const conta = contaDaMesa(data.orders.filter((o) => o.tableId === c.tableId), data.restaurant.serviceFeePct);
-                    return <div className="preco mt-0.5 text-lg font-bold">{brl(conta.totalCents)}{conta.taxaCents > 0 && <span className="ml-1 font-sans text-sm font-normal">com {pct(conta.taxaPct)} de serviço</span>}</div>;
+                    const conta = contaDaMesa(data.orders.filter((o) => o.tableId === c.tableId), data.restaurant.serviceFeePct, couvertDaMesa(data.restaurant, data.tables.find((t) => t.id === c.tableId)));
+                    return <div className="preco mt-0.5 text-lg font-bold">{brl(conta.totalCents)}{(conta.taxaCents > 0 || conta.couvertCents > 0) && <span className="ml-1 font-sans text-sm font-normal">com {[conta.taxaCents > 0 && `${pct(conta.taxaPct)} de serviço`, conta.couvertCents > 0 && `couvert de ${conta.pessoas}`].filter(Boolean).join(" e ")}</span>}</div>;
                   })()}
                 </div>
                 <button onClick={() => act({ action: "resolveCall", callId: c.id })}
@@ -148,11 +148,17 @@ export default function PainelPage() {
           </section>
         )}
 
-        {tab === "pedidos" && <Pedidos orders={data.orders} tables={data.tables} onStatus={(orderId, status, reason) => act({ action: "orderStatus", orderId, status, reason })} />}
+        {tab === "pedidos" && <Pedidos slug={slug} orders={data.orders} tables={data.tables} onStatus={(orderId, status, reason) => act({ action: "orderStatus", orderId, status, reason })} />}
         {tab === "financas" && <Financas slug={slug} />}
         {tab === "mesas" && <Mesas restaurant={data.restaurant} tables={data.tables} orders={data.orders} act={act} />}
         {tab === "cardapio" && <>
-          {!data.restaurant.isDemo && <TaxaServico key={data.restaurant.serviceFeePct} atual={data.restaurant.serviceFeePct} onSalvar={(value) => act({ action: "serviceFee", value })} />}
+          {!data.restaurant.isDemo && (
+            <div className="mb-6 grid gap-4 lg:grid-cols-2">
+              <TaxaServico key={data.restaurant.serviceFeePct} atual={data.restaurant.serviceFeePct} onSalvar={(value) => act({ action: "serviceFee", value })} />
+              <Couvert key={`${data.restaurant.couvertCents}-${data.restaurant.couvertOn}`} cents={data.restaurant.couvertCents} on={data.restaurant.couvertOn}
+                onSalvar={(cents, on) => act({ action: "couvert", cents, on })} />
+            </div>
+          )}
           <CardapioEditor data={data} slug={slug} refresh={refresh} onToggle={(itemId, available) => act({ action: "itemAvailable", itemId, available })} />
         </>}
       </div>
@@ -181,11 +187,26 @@ const COLUNAS: { status: OrderStatus; titulo: string; fundo: string; marca: stri
 const MIN_ATRASO = 15;
 const minutosDesde = (iso: string) => Math.floor((Date.now() - Date.parse(iso)) / 60000);
 
-function Pedidos({ orders, tables, onStatus }: { orders: Order[]; tables: Table[]; onStatus: (id: string, s: OrderStatus, reason?: string) => void }) {
-  const finalizados = orders.filter((o) => o.status === "entregue" || o.status === "cancelado");
+function Pedidos({ slug, orders, tables, onStatus }: { slug: string; orders: Order[]; tables: Table[]; onStatus: (id: string, s: OrderStatus, reason?: string) => void }) {
+  // "Limpar lista" só esconde nesta tela (guarda os ids neste aparelho); os pedidos continuam nas Finanças.
+  const chaveLimpos = `mesai:limpos:${slug}`;
+  const [limpos, setLimpos] = useState<Set<string>>(() => {
+    try { return new Set(JSON.parse(localStorage.getItem(chaveLimpos) ?? "[]")); } catch { return new Set(); }
+  });
+  const [confirmaLimpar, setConfirmaLimpar] = useState(false);
+  const finalizados = orders.filter((o) => (o.status === "entregue" || o.status === "cancelado") && !limpos.has(o.id));
+  function limpar() {
+    // só os pedidos das últimas 24h importam: o resto nem vem mais do servidor
+    const ids = new Set([...orders.filter((o) => o.status === "entregue" || o.status === "cancelado").map((o) => o.id)]);
+    localStorage.setItem(chaveLimpos, JSON.stringify([...ids]));
+    setLimpos(ids);
+    setConfirmaLimpar(false);
+  }
   const pag = usePagination(finalizados);
   const validos = orders.filter((o) => o.status !== "cancelado");
-  const vendido = validos.reduce((s, o) => s + o.totalCents, 0);
+  // Sem dinheiro aqui: a tela da cozinha fica aberta pra equipe toda. Quanto vendeu só em Finanças.
+  const naFila = orders.filter((o) => o.status === "recebido" || o.status === "preparando");
+  const maisAntigo = naFila.reduce<Order | null>((a, o) => (!a || o.createdAt < a.createdAt ? o : a), null);
   const ocupadas = mesasOcupadas(tables, orders).size;
   const naCozinha = orders.filter((o) => o.status === "recebido" || o.status === "preparando").reduce((s, o) => s + o.lines.reduce((n, l) => n + l.qty, 0), 0);
   const contagem = new Map<string, number>();
@@ -198,10 +219,10 @@ function Pedidos({ orders, tables, onStatus }: { orders: Order[]; tables: Table[
       <section aria-label="Resumo do dia" className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="relative overflow-hidden rounded-[20px] bg-jabuticaba p-5 text-white">
           <Acento className="absolute -right-4 -top-3 w-28 text-jabuticaba-2" />
-          <p className="relative text-base text-white/75">Vendido nas últimas 24h</p>
-          <p className="preco relative mt-1 text-4xl font-extrabold tracking-[-0.03em]">{brl(vendido)}</p>
+          <p className="relative text-base text-white/75">Pedidos nas últimas 24h</p>
+          <p className="preco relative mt-1 text-4xl font-extrabold tracking-[-0.03em]">{validos.length}</p>
           <p className="relative mt-2 text-sm text-white/75">
-            {validos.length} {validos.length === 1 ? "pedido" : "pedidos"}{validos.length > 0 && <> · média {brl(Math.round(vendido / validos.length))}</>}
+            {maisAntigo ? <>O mais antigo na fila: mesa {maisAntigo.tableNumber}, {minutesAgo(maisAntigo.createdAt)}</> : "Ninguém esperando agora"}
           </p>
         </div>
         <Resumo icone={<Armchair className="size-5" />} titulo="Mesas com conta aberta" valor={`${ocupadas}`} detalhe={`de ${tables.length} mesas`} cor="bg-manga" />
@@ -236,9 +257,21 @@ function Pedidos({ orders, tables, onStatus }: { orders: Order[]; tables: Table[
         <h2 className="flex items-center gap-2 font-display text-2xl font-extrabold tracking-[-0.02em]">
           <Acento className="w-6 text-jabuticaba-3" /> Entregues e cancelados
           {finalizados.length > 0 && <span className="preco ml-1 text-lg text-tinta-2">{finalizados.length}</span>}
+          {finalizados.length > 0 && (confirmaLimpar ? (
+            <span className="ml-auto flex items-center gap-2 font-sans text-base font-normal tracking-normal">
+              Limpar a lista? Continua tudo nas Finanças.
+              <button onClick={limpar} className="rounded-[10px] bg-jabuticaba px-3 py-2 font-display font-bold text-white">Limpar</button>
+              <button onClick={() => setConfirmaLimpar(false)} className="px-2 py-2 font-semibold">Não</button>
+            </span>
+          ) : (
+            <button onClick={() => setConfirmaLimpar(true)}
+              className="ml-auto flex items-center gap-2 rounded-[12px] bg-white px-3.5 py-2 font-sans text-base font-semibold tracking-normal transition hover:bg-loucca-2 active:scale-95">
+              <RotateCcw className="size-4" /> Limpar lista
+            </button>
+          ))}
         </h2>
         {finalizados.length === 0 ? (
-          <p className="mt-2 text-base text-tinta-2">Os pedidos entregues aparecem aqui, com o total de cada um.</p>
+          <p className="mt-2 text-base text-tinta-2">Os pedidos entregues e cancelados aparecem aqui, 10 por página. O histórico completo fica em Finanças.</p>
         ) : (
           <>
             <ul className="mt-3 space-y-1.5">
@@ -489,7 +522,7 @@ function TaxaServico({ atual, onSalvar }: { atual: number; onSalvar: (v: string)
   const mudou = Number(valor.replace(",", ".")) !== atual;
   return (
     <form onSubmit={(e) => { e.preventDefault(); onSalvar(valor); }}
-      className="mb-6 flex flex-wrap items-center gap-4 rounded-[20px] bg-white p-5">
+      className="flex flex-wrap items-center gap-4 rounded-[20px] bg-white p-5">
       <div className="min-w-0 flex-1">
         <h2 className="font-display text-2xl font-extrabold tracking-[-0.02em]">Taxa de serviço</h2>
         <p className="text-base text-tinta-2">Aparece separada na conta do cliente. Coloque 0 se a casa não cobra.</p>
@@ -502,6 +535,37 @@ function TaxaServico({ atual, onSalvar }: { atual: number; onSalvar: (v: string)
       <button disabled={!mudou} className="rounded-[12px] bg-jabuticaba px-5 py-3 font-display text-lg font-bold text-white transition hover:bg-jabuticaba-2 active:scale-95 disabled:opacity-40">
         Salvar
       </button>
+    </form>
+  );
+}
+
+/** Couvert artístico: valor por pessoa e o botão de ligar nas noites de música. */
+function Couvert({ cents, on, onSalvar }: { cents: number; on: boolean; onSalvar: (cents: number, on: boolean) => void }) {
+  const [valor, setValor] = useState(cents ? (cents / 100).toFixed(2).replace(".", ",") : "");
+  const novo = Math.round(Number(valor.replace(/\./g, "").replace(",", ".") || 0) * 100);
+  const mudou = novo !== cents;
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); onSalvar(novo, on && novo > 0); }} className="flex flex-wrap items-center gap-4 rounded-[20px] bg-white p-5">
+      <div className="min-w-0 flex-1 basis-60">
+        <h2 className="font-display text-2xl font-extrabold tracking-[-0.02em]">Couvert artístico</h2>
+        <p className="text-base text-tinta-2">Por pessoa, só nas noites com música. O cliente vê na conta e diz quantos são na mesa.</p>
+      </div>
+      <label className="flex items-center gap-2 rounded-[12px] bg-loucca px-4 py-2.5">
+        <span className="preco text-xl font-bold text-tinta-2">R$</span>
+        <input inputMode="decimal" value={valor} placeholder="0,00" onChange={(e) => setValor(e.target.value.replace(/[^0-9,.]/g, "").slice(0, 7))}
+          aria-label="Couvert por pessoa em reais" className="preco w-20 bg-transparent text-right text-2xl font-bold outline-none" />
+      </label>
+      {mudou ? (
+        <button className="rounded-[12px] bg-jabuticaba px-5 py-3 font-display text-lg font-bold text-white transition hover:bg-jabuticaba-2 active:scale-95">Salvar</button>
+      ) : (
+        <button type="button" role="switch" aria-checked={on} disabled={!cents} onClick={() => onSalvar(cents, !on)}
+          className={`flex items-center gap-2.5 rounded-[12px] px-4 py-3 font-display text-base font-bold transition active:scale-95 disabled:opacity-40 ${on ? "bg-manga text-jabuticaba" : "bg-loucca-2"}`}>
+          <span className={`relative h-6 w-10 rounded-full transition ${on ? "bg-jabuticaba" : "bg-loucca-3"}`}>
+            <span className={`absolute top-1 size-4 rounded-full bg-white transition-all ${on ? "left-5" : "left-1"}`} />
+          </span>
+          {on ? "Cobrando hoje" : "Desligado"}
+        </button>
+      )}
     </form>
   );
 }

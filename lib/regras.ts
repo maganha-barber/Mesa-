@@ -1,7 +1,8 @@
 import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { ApiError } from "./erros";
-import { conferirCupom, type Cupom, PLANOS, type Periodo, type PlanoId } from "./planos";
+import { type Cupom, PLANOS, type Periodo, type PlanoId } from "./planos";
+import { conferirCupom } from "./cupons";
 import { calcular, type Escolha, type GrupoOpcoes, type OpcoesPrato, type Variacao } from "./opcoes";
 import type { CallType, MenuItem, OrderLine, OrderStatus } from "./types";
 
@@ -51,6 +52,19 @@ export function validServiceFee(raw: unknown): number {
   const n = typeof raw === "string" ? Number(raw.replace(",", ".")) : Number(raw);
   if (!Number.isFinite(n) || n < 0 || n > 30) throw new ApiError("A taxa de serviço vai de 0 a 30%");
   return Math.round(n * 100) / 100;
+}
+
+/** Couvert artístico: de R$ 0 a R$ 200 por pessoa. */
+export function validCouvert(raw: unknown): number {
+  const n = Math.round(Number(raw));
+  if (!Number.isFinite(n) || n < 0 || n > 20000) throw new ApiError("O couvert vai de R$ 0 a R$ 200 por pessoa");
+  return n;
+}
+/** Pessoas na mesa: de 1 a 30. */
+export function validPessoas(raw: unknown): number {
+  const n = Math.floor(Number(raw));
+  if (!(n >= 1 && n <= 30)) throw new ApiError("Pessoas na mesa: de 1 a 30");
+  return n;
 }
 
 export interface ItemInput { categoryId: string; name: string; description: string; priceCents: number; photo: string; opcoes: OpcoesPrato }

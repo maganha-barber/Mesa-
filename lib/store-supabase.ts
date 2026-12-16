@@ -27,9 +27,10 @@ const toRestaurant = (r: any): Restaurant => ({
   address: r.address, hours: r.hours, isDemo: r.is_demo, serviceFeePct: Number(r.service_fee_pct ?? 0),
   plan: r.plan === "salao" ? "salao" : "mesa", billing: r.billing === "anual" ? "anual" : "mensal",
   hasStaffPin: !!r.staff_pin_hash,
+  couvertCents: Number(r.couvert_cents ?? 0), couvertOn: !!r.couvert_on,
   coupon: r.coupon_code ? { codigo: r.coupon_code, descontoCents: r.coupon_discount_cents ?? 0, ate: r.coupon_until } : null,
 });
-const toTable = (t: any): Table => ({ id: t.id, restaurantId: t.restaurant_id, number: t.number, token: t.token, openedAt: t.opened_at ?? null });
+const toTable = (t: any): Table => ({ id: t.id, restaurantId: t.restaurant_id, number: t.number, token: t.token, openedAt: t.opened_at ?? null, people: t.people ?? null });
 const toCategory = (c: any): Category => ({ id: c.id, restaurantId: c.restaurant_id, name: c.name, position: c.position });
 const toItem = (i: any): MenuItem => ({
   id: i.id, restaurantId: i.restaurant_id, categoryId: i.category_id, name: i.name, description: i.description,
@@ -158,6 +159,30 @@ export async function setServiceFee(slug: string, value: number) {
   const res = await db().from("restaurants").update({ service_fee_pct: value }).eq("id", r.id).select("id");
   if (semColuna(res.error)) throw new ApiError(RODAR_MIGRACAO, 500);
   check(res, "taxa de serviço");
+}
+
+const RODAR_MIGRACAO_04 = "Falta rodar supabase/migracao-04-couvert.sql no Supabase";
+
+export async function setCouvert(restaurantId: string, cents: number, on: boolean) {
+  const res = await db().from("restaurants").update({ couvert_cents: cents, couvert_on: on }).eq("id", restaurantId);
+  if (semColuna(res.error)) throw new ApiError(RODAR_MIGRACAO_04, 503);
+  check(res, "couvert");
+}
+
+/** Pessoas na mesa (pro couvert). Vem do tablet do cliente ou do painel. */
+async function gravarPessoas(tableId: string, people: number | null) {
+  const res = await db().from("tables").update({ people }).eq("id", tableId);
+  if (semColuna(res.error)) { if (people === null) return; throw new ApiError(RODAR_MIGRACAO_04, 503); }
+  check(res, "pessoas na mesa");
+}
+export async function setTablePeople(restaurantId: string, tableId: string, people: number) {
+  const t = await mesaDaCasa(restaurantId, tableId);
+  await gravarPessoas(t.id, people);
+}
+export async function setTablePeopleByToken(token: string, people: number) {
+  const row = check(await db().from("tables").select("id").eq("token", token).maybeSingle(), "mesa") as { id: string } | null;
+  if (!row) throw new ApiError("Mesa não encontrada", 404);
+  await gravarPessoas(row.id, people);
 }
 
 export async function resolveCall(slug: string, callId: string) {
@@ -335,6 +360,7 @@ export async function closeTable(restaurantId: string, tableId: string) {
   const t = await mesaDaCasa(restaurantId, tableId);
   const agora = new Date().toISOString();
   await abrirEm(t.id, agora);
+  await gravarPessoas(t.id, null);
   check(await db().from("calls").update({ resolved_at: agora }).eq("table_id", t.id).is("resolved_at", null), "chamados");
 }
 
@@ -349,6 +375,8 @@ export async function moveTable(restaurantId: string, fromId: string, toId: stri
   check(await db().from("orders").update({ table_id: para.id, table_number: para.number }).in("id", pedidos.map((o) => o.id)), "levar pedidos");
   check(await db().from("calls").update({ table_id: para.id, table_number: para.number }).eq("table_id", de.id).is("resolved_at", null), "levar chamados");
   await abrirEm(de.id, new Date().toISOString());
+  const pessoas = (await db().from("tables").select("people").eq("id", de.id).maybeSingle()).data?.people ?? null;
+  if (pessoas) { await gravarPessoas(para.id, pessoas); await gravarPessoas(de.id, null); }
   return { token: para.token, number: para.number };
 }
 

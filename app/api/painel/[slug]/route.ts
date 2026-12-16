@@ -1,13 +1,13 @@
 import { requirePanelAccess } from "@/lib/auth";
 import { handle } from "@/lib/http";
-import { validCategoryName, validItemInput, validServiceFee, validPin } from "@/lib/regras";
+import { validCategoryName, validCouvert, validItemInput, validPessoas, validServiceFee, validPin } from "@/lib/regras";
 import {
   ApiError, createCategory, createItem, deleteCategory, deleteItem, getPanelView, moveCategory, renameCategory,
   resolveCall, setItemAvailable, setOrderStatus, setServiceFee, updateItem,
-  closeTable, moveTable, setStaffPin,
+  closeTable, moveTable, setStaffPin, setCouvert, setTablePeople,
 } from "@/lib/store";
 
-const EDITA_CASA = new Set(["categoryCreate", "categoryRename", "categoryDelete", "categoryMove", "itemCreate", "itemUpdate", "itemDelete", "serviceFee", "staffPin"]);
+const EDITA_CASA = new Set(["categoryCreate", "categoryRename", "categoryDelete", "categoryMove", "itemCreate", "itemUpdate", "itemDelete", "serviceFee", "staffPin", "couvert"]);
 
 type Ctx = { params: Promise<{ slug: string }> };
 
@@ -49,6 +49,10 @@ export async function POST(req: Request, { params }: Ctx) {
         return deleteItem(slug, String(body.id));
       case "serviceFee":
         return setServiceFee(slug, validServiceFee(body.value));
+      case "couvert":
+        return setCouvert(acesso.id, validCouvert(body.cents), !!body.on);
+      case "tablePeople":
+        return setTablePeople(acesso.id, String(body.tableId), validPessoas(body.people));
       case "tableClose":
         return closeTable(acesso.id, String(body.tableId));
       case "tableMove":

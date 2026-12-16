@@ -18,6 +18,9 @@ export interface Restaurant {
   hasStaffPin: boolean; // a senha dos garçons nunca sai do servidor, só se existe
   /** cupom da assinatura: desconto por mês até a data `ate` */
   coupon?: { codigo: string; descontoCents: number; ate: string } | null;
+  /** couvert artístico por pessoa; só entra na conta com `couvertOn` (noite de música) */
+  couvertCents: number;
+  couvertOn: boolean;
 }
 
 export interface Table {
@@ -26,6 +29,7 @@ export interface Table {
   number: number;
   token: string; // vai no QR code: /m/<token>
   openedAt: string | null; // começo da conta atual; fechar a conta põe "agora" e a mesa volta zerada
+  people: number | null; // pessoas na mesa, pro couvert; zera ao fechar a conta
 }
 
 /** Desde quando contam os pedidos da conta aberta. Sem fechamento registrado, as últimas 6h. Nunca mais de 16h. */
@@ -147,12 +151,22 @@ export interface Conta {
   subtotalCents: number;
   taxaPct: number;
   taxaCents: number;
+  /** couvert: valor por pessoa, pessoas e total (0 quando a casa não cobra hoje) */
+  couvertPorPessoaCents: number;
+  pessoas: number;
+  couvertCents: number;
   totalCents: number;
   cancelados: Order[];
 }
 
 /** A conta da mesa: soma o que foi pedido (menos o cancelado), junta itens iguais e aplica a taxa de serviço. */
-export function contaDaMesa(orders: Order[], taxaPct: number): Conta {
+/** Couvert da mesa: valor por pessoa × pessoas, se a casa cobra hoje. Sem pessoas informadas, conta 1. */
+export function couvertDaMesa(r: Pick<Restaurant, "couvertCents" | "couvertOn">, t: Pick<Table, "people"> | null | undefined) {
+  if (!r.couvertOn || !r.couvertCents) return null;
+  return { porPessoaCents: r.couvertCents, pessoas: Math.max(1, t?.people ?? 1) };
+}
+
+export function contaDaMesa(orders: Order[], taxaPct: number, couvert: { porPessoaCents: number; pessoas: number } | null = null): Conta {
   const validos = orders.filter((o) => o.status !== "cancelado");
   const mapa = new Map<string, LinhaConta>();
   for (const o of [...validos].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
@@ -168,8 +182,13 @@ export function contaDaMesa(orders: Order[], taxaPct: number): Conta {
   const subtotalCents = validos.reduce((s, o) => s + o.totalCents, 0);
   const pct = Number.isFinite(taxaPct) ? Math.min(30, Math.max(0, taxaPct)) : 0;
   const taxaCents = Math.round((subtotalCents * pct) / 100);
+  // couvert só entra se a mesa pediu alguma coisa (mesa vazia não paga música)
+  const pessoas = couvert && validos.length ? couvert.pessoas : 0;
+  const couvertCents = couvert ? couvert.porPessoaCents * pessoas : 0;
   return {
-    linhas: [...mapa.values()], subtotalCents, taxaPct: pct, taxaCents, totalCents: subtotalCents + taxaCents,
+    linhas: [...mapa.values()], subtotalCents, taxaPct: pct, taxaCents,
+    couvertPorPessoaCents: couvert?.porPessoaCents ?? 0, pessoas, couvertCents,
+    totalCents: subtotalCents + taxaCents + couvertCents,
     cancelados: orders.filter((o) => o.status === "cancelado"),
   };
 }

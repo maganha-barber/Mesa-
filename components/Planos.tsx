@@ -2,7 +2,8 @@
 import { useState } from "react";
 import { Check, Ticket, X } from "lucide-react";
 import { Acento } from "@/components/Marca";
-import { conferirCupom, DESCONTO_ANUAL_PCT, PLANOS, precoComCupom, precoPlano, reais, type Cupom, type Periodo, type PlanoId } from "@/lib/planos";
+import { api } from "@/lib/client";
+import { CUPOM_SO_MENSAL, DESCONTO_ANUAL_PCT, PLANOS, precoComCupom, precoPlano, reais, type Cupom, type Periodo, type PlanoId } from "@/lib/planos";
 
 /** Mensal ou anual: o anual mostra o desconto. */
 export function EscolhaPeriodo({ periodo, onChange, escuro = false }: { periodo: Periodo; onChange: (p: Periodo) => void; escuro?: boolean }) {
@@ -74,33 +75,33 @@ export function EscolhaPlano({ plano, periodo, onChange, escuro = false, cupom =
   );
 }
 
-/** "Tem cupom?" → campo → aplicado. Quem guarda o código é a página (vai junto no cadastro da casa). */
-export function CampoCupom({ codigo, periodo, onChange, escuro = false }: {
-  codigo: string; periodo: Periodo; onChange: (codigo: string) => void; escuro?: boolean;
+/** "Tem cupom?" → campo → aplicado. Quem confere é o servidor (/api/cupom); a página guarda o resultado. */
+export function CampoCupom({ cupom, periodo, onChange, escuro = false }: {
+  cupom: Cupom | null; periodo: Periodo; onChange: (c: Cupom | null) => void; escuro?: boolean;
 }) {
   const [aberto, setAberto] = useState(false);
   const [txt, setTxt] = useState("");
   const [erro, setErro] = useState<string | null>(null);
-  const aplicado = codigo ? conferirCupom(codigo, periodo) : null;
+  const [conferindo, setConferindo] = useState(false);
 
-  if (aplicado?.ok) {
+  if (cupom && periodo === "mensal") {
     return (
       <div className={`flex items-center gap-3 rounded-[14px] px-4 py-3 ${escuro ? "bg-jabuticaba-2 text-white" : "bg-[#fff3d6] text-jabuticaba"}`}>
         <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-manga text-jabuticaba"><Ticket className="size-5" /></span>
         <span className="min-w-0 flex-1 text-base leading-snug">
-          <b className="font-display">{aplicado.cupom.codigo}</b> aplicado: {reais(aplicado.cupom.descontoCents)} a menos por mês nos {aplicado.cupom.meses} primeiros meses.
+          <b className="font-display">{cupom.codigo}</b> aplicado: {reais(cupom.descontoCents)} a menos por mês nos {cupom.meses} primeiros meses.
         </span>
-        <button type="button" aria-label="Tirar o cupom" onClick={() => onChange("")} className="rounded-[8px] p-1.5 opacity-70 transition hover:opacity-100"><X className="size-4" /></button>
+        <button type="button" aria-label="Tirar o cupom" onClick={() => onChange(null)} className="rounded-[8px] p-1.5 opacity-70 transition hover:opacity-100"><X className="size-4" /></button>
       </div>
     );
   }
-  if (aplicado && !aplicado.ok) {
+  if (cupom) {
     // tinha cupom, mas trocou pro anual
     return (
       <div className={`flex items-center gap-3 rounded-[14px] px-4 py-3 text-base ${escuro ? "bg-jabuticaba-2 text-white" : "bg-loucca-2"}`}>
         <Ticket className="size-5 shrink-0" />
-        <span className="flex-1">{aplicado.erro}.</span>
-        <button type="button" onClick={() => onChange("")} className="font-semibold underline underline-offset-4">Tirar</button>
+        <span className="flex-1">{CUPOM_SO_MENSAL}. Volte pro mensal pra usar o {cupom.codigo}.</span>
+        <button type="button" onClick={() => onChange(null)} className="font-semibold underline underline-offset-4">Tirar</button>
       </div>
     );
   }
@@ -112,20 +113,29 @@ export function CampoCupom({ codigo, periodo, onChange, escuro = false }: {
       </button>
     );
   }
-  function aplicar() {
-    const r = conferirCupom(txt, periodo);
-    if (!r.ok) return setErro(r.erro);
-    setErro(null);
-    onChange(r.cupom.codigo);
+  async function aplicar() {
+    if (!txt.trim()) return setErro("Digite o cupom");
+    if (periodo !== "mensal") return setErro(CUPOM_SO_MENSAL);
+    setConferindo(true);
+    try {
+      const { cupom: c } = await api<{ cupom: Cupom }>("/api/cupom", { codigo: txt });
+      setErro(null);
+      onChange(c);
+    } catch (e) {
+      setErro((e as Error).message);
+    } finally {
+      setConferindo(false);
+    }
   }
   return (
     <div>
       <div className="flex gap-2">
-        <input value={txt} autoFocus maxLength={30} aria-label="Cupom" placeholder="Ex.: MESAÍ100"
+        <input value={txt} autoFocus maxLength={30} aria-label="Cupom" placeholder="Digite o cupom"
           onChange={(e) => { setTxt(e.target.value.toUpperCase()); setErro(null); }}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); aplicar(); } }}
-          className={`min-w-0 flex-1 rounded-[12px] border-2 px-4 py-3 font-display text-lg font-bold uppercase tracking-wide outline-none ${escuro ? "border-white/20 bg-jabuticaba-2 text-white placeholder:text-white/40 focus:border-manga" : "border-loucca-3 bg-white placeholder:text-tinta-2/60 focus:border-jabuticaba"}`} />
-        <button type="button" onClick={aplicar} className="rounded-[12px] bg-jabuticaba px-5 font-display font-bold text-white transition hover:bg-jabuticaba-2 active:scale-95">Aplicar</button>
+          className={`min-w-0 flex-1 rounded-[12px] border-2 px-4 py-3 font-display text-lg font-bold uppercase tracking-wide outline-none placeholder:normal-case placeholder:tracking-normal placeholder:font-normal ${escuro ? "border-white/20 bg-jabuticaba-2 text-white placeholder:text-white/40 focus:border-manga" : "border-loucca-3 bg-white placeholder:text-tinta-2/60 focus:border-jabuticaba"}`} />
+        <button type="button" onClick={aplicar} disabled={conferindo}
+          className={`rounded-[12px] px-5 font-display font-bold transition active:scale-95 disabled:opacity-60 ${escuro ? "bg-manga text-jabuticaba hover:bg-[#ffbd26]" : "bg-jabuticaba text-white hover:bg-jabuticaba-2"}`}>{conferindo ? "…" : "Aplicar"}</button>
       </div>
       {erro && <p role="alert" className={`mt-2 text-base font-semibold ${escuro ? "text-manga" : "text-goiabada"}`}>{erro}</p>}
     </div>

@@ -8,7 +8,7 @@ import { Sheet } from "@/components/Sheet";
 import { Acento } from "@/components/Marca";
 import { api, usePolling } from "@/lib/client";
 import { calcular, descreverEscolhas, limiteDoGrupo, precoInicial, temOpcoes, variaPreco, type Escolha } from "@/lib/opcoes";
-import { brl, contaDaMesa, pct, STATUS_LABEL, type CallType, type MenuItem, type Order, type TableView } from "@/lib/types";
+import { brl, contaDaMesa, couvertDaMesa, pct, STATUS_LABEL, type CallType, type MenuItem, type Order, type TableView } from "@/lib/types";
 
 type CartLine = { itemId: string; qty: number; note: string; variantId?: string | null; choices?: Escolha[] };
 
@@ -74,7 +74,7 @@ export default function MesaPage() {
   const cartValid = cart.filter((l) => precoLinha(itemsById.get(l.itemId), l));
   const cartCount = cartValid.reduce((s, l) => s + l.qty, 0);
   const cartTotal = cartValid.reduce((s, l) => s + (precoLinha(itemsById.get(l.itemId), l)?.unitCents ?? 0) * l.qty, 0);
-  const conta = contaDaMesa(data?.orders ?? [], data?.restaurant.serviceFeePct ?? 0);
+  const conta = contaDaMesa(data?.orders ?? [], data?.restaurant.serviceFeePct ?? 0, data ? couvertDaMesa(data.restaurant, data.table) : null);
   const tableTotal = conta.totalCents;
 
   // Pedido cancelado pela casa: avisa até o cliente apertar "Entendi" (guardado no aparelho).
@@ -139,6 +139,10 @@ export default function MesaPage() {
   }
 
   const waiterCalled = data.openCalls.some((c) => c.type === "garcom");
+  async function pessoas(n: number) {
+    try { await api(`/api/mesa/${token}`, { action: "pessoas", people: n }); refresh(); }
+    catch (e) { setToast((e as Error).message); }
+  }
   const billCalled = data.openCalls.some((c) => c.type === "conta");
   const r = data.restaurant;
   const categorias = data.categories.filter((c) => data.items.some((i) => i.categoryId === c.id));
@@ -409,12 +413,28 @@ export default function MesaPage() {
             {conta.taxaPct > 0 && (
               <div className="flex justify-between"><dt>Taxa de serviço ({pct(conta.taxaPct)})</dt><dd className="preco font-bold">{brl(conta.taxaCents)}</dd></div>
             )}
+            {conta.couvertCents > 0 && (
+              <div>
+                <div className="flex justify-between"><dt>Couvert artístico</dt><dd className="preco font-bold">{brl(conta.couvertCents)}</dd></div>
+                <div className="mt-1.5 flex items-center justify-between gap-3 text-base text-tinta-2">
+                  <span>{brl(conta.couvertPorPessoaCents)} por pessoa</span>
+                  <span className="flex items-center rounded-[10px] bg-loucca-2 text-jabuticaba" aria-label="Pessoas na mesa">
+                    <button type="button" aria-label="Menos uma pessoa" disabled={conta.pessoas <= 1} onClick={() => pessoas(conta.pessoas - 1)}
+                      className="grid size-9 place-items-center rounded-[10px] transition hover:bg-loucca-3 active:scale-90 disabled:opacity-30"><Minus className="size-4" /></button>
+                    <span className="preco min-w-24 text-center font-bold">{conta.pessoas} {conta.pessoas === 1 ? "pessoa" : "pessoas"}</span>
+                    <button type="button" aria-label="Mais uma pessoa" disabled={conta.pessoas >= 30} onClick={() => pessoas(conta.pessoas + 1)}
+                      className="grid size-9 place-items-center rounded-[10px] transition hover:bg-loucca-3 active:scale-90 disabled:opacity-30"><Plus className="size-4" /></button>
+                  </span>
+                </div>
+              </div>
+            )}
           </dl>
           <div className="mt-3 flex items-center justify-between rounded-[12px] bg-jabuticaba px-4 py-3.5 text-white">
             <span className="font-display text-xl font-bold">Total</span>
             <span className="preco text-3xl font-extrabold">{brl(conta.totalCents)}</span>
           </div>
           {conta.taxaPct > 0 && <p className="mt-2 text-sm text-tinta-2">A taxa de serviço é opcional. Se não quiser pagar, é só avisar o garçom.</p>}
+          {conta.couvertCents > 0 && <p className="mt-1 text-sm text-tinta-2">Hoje tem música ao vivo: o couvert é por pessoa. Ajuste quantas pessoas estão na mesa.</p>}
         </section>
 
         <button onClick={() => call("conta")} disabled={billCalled || conta.linhas.length === 0}

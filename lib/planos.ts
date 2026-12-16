@@ -49,19 +49,9 @@ export function lerPlanoSalvo(): { plano: PlanoId; periodo: Periodo } {
  * Usados na venda de porta em porta: desconto fixo nos primeiros meses do plano mensal,
  * depois volta o preço normal. O servidor confere de novo na hora de criar a casa. */
 export interface Cupom { codigo: string; descontoCents: number; meses: number }
-const CUPONS: Cupom[] = [{ codigo: "MESAÍ100", descontoCents: 10000, meses: 3 }];
-
-/** "mesai100", "Mesaí 100" e "MESAÍ100" valem igual. */
-const chave = (c: string) => c.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "").toUpperCase();
-
-export type ResultadoCupom = { ok: true; cupom: Cupom } | { ok: false; erro: string };
-export function conferirCupom(codigo: string, periodo: Periodo): ResultadoCupom {
-  if (!codigo.trim()) return { ok: false, erro: "Digite o cupom" };
-  const cupom = CUPONS.find((c) => chave(c.codigo) === chave(codigo));
-  if (!cupom) return { ok: false, erro: "Esse cupom não existe. Confira as letras e os números." };
-  if (periodo !== "mensal") return { ok: false, erro: `O ${cupom.codigo} vale no plano mensal` };
-  return { ok: true, cupom };
-}
+// A lista de cupons e a conferência ficam só no servidor (lib/cupons.ts): o código não vai pro navegador.
+/** Todo cupom vale só no plano mensal. */
+export const CUPOM_SO_MENSAL = "O cupom vale no plano mensal";
 
 /** Preço do mês com o cupom e por quanto tempo. */
 export const precoComCupom = (id: PlanoId, cupom: Cupom) => ({
@@ -78,4 +68,17 @@ export function cupomAte(cupom: Cupom | null, desde = new Date()) {
   const ate = new Date(desde);
   ate.setMonth(ate.getMonth() + cupom.meses);
   return { codigo: cupom.codigo, descontoCents: cupom.descontoCents, ate: ate.toISOString() };
+}
+
+/** O cupom aplicado fica guardado neste aparelho entre criar a conta e cadastrar a casa. */
+export function lerCupomSalvo(): Cupom | null {
+  try {
+    const c = JSON.parse(localStorage.getItem(CHAVE_CUPOM) ?? "null");
+    return c && typeof c.codigo === "string" && Number.isFinite(c.descontoCents) && Number.isFinite(c.meses) ? c : null;
+  } catch {
+    return null;
+  }
+}
+export function salvarCupom(c: Cupom | null) {
+  if (c) localStorage.setItem(CHAVE_CUPOM, JSON.stringify(c)); else localStorage.removeItem(CHAVE_CUPOM);
 }

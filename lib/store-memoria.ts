@@ -30,9 +30,9 @@ const uid = () => crypto.randomUUID();
 
 function seed(): Db {
   const r: Restaurant = { id: uid(), slug: "demo", name: "Cantina da Praça", tagline: "Massa fresca e chope gelado",
-    coverPhoto: "/fotos/lasanha.jpg", address: "Praça da Matriz, 41", hours: "Ter a dom · 11h30 às 23h", isDemo: true, serviceFeePct: 10, plan: "salao", billing: "mensal", hasStaffPin: false };
+    coverPhoto: "/fotos/lasanha.jpg", address: "Praça da Matriz, 41", hours: "Ter a dom · 11h30 às 23h", isDemo: true, serviceFeePct: 10, plan: "salao", billing: "mensal", hasStaffPin: false, couvertCents: 1500, couvertOn: false };
   const tables: Table[] = Array.from({ length: 8 }, (_, i) => ({
-    id: uid(), restaurantId: r.id, number: i + 1, token: `demo-${i + 1}`, openedAt: null,
+    id: uid(), restaurantId: r.id, number: i + 1, token: `demo-${i + 1}`, openedAt: null, people: null,
   }));
   const cat = (name: string, position: number): Category => ({ id: uid(), restaurantId: r.id, name, position });
   const entradas = cat("Entradas", 1), pratos = cat("Pratos", 2), bebidas = cat("Bebidas", 3), sobremesas = cat("Sobremesas", 4);
@@ -170,6 +170,19 @@ export async function setServiceFee(slug: string, value: number) {
   restaurantBySlug(slug).serviceFeePct = value;
 }
 
+export async function setCouvert(restaurantId: string, cents: number, on: boolean) {
+  const r = db.restaurants.find((x) => x.id === restaurantId);
+  if (r) { r.couvertCents = cents; r.couvertOn = on; }
+}
+export async function setTablePeople(restaurantId: string, tableId: string, people: number) {
+  mesaDaCasa(restaurantId, tableId).people = people;
+}
+export async function setTablePeopleByToken(token: string, people: number) {
+  const t = db.tables.find((x) => x.token === token);
+  if (!t) throw new ApiError("Mesa não encontrada", 404);
+  t.people = people;
+}
+
 export async function resolveCall(slug: string, callId: string) {
   const r = restaurantBySlug(slug);
   const c = db.calls.find((x) => x.id === callId && x.restaurantId === r.id);
@@ -205,10 +218,10 @@ export async function listMyRestaurants(userId: string): Promise<MyRestaurant[]>
 export async function createRestaurant(userId: string, name: string, tableCount: number, plan: PlanoId = "mesa", billing: Periodo = "mensal", cupom: Cupom | null = null): Promise<{ slug: string }> {
   let slug = slugify(name);
   for (let n = 2; db.restaurants.some((r) => r.slug === slug); n++) slug = `${slugify(name)}-${n}`;
-  const r: Restaurant = { id: uid(), slug, name, tagline: "", coverPhoto: "", address: "", hours: "", isDemo: false, serviceFeePct: 10, plan, billing, hasStaffPin: false, coupon: cupomAte(cupom) };
+  const r: Restaurant = { id: uid(), slug, name, tagline: "", coverPhoto: "", address: "", hours: "", isDemo: false, serviceFeePct: 10, plan, billing, hasStaffPin: false, coupon: cupomAte(cupom), couvertCents: 0, couvertOn: false };
   db.restaurants.push(r);
   db.members.push({ restaurantId: r.id, userId, role: "dono" });
-  for (let i = 1; i <= tableCount; i++) db.tables.push({ id: uid(), restaurantId: r.id, number: i, token: tableToken(), openedAt: null });
+  for (let i = 1; i <= tableCount; i++) db.tables.push({ id: uid(), restaurantId: r.id, number: i, token: tableToken(), openedAt: null, people: null });
   ["Entradas", "Pratos", "Bebidas", "Sobremesas"].forEach((name, i) => db.categories.push({ id: uid(), restaurantId: r.id, name, position: i + 1 }));
   return { slug };
 }
@@ -291,6 +304,7 @@ const daSessao = (t: Table) => db.orders.filter((o) => o.tableId === t.id && Dat
 export async function closeTable(restaurantId: string, tableId: string) {
   const t = mesaDaCasa(restaurantId, tableId);
   t.openedAt = new Date().toISOString();
+  t.people = null;
   for (const c of db.calls) if (c.tableId === t.id && !c.resolvedAt) c.resolvedAt = t.openedAt;
 }
 
@@ -305,6 +319,7 @@ export async function moveTable(restaurantId: string, fromId: string, toId: stri
   for (const c of db.calls) if (c.tableId === de.id && !c.resolvedAt) { c.tableId = para.id; c.tableNumber = para.number; }
   para.openedAt = inicio;
   de.openedAt = new Date().toISOString();
+  if (de.people) { para.people = de.people; de.people = null; }
   return { token: para.token, number: para.number };
 }
 
