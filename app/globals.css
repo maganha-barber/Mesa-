@@ -26,6 +26,9 @@
 
 html { -webkit-text-size-adjust: 100%; }
 body { background: var(--color-loucca); color: var(--color-tinta); }
+/* Telas escuras (home, entrar, casas, créditos…): o fundo da página também é jabuticaba.
+   O Safari do iPhone pinta as barras de cima e de baixo e o "puxar além do fim" com essa cor. */
+html:has(body > main.bg-jabuticaba), html:has(body > main.bg-jabuticaba) body { background: var(--color-jabuticaba); }
 .preco { font-family: var(--font-gabarito); font-feature-settings: "tnum"; }
 
 /* Entrada: sobe e aparece, uma vez. Sem JS o conteúdo fica visível. */
