@@ -1,0 +1,305 @@
+"use client";
+import Image from "next/image";
+import Link from "next/link";
+import { useParams, useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import QRCode from "qrcode";
+import { Check, ChefHat, ExternalLink, Printer, Receipt, UtensilsCrossed, Volume2, VolumeX, X } from "lucide-react";
+import { api, beep, usePolling } from "@/lib/client";
+import { Pagination, usePagination } from "@/components/Pagination";
+import { Acento, Logo } from "@/components/Marca";
+import { brl, NEXT_STATUS, STATUS_LABEL, type Order, type OrderStatus, type PanelView, type Restaurant, type Table } from "@/lib/types";
+
+type Tab = "pedidos" | "mesas" | "cardapio";
+
+export default function PainelPage() {
+  const { slug } = useParams<{ slug: string }>();
+  const url = `/api/painel/${slug}`;
+  const router = useRouter();
+  const { data, error, status, refresh } = usePolling<PanelView>(url, 3000);
+
+  // Sem login: manda pra tela de entrar e volta pra cá depois.
+  useEffect(() => {
+    if (status === 401) router.replace(`/entrar?volta=${encodeURIComponent(`/painel/${slug}`)}`);
+  }, [status, router, slug]);
+  const [tab, setTab] = useState<Tab>("pedidos");
+  const [sound, setSound] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  // Apita quando chega pedido ou chamado novo.
+  const seen = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!data) return;
+    const ids = new Set([...data.orders.map((o) => o.id), ...data.openCalls.map((c) => c.id)]);
+    if (seen.current && sound && [...ids].some((id) => !seen.current!.has(id))) beep(3);
+    seen.current = ids;
+  }, [data, sound]);
+
+  async function act(body: Record<string, unknown>) {
+    try {
+      setErr(null);
+      await api(url, body);
+      refresh();
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+  }
+
+  if (!data) {
+    return (
+      <main className="flex flex-1 flex-col items-center justify-center gap-5 bg-jabuticaba p-8 text-center text-white">
+        <Logo className="text-5xl" />
+        <p className="text-lg">{status === 401 ? "Levando pra tela de entrar…" : error ?? "Abrindo o painel…"}</p>
+        {status === 403 && (
+          <Link href="/painel" className="rounded-[12px] bg-manga px-5 py-3 font-display font-bold text-jabuticaba">Ver as minhas casas</Link>
+        )}
+      </main>
+    );
+  }
+
+  const ativos = data.orders.filter((o) => o.status === "recebido" || o.status === "preparando" || o.status === "pronto");
+
+  return (
+    <main className="flex flex-1 flex-col">
+      <header className="nao-imprime bg-jabuticaba text-white">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 gap-y-3 px-5 py-3.5">
+          <Link href="/painel" aria-label="Minhas casas"><Logo className="text-[1.9rem]" /></Link>
+          <span className="hidden text-white/70 sm:inline">{data.restaurant.name}</span>
+          <nav className="order-last flex w-full gap-1 sm:order-none sm:ml-auto sm:w-auto">
+            {([
+              ["pedidos", "Pedidos", ativos.length],
+              ["mesas", "Mesas e QR", 0],
+              ["cardapio", "Cardápio", 0],
+            ] as const).map(([k, label, n]) => (
+              <button key={k} onClick={() => setTab(k)}
+                className={`flex items-center gap-2 rounded-[12px] px-4 py-2 font-display text-base font-bold transition active:scale-95 ${tab === k ? "bg-white text-jabuticaba" : "text-white hover:bg-jabuticaba-2"}`}>
+                {tab === k && <Acento className="w-5 text-manga-escura" />}
+                {label}
+                {n > 0 && <span className="rounded-[8px] bg-manga px-1.5 text-sm text-jabuticaba">{n}</span>}
+              </button>
+            ))}
+          </nav>
+          <button onClick={() => { setSound((s) => !s); if (!sound) beep(1); }}
+            className={`ml-auto flex items-center gap-2 rounded-[12px] px-3.5 py-2 text-base font-semibold transition active:scale-95 sm:ml-0 ${sound ? "bg-jabuticaba-2 text-white" : "bg-manga text-jabuticaba"}`}>
+            {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />} {sound ? "Som ligado" : "Ligar som"}
+          </button>
+        </div>
+      </header>
+
+      {err && <div className="bg-goiabada px-5 py-2.5 text-center font-semibold text-white">{err}</div>}
+
+      <div className="mx-auto w-full max-w-7xl flex-1 px-5 py-6">
+        {data.openCalls.length > 0 && (
+          <section className="nao-imprime mb-6 flex flex-wrap gap-3" aria-label="Chamados">
+            {data.openCalls.map((c) => (
+              <div key={c.id} className="animate-pulso flex items-center gap-4 rounded-[16px] bg-goiabada py-3 pl-4 pr-3 text-white">
+                {c.type === "conta" ? <Receipt className="size-6" /> : <Acento className="w-8 animate-aceno text-manga" />}
+                <div>
+                  <div className="font-display text-xl font-bold leading-tight">Mesa {c.tableNumber}</div>
+                  <div className="text-base">{c.type === "conta" ? "pediu a conta" : "chamou o garçom"} · {minutesAgo(c.createdAt)}</div>
+                </div>
+                <button onClick={() => act({ action: "resolveCall", callId: c.id })}
+                  className="flex items-center gap-1.5 rounded-[12px] bg-white px-3.5 py-2 font-display font-bold text-goiabada transition hover:bg-loucca active:scale-95">
+                  <Check className="size-4" strokeWidth={3} /> Atendido
+                </button>
+              </div>
+            ))}
+          </section>
+        )}
+
+        {tab === "pedidos" && <Pedidos orders={data.orders} onStatus={(orderId, status) => act({ action: "orderStatus", orderId, status })} />}
+        {tab === "mesas" && <Mesas restaurant={data.restaurant} tables={data.tables} orders={data.orders} />}
+        {tab === "cardapio" && <Cardapio data={data} onToggle={(itemId, available) => act({ action: "itemAvailable", itemId, available })} />}
+      </div>
+    </main>
+  );
+}
+
+function minutesAgo(iso: string) {
+  const m = Math.floor((Date.now() - Date.parse(iso)) / 60000);
+  return m < 1 ? "agora" : `há ${m} min`;
+}
+
+const COLUNAS: { status: OrderStatus; titulo: string; fundo: string; marca: string }[] = [
+  { status: "recebido", titulo: "Novos", fundo: "bg-[#fff3d6]", marca: "text-manga-escura" },
+  { status: "preparando", titulo: "No fogo", fundo: "bg-loucca-2", marca: "text-jabuticaba-3" },
+  { status: "pronto", titulo: "Prontos pra levar", fundo: "bg-[#f7dde4]", marca: "text-goiabada" },
+];
+
+function Pedidos({ orders, onStatus }: { orders: Order[]; onStatus: (id: string, s: OrderStatus) => void }) {
+  const finalizados = orders.filter((o) => o.status === "entregue" || o.status === "cancelado");
+  const pag = usePagination(finalizados);
+  const vendidoHoje = orders.filter((o) => o.status !== "cancelado").reduce((s, o) => s + o.totalCents, 0);
+  return (
+    <>
+      <div className="grid gap-4 lg:grid-cols-3">
+        {COLUNAS.map((col) => {
+          const list = orders.filter((o) => o.status === col.status).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+          return (
+            <section key={col.status} className={`rounded-[20px] p-3 ${col.fundo}`}>
+              <h2 className="mb-3 flex items-center gap-2 px-2 pt-1 font-display text-2xl font-extrabold tracking-[-0.02em]">
+                <Acento className={`w-6 ${col.marca}`} /> {col.titulo}
+                <span className="preco ml-auto text-xl">{list.length}</span>
+              </h2>
+              <div className="space-y-3">
+                {list.length === 0 && <p className="px-2 py-8 text-center text-base text-tinta-2">Nada por aqui.</p>}
+                {list.map((o) => (
+                  <article key={o.id} className="animate-subir rounded-[16px] bg-white p-4">
+                    <div className="flex items-baseline justify-between">
+                      <span className="font-display text-3xl font-extrabold tracking-[-0.03em]">Mesa {o.tableNumber}</span>
+                      <span className="text-base text-tinta-2">{minutesAgo(o.createdAt)}</span>
+                    </div>
+                    <ul className="mt-2 space-y-1 text-lg">
+                      {o.lines.map((l, i) => (
+                        <li key={i}>
+                          <span className="font-bold">{l.qty}×</span> {l.name}
+                          {l.note && <div className="ml-7 text-base font-bold text-goiabada">{l.note}</div>}
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="mt-4 flex items-center gap-2">
+                      <span className="preco text-lg font-bold text-tinta-2">{brl(o.totalCents)}</span>
+                      {o.status === "recebido" && (
+                        <button onClick={() => confirm("Cancelar este pedido?") && onStatus(o.id, "cancelado")}
+                          aria-label="Cancelar pedido" className="ml-auto rounded-[12px] p-2.5 text-tinta-2 transition hover:bg-loucca hover:text-goiabada active:scale-90">
+                          <X className="size-5" />
+                        </button>
+                      )}
+                      {NEXT_STATUS[o.status] && (
+                        <button onClick={() => onStatus(o.id, NEXT_STATUS[o.status]!)}
+                          className={`${o.status === "recebido" ? "" : "ml-auto"} flex items-center gap-2 rounded-[12px] px-4 py-2.5 font-display text-base font-bold transition active:scale-95 ${o.status === "pronto" ? "bg-goiabada text-white hover:brightness-110" : "bg-jabuticaba text-white hover:bg-jabuticaba-2"}`}>
+                          {o.status === "recebido" && <><ChefHat className="size-5" /> Começar</>}
+                          {o.status === "preparando" && <><Check className="size-5" strokeWidth={3} /> Ficou pronto</>}
+                          {o.status === "pronto" && <><UtensilsCrossed className="size-5" /> Entregue</>}
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+
+      <section className="mt-10 grid gap-6 lg:grid-cols-[1fr_2fr]">
+        <div className="rounded-[20px] bg-jabuticaba p-6 text-white">
+          <p className="text-base text-white/75">Vendido nas últimas 24h</p>
+          <p className="preco mt-1 text-5xl font-extrabold tracking-[-0.03em]">{brl(vendidoHoje)}</p>
+          <p className="mt-3 text-base text-white/75">{orders.filter((o) => o.status !== "cancelado").length} pedidos, sem contar os cancelados</p>
+        </div>
+        <div>
+          <h2 className="font-display text-2xl font-extrabold tracking-[-0.02em]">Já entregues</h2>
+          {finalizados.length === 0 ? (
+            <p className="mt-2 text-base text-tinta-2">Nenhum ainda.</p>
+          ) : (
+            <>
+              <ul className="mt-3 space-y-1.5">
+                {pag.items.map((o) => (
+                  <li key={o.id} className="flex items-center gap-4 rounded-[12px] bg-white px-4 py-3 text-base">
+                    <span className="w-20 font-display font-bold">Mesa {o.tableNumber}</span>
+                    <span className="flex-1 truncate text-tinta-2">{o.lines.map((l) => `${l.qty}× ${l.name}`).join(", ")}</span>
+                    <span className={`preco font-bold ${o.status === "cancelado" ? "text-tinta-2 line-through" : ""}`}>{brl(o.totalCents)}</span>
+                    <span className="hidden w-24 text-right text-tinta-2 sm:block">{STATUS_LABEL[o.status]}</span>
+                  </li>
+                ))}
+              </ul>
+              <Pagination {...pag} />
+            </>
+          )}
+        </div>
+      </section>
+    </>
+  );
+}
+
+function Mesas({ restaurant, tables, orders }: { restaurant: Restaurant; tables: Table[]; orders: Order[] }) {
+  const pag = usePagination(tables, 12);
+  return (
+    <>
+      <div className="nao-imprime mb-5 flex flex-wrap items-center justify-between gap-4">
+        <p className="max-w-xl text-lg">Imprima e ponha uma plaquinha em cada mesa. O cliente aponta a câmera e o cardápio abre já sabendo o número da mesa.</p>
+        <button onClick={() => window.print()} className="flex items-center gap-2 rounded-[12px] bg-jabuticaba px-4 py-2.5 font-display font-bold text-white transition hover:bg-jabuticaba-2 active:scale-95">
+          <Printer className="size-5" /> Imprimir plaquinhas
+        </button>
+      </div>
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+        {pag.items.map((t) => {
+          const abertos = orders.filter((o) => o.tableId === t.id && o.status !== "cancelado" && o.status !== "entregue").length;
+          return <Plaquinha key={t.id} restaurant={restaurant} table={t} abertos={abertos} />;
+        })}
+      </div>
+      <div className="nao-imprime"><Pagination {...pag} /></div>
+    </>
+  );
+}
+
+/** A plaquinha de mesa: o que vai impresso. */
+function Plaquinha({ restaurant, table, abertos }: { restaurant: Restaurant; table: Table; abertos: number }) {
+  const [src, setSrc] = useState("");
+  const link = typeof window === "undefined" ? "" : `${window.location.origin}/m/${table.token}`;
+  useEffect(() => {
+    if (link) QRCode.toDataURL(link, { margin: 1, width: 360, color: { dark: "#3a1230", light: "#ffffff" } }).then(setSrc);
+  }, [link]);
+  return (
+    <div className="flex break-inside-avoid flex-col overflow-hidden rounded-[20px] bg-jabuticaba text-white">
+      <div className="flex items-center justify-between px-4 pt-4">
+        <Logo className="text-2xl" />
+        <span className="font-display text-xl font-bold">Mesa {table.number}</span>
+      </div>
+      <div className="mx-4 mt-4 rounded-[14px] bg-white p-3">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {src ? <img src={src} alt={`QR code da mesa ${table.number}`} className="aspect-square w-full" />
+          : <div className="aspect-square w-full bg-loucca" />}
+      </div>
+      <p className="px-4 pt-3 font-display text-lg font-bold leading-tight">Aponte a câmera e peça daí mesmo.</p>
+      <p className="px-4 pb-4 text-sm text-white/70">{restaurant.name}</p>
+      <div className="nao-imprime flex items-center justify-between gap-2 bg-jabuticaba-2 px-4 py-2.5 text-sm">
+        {abertos > 0 ? <span className="font-semibold text-manga">{abertos} em aberto</span> : <span className="text-white/60">Livre</span>}
+        <a href={link} target="_blank" className="flex items-center gap-1 font-semibold hover:text-manga">
+          Abrir <ExternalLink className="size-3.5" />
+        </a>
+      </div>
+    </div>
+  );
+}
+
+function Cardapio({ data, onToggle }: { data: PanelView; onToggle: (id: string, available: boolean) => void }) {
+  const [cat, setCat] = useState<string>("todas");
+  const list = useMemo(() => data.items.filter((i) => cat === "todas" || i.categoryId === cat), [data.items, cat]);
+  const pag = usePagination(list);
+  const catName = new Map(data.categories.map((c) => [c.id, c.name]));
+  return (
+    <>
+      <div className="mb-5 flex flex-wrap gap-1">
+        {[{ id: "todas", name: "Todas" }, ...data.categories].map((c) => (
+          <button key={c.id} onClick={() => { setCat(c.id); pag.setPage(1); }}
+            className={`flex items-center gap-2 rounded-[12px] px-4 py-2 font-display text-base font-bold transition active:scale-95 ${cat === c.id ? "bg-jabuticaba text-white" : "hover:bg-loucca-2"}`}>
+            {cat === c.id && <Acento className="w-5 text-manga" />}
+            {c.name}
+          </button>
+        ))}
+      </div>
+      <ul className="grid gap-2 md:grid-cols-2">
+        {pag.items.map((i) => (
+          <li key={i.id} className="flex items-center gap-4 rounded-[16px] bg-white p-2 pr-4">
+            <span className="relative size-16 shrink-0 overflow-hidden rounded-[12px]">
+              <Image src={i.photo} alt="" fill sizes="64px" className={`object-cover ${i.available ? "" : "grayscale"}`} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="font-display text-lg font-bold leading-tight">{i.name}</div>
+              <div className="text-base text-tinta-2">{catName.get(i.categoryId)} · <span className="preco">{brl(i.priceCents)}</span></div>
+            </div>
+            <label className="flex cursor-pointer items-center gap-2.5 text-base font-semibold">
+              <span className={i.available ? "text-jabuticaba" : "text-goiabada"}>{i.available ? "Tem" : "Esgotou"}</span>
+              <input type="checkbox" role="switch" checked={i.available} onChange={(e) => onToggle(i.id, e.target.checked)} className="peer sr-only" />
+              <span className="relative h-7 w-12 rounded-full bg-goiabada transition peer-checked:bg-jabuticaba after:absolute after:left-1 after:top-1 after:size-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-5 peer-checked:after:bg-manga peer-focus-visible:ring-2 peer-focus-visible:ring-manga" />
+            </label>
+          </li>
+        ))}
+      </ul>
+      <Pagination {...pag} />
+      <p className="mt-4 text-base text-tinta-2">Em breve: criar, editar e apagar pratos, com foto.</p>
+    </>
+  );
+}

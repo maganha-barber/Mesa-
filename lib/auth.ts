@@ -1,0 +1,42 @@
+import "server-only";
+import { cookies } from "next/headers";
+import { createServerClient } from "@supabase/ssr";
+import { ApiError } from "./erros";
+import { getRestaurantAccess, isMember } from "./store";
+import { hasSupabase } from "./supabaseAdmin";
+
+/** Cliente do Supabase com a sessão do usuário (cookies). Só serve pra saber QUEM é; os dados passam pela service role. */
+export async function supabaseServer() {
+  const store = await cookies();
+  return createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    cookies: {
+      getAll: () => store.getAll(),
+      setAll: (list) => {
+        try { list.forEach(({ name, value, options }) => store.set(name, value, options)); } catch { /* chamado de um Server Component */ }
+      },
+    },
+  });
+}
+
+/** Id do usuário logado. Sem Supabase (modo local) todo mundo é o usuário "local". */
+export async function currentUserId(): Promise<string | null> {
+  if (!hasSupabase()) return "local";
+  const sb = await supabaseServer();
+  const { data } = await sb.auth.getUser(); // getUser confere o token no Supabase (getSession não confere)
+  return data.user?.id ?? null;
+}
+
+export async function requireUser(): Promise<string> {
+  const id = await currentUserId();
+  if (!id) throw new ApiError("Entre na sua conta pra continuar", 401);
+  return id;
+}
+
+/** Só quem é da casa mexe no painel. O restaurante de exemplo fica aberto pra demonstração. */
+export async function requirePanelAccess(slug: string) {
+  const access = await getRestaurantAccess(slug);
+  if (access.isDemo) return access;
+  const userId = await requireUser();
+  if (!(await isMember(access.id, userId))) throw new ApiError("Esse painel não é da sua conta", 403);
+  return access;
+}
