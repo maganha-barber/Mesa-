@@ -57,6 +57,18 @@ export default function MesaPage() {
     return () => clearTimeout(id);
   }, [toast]);
 
+  // O menu de categorias acompanha: a categoria aberta fica sempre à vista, no meio do menu.
+  const menuLateral = useRef<HTMLElement>(null);
+  const menuCelular = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!activeCat) return;
+    const lat = menuLateral.current, cel = menuCelular.current;
+    const a = lat?.querySelector<HTMLElement>(`[data-cat="${activeCat}"]`);
+    if (lat && a && lat.offsetParent) lat.scrollTo({ top: a.offsetTop - lat.clientHeight / 2 + a.offsetHeight / 2, behavior: "smooth" });
+    const b = cel?.querySelector<HTMLElement>(`[data-cat="${activeCat}"]`);
+    if (cel && b && cel.offsetParent) cel.scrollTo({ left: b.offsetLeft - cel.clientWidth / 2 + b.offsetWidth / 2, behavior: "smooth" });
+  }, [activeCat]);
+
   // Marca no menu de categorias a seção que está na tela.
   const catIds = data?.categories.map((c) => c.id).join(",");
   useEffect(() => {
@@ -64,6 +76,7 @@ export default function MesaPage() {
     const ids = catIds.split(",");
     // Ativa = a última seção cujo título já passou de 30% da tela. No fim da lista, a última categoria.
     const calcular = (e?: Event) => {
+      if (e?.target instanceof HTMLElement && e.target.closest("[data-menu-categorias]")) return; // rolar o menu não muda a categoria
       const box = e?.target instanceof HTMLElement ? e.target : document.scrollingElement;
       if (box && box.scrollHeight - box.scrollTop - box.clientHeight < 24) return setActiveCat(ids[ids.length - 1]);
       const linha = window.innerHeight * 0.3;
@@ -173,7 +186,7 @@ export default function MesaPage() {
 
   const botaoGarcom = (extra = "") => (
     <button onClick={() => call("garcom")} disabled={waiterCalled}
-      className={`flex items-center justify-center gap-2 rounded-[12px] px-3 py-3 font-display text-base font-bold transition active:scale-95 md:px-5 md:text-lg ${waiterCalled ? "bg-goiabada text-white" : "bg-white text-jabuticaba hover:bg-loucca-2"} ${extra}`}>
+      className={`flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-[12px] px-3 py-3 font-display text-base font-bold transition active:scale-95 md:px-5 md:text-lg ${waiterCalled ? "bg-goiabada text-white" : "bg-white text-jabuticaba hover:bg-loucca-2"} ${extra}`}>
       <Acento className={`w-6 ${waiterCalled ? "animate-aceno text-manga" : "text-manga-escura"}`} />
       <span className="hidden sm:inline">{waiterCalled ? "Garçom a caminho" : "Chamar garçom"}</span>
       <span className="sm:hidden">{waiterCalled ? "Vindo" : "Garçom"}</span>
@@ -181,14 +194,14 @@ export default function MesaPage() {
   );
   const botaoConta = (extra = "") => (
     <button onClick={() => setOrdersOpen(true)} disabled={data.orders.length === 0} aria-label="Ver a conta"
-      className={`flex items-center justify-center gap-2 rounded-[12px] px-3 py-3 font-display text-base font-bold transition active:scale-95 disabled:opacity-40 md:px-5 md:text-lg ${billCalled ? "bg-goiabada text-white" : "bg-white text-jabuticaba hover:bg-loucca-2"} ${extra}`}>
+      className={`flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-[12px] px-3 py-3 font-display text-base font-bold transition active:scale-95 disabled:opacity-40 md:px-5 md:text-lg ${billCalled ? "bg-goiabada text-white" : "bg-white text-jabuticaba hover:bg-loucca-2"} ${extra}`}>
       {billCalled ? <Check className="size-5" /> : <Receipt className="size-5" />}
       <span className="hidden sm:inline">{billCalled ? "Conta pedida" : "Ver a conta"}</span>
     </button>
   );
   const botaoPedido = (extra = "") => (
     <button onClick={() => setCartOpen(true)} disabled={cartCount === 0}
-      className={`flex items-center justify-between gap-3 rounded-[12px] bg-manga px-4 py-3 font-display font-bold text-sobre-manga transition hover:bg-manga-hover active:scale-[0.98] disabled:bg-jabuticaba-2 disabled:text-white/60 ${extra}`}>
+      className={`flex items-center justify-between gap-3 whitespace-nowrap rounded-[12px] bg-manga px-4 py-3 font-display font-bold text-sobre-manga transition hover:bg-manga-hover active:scale-[0.98] disabled:bg-jabuticaba-2 disabled:text-white/60 ${extra}`}>
       <span className="flex items-center gap-2 text-base md:text-lg">
         <ShoppingBag className="size-5" />
         {cartCount > 0 ? <>Meu pedido <span className="font-sans font-semibold">· {cartCount}</span></> : "Meu pedido"}
@@ -200,7 +213,7 @@ export default function MesaPage() {
   return (
     <main className="flex-1 pb-32 lg:flex lg:h-svh lg:min-h-0 lg:flex-none lg:flex-col lg:overflow-hidden lg:pb-0">
       {/* Tablet: barra de cima com a casa, a mesa, a busca e as ações */}
-      <header className="hidden shrink-0 items-center gap-4 bg-jabuticaba px-5 py-3.5 text-white lg:flex">
+      <header className="hidden shrink-0 items-center gap-3 bg-jabuticaba px-4 xl:gap-4 xl:px-5 py-3.5 text-white lg:flex">
         <div className="min-w-0">
           <div className="truncate font-display text-2xl font-extrabold leading-none tracking-[-0.02em]">{r.name}</div>
           {r.tagline && <div className="mt-1 truncate text-sm text-white/75">{r.tagline}</div>}
@@ -208,14 +221,14 @@ export default function MesaPage() {
         <span className="flex shrink-0 items-center gap-2 rounded-[12px] bg-manga px-3.5 py-2.5 font-display text-xl font-extrabold text-sobre-manga">
           <Acento className="w-5 text-jabuticaba" /> Mesa {data.table.number}
         </span>
-        <label className="ml-2 flex min-w-0 flex-1 items-center gap-2 rounded-[12px] bg-jabuticaba-2 px-4 py-3 focus-within:ring-2 focus-within:ring-manga">
+        <label className="ml-2 flex min-w-36 flex-1 items-center gap-2 rounded-[12px] bg-jabuticaba-2 px-4 py-3 focus-within:ring-2 focus-within:ring-manga">
           <Search className="size-5 shrink-0 text-white/70" />
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar no cardápio"
             className="w-full min-w-0 bg-transparent text-lg text-white outline-none placeholder:text-white/60" />
         </label>
         {botaoGarcom()}
         {botaoConta()}
-        {botaoPedido("min-w-[210px]")}
+        {botaoPedido("shrink-0 xl:min-w-[210px]")}
       </header>
 
       {/* Celular: capa com o nome da casa */}
@@ -236,9 +249,9 @@ export default function MesaPage() {
 
       {/* Celular: categorias em linha */}
       <nav aria-label="Categorias" className="sticky top-0 z-10 bg-loucca lg:hidden">
-        <div className="no-scrollbar mx-auto flex max-w-6xl gap-1 overflow-x-auto px-3 py-3 md:px-6">
+        <div ref={menuCelular} data-menu-categorias className="no-scrollbar relative mx-auto flex max-w-6xl gap-1 overflow-x-auto px-3 py-3 md:px-6">
           {categorias.map((c) => (
-            <a key={c.id} href={`#cat-${c.id}`}
+            <a key={c.id} data-cat={c.id} href={`#cat-${c.id}`}
               className={`flex shrink-0 items-center gap-2 rounded-[12px] px-4 py-2.5 font-display text-lg font-bold transition active:scale-95 ${catAtiva === c.id ? "bg-jabuticaba text-white" : "text-jabuticaba hover:bg-loucca-2"}`}>
               {catAtiva === c.id && <Acento className="w-5 text-manga" />}
               {c.name}
@@ -249,9 +262,9 @@ export default function MesaPage() {
 
       <div className="lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[240px_1fr]">
         {/* Tablet: categorias na lateral */}
-        <nav aria-label="Categorias" className="hidden flex-col gap-1.5 overflow-y-auto bg-jabuticaba-2 p-3 lg:flex">
+        <nav ref={menuLateral} data-menu-categorias aria-label="Categorias" className="no-scrollbar relative hidden flex-col gap-1.5 overflow-y-auto overscroll-contain bg-jabuticaba-2 p-3 lg:flex">
           {categorias.map((c) => (
-            <a key={c.id} href={`#cat-${c.id}`} onClick={() => setBusca("")}
+            <a key={c.id} data-cat={c.id} href={`#cat-${c.id}`} onClick={() => setBusca("")}
               className={`flex items-center gap-3 rounded-[14px] px-4 py-5 font-display text-xl font-bold transition active:scale-[0.97] ${catAtiva === c.id && !termo ? "bg-manga text-sobre-manga" : "text-white hover:bg-jabuticaba-3"}`}>
               <Acento className={`w-6 shrink-0 ${catAtiva === c.id && !termo ? "text-jabuticaba" : "text-white/25"}`} />
               {c.name}
@@ -265,7 +278,7 @@ export default function MesaPage() {
           </div>
         </nav>
 
-        <div className="lg:min-h-0 lg:overflow-y-auto lg:pb-10">
+        <div className="no-scrollbar lg:min-h-0 lg:overflow-y-auto lg:pb-10">
           {canceladosNovos.length > 0 && (
             <div role="alert" className="mx-auto mt-3 max-w-6xl px-4 md:px-8 lg:mt-5 lg:px-6">
               <div className="flex flex-wrap items-center gap-4 rounded-[16px] bg-goiabada px-5 py-4 text-white">
