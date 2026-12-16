@@ -1,8 +1,9 @@
 "use client";
 import Image from "next/image";
+import { FotoPrato } from "@/components/FotoPrato";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Minus, Plus, Receipt } from "lucide-react";
+import { Check, Minus, Plus, Receipt, Search, ShoppingBag } from "lucide-react";
 import { Sheet } from "@/components/Sheet";
 import { Acento } from "@/components/Marca";
 import { api, usePolling } from "@/lib/client";
@@ -31,6 +32,7 @@ export default function MesaPage() {
   const [sending, setSending] = useState(false);
   const sendLock = useRef(false);
   const [activeCat, setActiveCat] = useState<string | null>(null);
+  const [busca, setBusca] = useState("");
 
   useEffect(() => {
     if (!toast) return;
@@ -111,11 +113,62 @@ export default function MesaPage() {
   const r = data.restaurant;
   const categorias = data.categories.filter((c) => data.items.some((i) => i.categoryId === c.id));
 
+  const termo = busca.trim().toLowerCase();
+  const visiveis = termo
+    ? data.items.filter((i) => `${i.name} ${i.description}`.toLowerCase().includes(termo))
+    : data.items;
+  const catAtiva = activeCat ?? categorias[0]?.id;
+
+  const botaoGarcom = (extra = "") => (
+    <button onClick={() => call("garcom")} disabled={waiterCalled}
+      className={`flex items-center justify-center gap-2 rounded-[12px] px-3 py-3 font-display text-base font-bold transition active:scale-95 md:px-5 md:text-lg ${waiterCalled ? "bg-goiabada text-white" : "bg-white text-jabuticaba hover:bg-loucca-2"} ${extra}`}>
+      <Acento className={`w-6 ${waiterCalled ? "animate-aceno text-manga" : "text-manga-escura"}`} />
+      <span className="hidden sm:inline">{waiterCalled ? "Garçom a caminho" : "Chamar garçom"}</span>
+      <span className="sm:hidden">{waiterCalled ? "Vindo" : "Garçom"}</span>
+    </button>
+  );
+  const botaoConta = (extra = "") => (
+    <button onClick={() => call("conta")} disabled={billCalled || data.orders.length === 0} aria-label="Pedir a conta"
+      className={`flex items-center justify-center gap-2 rounded-[12px] px-3 py-3 font-display text-base font-bold transition active:scale-95 disabled:opacity-40 md:px-5 md:text-lg ${billCalled ? "bg-goiabada text-white" : "bg-white text-jabuticaba hover:bg-loucca-2"} ${extra}`}>
+      {billCalled ? <Check className="size-5" /> : <Receipt className="size-5" />}
+      <span className="hidden sm:inline">{billCalled ? "Conta pedida" : "Pedir a conta"}</span>
+    </button>
+  );
+  const botaoPedido = (extra = "") => (
+    <button onClick={() => setCartOpen(true)} disabled={cartCount === 0}
+      className={`flex items-center justify-between gap-3 rounded-[12px] bg-manga px-4 py-3 font-display font-bold text-jabuticaba transition hover:bg-[#ffbd26] active:scale-[0.98] disabled:bg-jabuticaba-2 disabled:text-white/60 ${extra}`}>
+      <span className="flex items-center gap-2 text-base md:text-lg">
+        <ShoppingBag className="size-5" />
+        {cartCount > 0 ? <>Meu pedido <span className="font-sans font-semibold">· {cartCount}</span></> : "Meu pedido"}
+      </span>
+      {cartCount > 0 && <span className="preco text-lg md:text-xl">{brl(cartTotal)}</span>}
+    </button>
+  );
+
   return (
-    <main className="flex-1 pb-32">
-      {/* Capa com o nome da casa */}
-      <header className="relative h-[34svh] min-h-60 overflow-hidden bg-jabuticaba md:h-[38svh]">
-        <Image src={r.coverPhoto} alt={`Salão do ${r.name}`} fill priority sizes="100vw" className="animate-deriva object-cover opacity-80" />
+    <main className="flex-1 pb-32 lg:flex lg:h-svh lg:flex-col lg:overflow-hidden lg:pb-0">
+      {/* Tablet: barra de cima com a casa, a mesa, a busca e as ações */}
+      <header className="hidden shrink-0 items-center gap-4 bg-jabuticaba px-5 py-3.5 text-white lg:flex">
+        <div className="min-w-0">
+          <div className="truncate font-display text-2xl font-extrabold leading-none tracking-[-0.02em]">{r.name}</div>
+          {r.tagline && <div className="mt-1 truncate text-sm text-white/75">{r.tagline}</div>}
+        </div>
+        <span className="flex shrink-0 items-center gap-2 rounded-[12px] bg-manga px-3.5 py-2.5 font-display text-xl font-extrabold text-jabuticaba">
+          <Acento className="w-5 text-jabuticaba" /> Mesa {data.table.number}
+        </span>
+        <label className="ml-2 flex min-w-0 flex-1 items-center gap-2 rounded-[12px] bg-jabuticaba-2 px-4 py-3 focus-within:ring-2 focus-within:ring-manga">
+          <Search className="size-5 shrink-0 text-white/70" />
+          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar no cardápio"
+            className="w-full min-w-0 bg-transparent text-lg text-white outline-none placeholder:text-white/60" />
+        </label>
+        {botaoGarcom()}
+        {botaoConta()}
+        {botaoPedido("min-w-[210px]")}
+      </header>
+
+      {/* Celular: capa com o nome da casa */}
+      <header className="relative h-[34svh] min-h-60 overflow-hidden bg-jabuticaba md:h-[38svh] lg:hidden">
+        {r.coverPhoto && <Image src={r.coverPhoto} alt="" fill priority sizes="100vw" className="animate-deriva object-cover opacity-80" />}
         <div className="absolute inset-0 bg-gradient-to-t from-jabuticaba via-jabuticaba/40 to-transparent" />
         <div className="absolute inset-x-0 bottom-0 mx-auto flex max-w-6xl items-end justify-between gap-4 px-5 pb-5 text-white md:px-8">
           <div className="min-w-0">
@@ -129,112 +182,115 @@ export default function MesaPage() {
         </div>
       </header>
 
-      {/* Categorias: a aberta ganha o acento */}
-      <nav aria-label="Categorias" className="sticky top-0 z-10 bg-loucca/95 backdrop-blur">
+      {/* Celular: categorias em linha */}
+      <nav aria-label="Categorias" className="sticky top-0 z-10 bg-loucca/95 backdrop-blur lg:hidden">
         <div className="no-scrollbar mx-auto flex max-w-6xl gap-1 overflow-x-auto px-3 py-3 md:px-6">
-          {categorias.map((c) => {
-            const on = (activeCat ?? categorias[0]?.id) === c.id;
-            return (
-              <a key={c.id} href={`#cat-${c.id}`}
-                className={`flex shrink-0 items-center gap-2 rounded-[12px] px-4 py-2.5 font-display text-lg font-bold transition active:scale-95 ${on ? "bg-jabuticaba text-white" : "text-jabuticaba hover:bg-loucca-2"}`}>
-                {on && <Acento className="w-5 text-manga" />}
-                {c.name}
-              </a>
-            );
-          })}
+          {categorias.map((c) => (
+            <a key={c.id} href={`#cat-${c.id}`}
+              className={`flex shrink-0 items-center gap-2 rounded-[12px] px-4 py-2.5 font-display text-lg font-bold transition active:scale-95 ${catAtiva === c.id ? "bg-jabuticaba text-white" : "text-jabuticaba hover:bg-loucca-2"}`}>
+              {catAtiva === c.id && <Acento className="w-5 text-manga" />}
+              {c.name}
+            </a>
+          ))}
         </div>
       </nav>
 
-      {data.orders.length > 0 && (
-        <div className="mx-auto mt-3 max-w-6xl px-4 md:px-8">
-          <button onClick={() => setOrdersOpen(true)}
-            className={`flex w-full items-center justify-between gap-4 rounded-[16px] px-5 py-4 text-left transition active:scale-[0.99] ${prontos ? "bg-goiabada text-white" : "bg-white text-jabuticaba hover:bg-loucca-2"}`}>
-            <span className="flex items-center gap-3 text-base font-semibold md:text-lg">
-              <Acento className={`w-6 ${prontos ? "animate-aceno text-manga" : "text-manga-escura"}`} />
-              {prontos
-                ? `${prontos} pedido${prontos > 1 ? "s" : ""} pronto${prontos > 1 ? "s" : ""}, já vai pra mesa`
-                : activeOrders.length > 0
-                  ? `${activeOrders.length} pedido${activeOrders.length > 1 ? "s" : ""} · ${STATUS_LABEL[activeOrders[0].status].toLowerCase()}`
-                  : "Tudo entregue · ver pedidos"}
-            </span>
-            <span className="preco shrink-0 text-lg font-bold">{brl(tableTotal)}</span>
-          </button>
-        </div>
-      )}
+      <div className="lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-[240px_1fr]">
+        {/* Tablet: categorias na lateral */}
+        <nav aria-label="Categorias" className="hidden flex-col gap-1.5 overflow-y-auto bg-jabuticaba-2 p-3 lg:flex">
+          {categorias.map((c) => (
+            <a key={c.id} href={`#cat-${c.id}`} onClick={() => setBusca("")}
+              className={`flex items-center gap-3 rounded-[14px] px-4 py-5 font-display text-xl font-bold transition active:scale-[0.97] ${catAtiva === c.id && !termo ? "bg-manga text-jabuticaba" : "text-white hover:bg-jabuticaba-3"}`}>
+              <Acento className={`w-6 shrink-0 ${catAtiva === c.id && !termo ? "text-jabuticaba" : "text-white/25"}`} />
+              {c.name}
+            </a>
+          ))}
+          {(r.address || r.hours) && <p className="mt-auto px-2 pt-6 text-sm leading-snug text-white/60">{[r.address, r.hours].filter(Boolean).join(" · ")}</p>}
+        </nav>
 
-      <div className="mx-auto max-w-6xl px-4 md:px-8">
-        {data.categories.map((c) => {
-          const items = data.items.filter((i) => i.categoryId === c.id);
-          if (items.length === 0) return null;
-          return (
-            <section key={c.id} id={`cat-${c.id}`} className="scroll-mt-20 pt-8">
-              <h2 className="font-display text-[1.9rem] font-extrabold tracking-[-0.02em]">{c.name}</h2>
-              <ul className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
-                {items.map((i) => (
-                  <li key={i.id}>
-                    <button disabled={!i.available} onClick={() => setPicking(i)}
-                      className="group flex h-full w-full flex-col overflow-hidden rounded-[16px] bg-white text-left transition hover:-translate-y-0.5 active:scale-[0.98] disabled:cursor-not-allowed disabled:hover:translate-y-0">
-                      <span className="relative aspect-[4/3] w-full overflow-hidden bg-loucca-2">
-                        <Image src={i.photo} alt={i.name} fill sizes="(min-width: 768px) 33vw, 50vw"
-                          className={`object-cover transition duration-500 group-hover:scale-105 ${i.available ? "" : "opacity-60 grayscale"}`} />
-                        {!i.available && (
-                          <span className="absolute left-2 top-2 rounded-[8px] bg-jabuticaba px-2.5 py-1 text-sm font-semibold text-white">Esgotado hoje</span>
-                        )}
-                      </span>
-                      <span className="flex flex-1 flex-col p-3 md:p-4">
-                        <span className="font-display text-lg font-bold leading-tight md:text-xl">{i.name}</span>
-                        <span className="mt-1 line-clamp-2 text-sm text-tinta-2 md:text-base">{i.description}</span>
-                        <span className="mt-auto flex items-center justify-between gap-2 pt-3">
-                          <span className="preco text-lg font-bold md:text-xl">{brl(i.priceCents)}</span>
-                          {i.available && (
-                            <span className="flex size-10 items-center justify-center rounded-[12px] bg-manga text-jabuticaba transition group-hover:bg-manga-escura group-hover:text-white">
-                              <Plus className="size-5" strokeWidth={3} />
+        <div className="lg:min-h-0 lg:overflow-y-auto lg:pb-10">
+          {data.orders.length > 0 && (
+            <div className="mx-auto mt-3 max-w-6xl px-4 md:px-8 lg:mt-5 lg:px-6">
+              <button onClick={() => setOrdersOpen(true)}
+                className={`flex w-full items-center justify-between gap-4 rounded-[16px] px-5 py-4 text-left transition active:scale-[0.99] ${prontos ? "bg-goiabada text-white" : "bg-white text-jabuticaba hover:bg-loucca-2"}`}>
+                <span className="flex items-center gap-3 text-base font-semibold md:text-lg">
+                  <Acento className={`w-6 ${prontos ? "animate-aceno text-manga" : "text-manga-escura"}`} />
+                  {prontos
+                    ? `${prontos} pedido${prontos > 1 ? "s" : ""} pronto${prontos > 1 ? "s" : ""}, já vai pra mesa`
+                    : activeOrders.length > 0
+                      ? `${activeOrders.length} pedido${activeOrders.length > 1 ? "s" : ""} · ${STATUS_LABEL[activeOrders[0].status].toLowerCase()}`
+                      : "Tudo entregue · ver pedidos"}
+                </span>
+                <span className="preco shrink-0 text-lg font-bold">{brl(tableTotal)}</span>
+              </button>
+            </div>
+          )}
+
+          <div className="mx-auto max-w-6xl px-4 md:px-8 lg:px-6">
+            {termo && (
+              <p className="pt-6 font-display text-2xl font-bold">
+                {visiveis.length ? `${visiveis.length} resultado${visiveis.length > 1 ? "s" : ""} pra “${busca.trim()}”` : `Nada com “${busca.trim()}” no cardápio`}
+              </p>
+            )}
+            {categorias.map((c) => {
+              const items = visiveis.filter((i) => i.categoryId === c.id);
+              if (items.length === 0) return null;
+              return (
+                <section key={c.id} id={`cat-${c.id}`} className="scroll-mt-20 pt-8 lg:scroll-mt-4 lg:pt-6">
+                  <h2 className="font-display text-[1.9rem] font-extrabold tracking-[-0.02em]">{c.name}</h2>
+                  <ul className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-2">
+                    {items.map((i) => (
+                      <li key={i.id}>
+                        <button disabled={!i.available} onClick={() => setPicking(i)}
+                          className="group flex h-full w-full flex-col overflow-hidden rounded-[16px] bg-white text-left transition hover:-translate-y-0.5 active:scale-[0.98] disabled:cursor-not-allowed disabled:hover:translate-y-0 lg:min-h-44 lg:flex-row">
+                          <span className="relative aspect-[4/3] w-full shrink-0 overflow-hidden bg-loucca-2 lg:aspect-auto lg:w-[42%]">
+                            <FotoPrato photo={i.photo} name={i.name} sizes="(min-width: 1024px) 22vw, (min-width: 768px) 33vw, 50vw"
+                              className={`transition duration-500 group-hover:scale-105 ${i.available ? "" : "opacity-60 grayscale"}`} />
+                            {!i.available && (
+                              <span className="absolute left-2 top-2 rounded-[8px] bg-jabuticaba px-2.5 py-1 text-sm font-semibold text-white">Esgotado hoje</span>
+                            )}
+                          </span>
+                          <span className="flex flex-1 flex-col p-3 md:p-4 lg:p-5">
+                            <span className="font-display text-lg font-bold leading-tight md:text-xl lg:text-[1.35rem]">{i.name}</span>
+                            <span className="mt-1 line-clamp-2 text-sm text-tinta-2 md:text-base lg:line-clamp-3">{i.description}</span>
+                            <span className="mt-auto flex items-center justify-between gap-2 pt-3">
+                              <span className="preco text-lg font-bold md:text-xl lg:text-2xl">{brl(i.priceCents)}</span>
+                              {i.available && (
+                                <span className="flex size-10 items-center justify-center rounded-[12px] bg-manga text-jabuticaba transition group-hover:bg-manga-escura group-hover:text-white lg:size-auto lg:gap-1.5 lg:px-4 lg:py-2.5 lg:font-display lg:font-bold">
+                                  <Plus className="size-5" strokeWidth={3} /><span className="hidden lg:inline">Adicionar</span>
+                                </span>
+                              )}
                             </span>
-                          )}
-                        </span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })}
-        {categorias.length === 0 && (
-          <div className="mt-10 rounded-[16px] bg-white p-6">
-            <p className="font-display text-2xl font-bold">O cardápio ainda está sendo montado.</p>
-            <p className="mt-2 text-lg text-tinta-2">Enquanto isso, chame o garçom pelo botão aqui embaixo.</p>
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+            {categorias.length === 0 && (
+              <div className="mt-10 rounded-[16px] bg-white p-6">
+                <p className="font-display text-2xl font-bold">O cardápio ainda está sendo montado.</p>
+                <p className="mt-2 text-lg text-tinta-2">Enquanto isso, chame o garçom pelo botão {"“Chamar garçom”"}.</p>
+              </div>
+            )}
+            {(r.address || r.hours) && <p className="mt-12 text-base text-tinta-2 lg:hidden">{[r.address, r.hours].filter(Boolean).join(" · ")}</p>}
           </div>
-        )}
-        {(r.address || r.hours) && <p className="mt-12 text-base text-tinta-2">{[r.address, r.hours].filter(Boolean).join(" · ")}</p>}
+        </div>
       </div>
 
-      {/* Barra de baixo: chamar garçom, conta e pedido */}
-      <div className="fixed inset-x-0 bottom-0 z-20 bg-loucca/95 backdrop-blur">
+      {/* Celular: barra de baixo com garçom, conta e pedido */}
+      <div className="fixed inset-x-0 bottom-0 z-20 bg-loucca/95 backdrop-blur lg:hidden">
         <div className="mx-auto flex max-w-6xl items-stretch gap-2 px-3 py-3 md:gap-3 md:px-8">
-          <button onClick={() => call("garcom")} disabled={waiterCalled}
-            className={`flex items-center justify-center gap-2 rounded-[12px] border-2 px-3 py-3 font-display text-base font-bold transition active:scale-95 md:px-5 md:text-lg ${waiterCalled ? "border-goiabada bg-goiabada text-white" : "border-jabuticaba bg-white text-jabuticaba hover:bg-loucca-2"}`}>
-            {waiterCalled ? <Acento className="w-6 animate-aceno text-manga" /> : <Acento className="w-6 text-manga-escura" />}
-            <span className="hidden sm:inline">{waiterCalled ? "Garçom a caminho" : "Chamar garçom"}</span>
-            <span className="sm:hidden">{waiterCalled ? "Vindo" : "Garçom"}</span>
-          </button>
-          <button onClick={() => call("conta")} disabled={billCalled || data.orders.length === 0} aria-label="Pedir a conta"
-            className={`flex items-center justify-center gap-2 rounded-[12px] border-2 px-3 py-3 font-display text-base font-bold transition active:scale-95 disabled:opacity-40 md:px-5 md:text-lg ${billCalled ? "border-goiabada bg-goiabada text-white" : "border-jabuticaba bg-white text-jabuticaba hover:bg-loucca-2"}`}>
-            {billCalled ? <Check className="size-5" /> : <Receipt className="size-5" />}
-            <span className="hidden sm:inline">{billCalled ? "Conta pedida" : "Pedir a conta"}</span>
-          </button>
-          <button onClick={() => setCartOpen(true)} disabled={cartCount === 0}
-            className="flex flex-1 items-center justify-between gap-3 rounded-[12px] bg-manga px-4 py-3 font-display font-bold text-jabuticaba transition hover:bg-[#ffbd26] active:scale-[0.98] disabled:bg-loucca-2 disabled:text-tinta-2">
-            <span className="text-base md:text-lg">
-              {cartCount > 0 ? <>Ver pedido <span className="font-sans font-semibold">· {cartCount}</span></> : "Escolha um prato"}
-            </span>
-            {cartCount > 0 && <span className="preco text-lg md:text-xl">{brl(cartTotal)}</span>}
-          </button>
+          {botaoGarcom("ring-2 ring-inset ring-jabuticaba")}
+          {botaoConta("ring-2 ring-inset ring-jabuticaba")}
+          {botaoPedido("flex-1 disabled:bg-loucca-2 disabled:text-tinta-2")}
         </div>
       </div>
 
       {toast && (
-        <div role="status" className="animate-subir fixed inset-x-0 bottom-24 z-30 mx-auto flex w-fit max-w-[90vw] items-center gap-3 rounded-[12px] bg-jabuticaba px-5 py-3.5 text-base font-semibold text-white shadow-xl">
+        <div role="status" className="animate-subir fixed inset-x-0 bottom-24 z-30 lg:bottom-8 mx-auto flex w-fit max-w-[90vw] items-center gap-3 rounded-[12px] bg-jabuticaba px-5 py-3.5 text-base font-semibold text-white shadow-xl">
           <Acento className="w-5 animate-aceno-1 text-manga" />
           {toast}
         </div>
@@ -251,7 +307,7 @@ export default function MesaPage() {
             return (
               <li key={idx} className="flex items-center gap-3 rounded-[16px] bg-white p-2 pr-3">
                 <span className="relative size-16 shrink-0 overflow-hidden rounded-[12px]">
-                  <Image src={item.photo} alt="" fill sizes="64px" className="object-cover" />
+                  <FotoPrato photo={item.photo} name={item.name} alt="" sizes="64px" tamanho="mini" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="font-display text-lg font-bold leading-tight">{item.name}</div>
@@ -333,7 +389,7 @@ function ItemSheet({ item, onClose, onAdd }: { item: MenuItem | null; onClose: (
     <Sheet open={!!item} onClose={onClose} title={item?.name ?? ""}
       cover={item && (
         <div className="relative aspect-[4/3] max-h-[40svh] w-full shrink-0">
-          <Image src={item.photo} alt={item.name} fill sizes="(min-width: 640px) 576px, 100vw" className="object-cover" />
+          <FotoPrato photo={item.photo} name={item.name} sizes="(min-width: 640px) 576px, 100vw" tamanho="grande" />
         </div>
       )}>
       {item && (

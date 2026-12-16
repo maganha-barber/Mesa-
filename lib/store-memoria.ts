@@ -25,14 +25,14 @@ const uid = () => crypto.randomUUID();
 
 function seed(): Db {
   const r: Restaurant = { id: uid(), slug: "demo", name: "Cantina da Praça", tagline: "Massa fresca e chope gelado",
-    coverPhoto: "/fotos/salao.jpg", address: "Praça da Matriz, 41", hours: "Ter a dom · 11h30 às 23h", isDemo: true };
+    coverPhoto: "/fotos/lasanha.jpg", address: "Praça da Matriz, 41", hours: "Ter a dom · 11h30 às 23h", isDemo: true };
   const tables: Table[] = Array.from({ length: 8 }, (_, i) => ({
     id: uid(), restaurantId: r.id, number: i + 1, token: `demo-${i + 1}`,
   }));
   const cat = (name: string, position: number): Category => ({ id: uid(), restaurantId: r.id, name, position });
   const entradas = cat("Entradas", 1), pratos = cat("Pratos", 2), bebidas = cat("Bebidas", 3), sobremesas = cat("Sobremesas", 4);
   const it = (c: Category, name: string, description: string, price: number, photo: string): MenuItem => ({
-    id: uid(), restaurantId: r.id, categoryId: c.id, name, description, priceCents: price, photo: `/fotos/${photo}`, available: true,
+    id: uid(), restaurantId: r.id, categoryId: c.id, name, description, priceCents: price, photo: photo ? `/fotos/${photo}` : "", available: true,
   });
   return {
     restaurants: [r],
@@ -46,10 +46,10 @@ function seed(): Db {
       it(pratos, "Lasanha à bolonhesa", "Massa fresca, ragu de carne e queijo gratinado", 6290, "lasanha.jpg"),
       it(pratos, "Risoto de cogumelos", "Arbóreo, mix de cogumelos e grana padano", 6490, "risoto.jpg"),
       it(pratos, "Frango à parmegiana", "Com espaguete na manteiga e manjericão", 6990, "parmegiana.jpg"),
-      it(bebidas, "Água sem gás", "500 ml", 600, "agua.jpg"),
-      it(bebidas, "Água com gás", "500 ml", 650, "agua-gas.jpg"),
-      it(bebidas, "Refrigerante lata", "Consulte os sabores", 790, "refri.jpg"),
-      it(bebidas, "Suco natural", "Laranja, limão ou abacaxi", 1190, "suco.jpg"),
+      it(bebidas, "Água sem gás", "500 ml", 600, ""),
+      it(bebidas, "Água com gás", "500 ml", 650, ""),
+      it(bebidas, "Refrigerante lata", "Consulte os sabores", 790, ""),
+      it(bebidas, "Suco natural", "Laranja, limão ou abacaxi", 1190, ""),
       it(bebidas, "Chope Pilsen", "300 ml", 1290, "chope.jpg"),
       it(sobremesas, "Tiramisù", "Receita da nonna", 2490, "tiramisu.jpg"),
       it(sobremesas, "Petit gâteau", "Com sorvete de creme", 2790, "petit-gateau.jpg"),
@@ -185,7 +185,7 @@ export async function listMyRestaurants(userId: string): Promise<MyRestaurant[]>
 export async function createRestaurant(userId: string, name: string, tableCount: number): Promise<{ slug: string }> {
   let slug = slugify(name);
   for (let n = 2; db.restaurants.some((r) => r.slug === slug); n++) slug = `${slugify(name)}-${n}`;
-  const r: Restaurant = { id: uid(), slug, name, tagline: "", coverPhoto: "/fotos/salao.jpg", address: "", hours: "", isDemo: false };
+  const r: Restaurant = { id: uid(), slug, name, tagline: "", coverPhoto: "", address: "", hours: "", isDemo: false };
   db.restaurants.push(r);
   db.members.push({ restaurantId: r.id, userId, role: "dono" });
   for (let i = 1; i <= tableCount; i++) db.tables.push({ id: uid(), restaurantId: r.id, number: i, token: tableToken() });

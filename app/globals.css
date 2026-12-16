@@ -72,3 +72,61 @@ body { background: var(--color-loucca); color: var(--color-tinta); }
   .nao-imprime { display: none !important; }
   body { background: white; }
 }
+
+/* Avisos do painel chegando em volta do celular da abertura */
+@keyframes aviso {
+  from { opacity: 0; transform: translateY(14px) scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes flutua {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+.aviso-hero { animation: aviso 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) backwards, flutua 6s ease-in-out infinite; }
+.aviso-1 { animation-delay: 0.7s, 1.3s; }
+.aviso-2 { animation-delay: 1.5s, 2.1s; }
+.aviso-3 { animation-delay: 2.3s, 2.9s; }
+@media (prefers-reduced-motion: reduce) { .aviso-hero { animation: none; } }
+
+/* ───── Identidade da landing (vinda da BB Agency, nas cores do Mesaí) ───── */
+html { scroll-behavior: smooth; scroll-padding-top: 5rem; scrollbar-color: var(--color-manga) var(--color-jabuticaba); }
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-stopped { overflow: clip; }
+::selection { background: var(--color-manga); color: var(--color-jabuticaba); }
+
+.grain { position: absolute; inset: 0; pointer-events: none; }
+.grain::before, .grain::after {
+  content: ""; position: absolute; inset: 0;
+  background: url("/img/grain-add.png") 0 0 / 256px 256px repeat;
+  image-rendering: pixelated; mix-blend-mode: plus-lighter;
+}
+.grain::after { background-image: url("/img/grain-mul.png"); mix-blend-mode: multiply; }
+.grain-soft::before { background-image: url("/img/grain-add-soft.png"); }
+.grain-soft::after { background-image: url("/img/grain-mul-soft.png"); }
+
+.mancha { position: absolute; border-radius: 9999px; filter: blur(90px); opacity: 0.85; pointer-events: none; will-change: transform; }
+.mancha-manga { background: radial-gradient(circle, #ffc94d 0%, var(--color-manga) 45%, transparent 70%); }
+.mancha-goiabada { background: radial-gradient(circle, #e0466e 0%, var(--color-goiabada) 45%, transparent 70%); }
+.deriva-a { animation: derivaA 18s ease-in-out infinite alternate; }
+.deriva-b { animation: derivaB 22s ease-in-out infinite alternate; }
+@keyframes derivaA { from { transform: translate(0, 0) scale(1); } to { transform: translate(-8vw, 6vh) scale(1.15); } }
+@keyframes derivaB { from { transform: translate(0, 0) scale(1.1); } to { transform: translate(7vw, -5vh) scale(0.95); } }
+
+.reticula { background-image: url("/img/acento-dot.svg"); background-size: 24px 24px; }
+.reticula-acento { -webkit-mask: url("/img/acento-mark.svg") center / contain no-repeat; mask: url("/img/acento-mark.svg") center / contain no-repeat; }
+
+.link-linha { background: linear-gradient(currentColor, currentColor) 0 100% / 0 2px no-repeat; transition: background-size 0.35s ease, color 0.2s; }
+.link-linha:hover { background-size: 100% 2px; }
+
+.faixa { display: flex; width: max-content; animation: faixa 40s linear infinite; }
+.faixa:hover { animation-play-state: paused; }
+@keyframes faixa { to { transform: translateX(-50%); } }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: var(--color-jabuticaba); }
+::-webkit-scrollbar-thumb { background: var(--color-manga); border: 2px solid var(--color-jabuticaba); }
+
+@media (prefers-reduced-motion: reduce) {
+  .deriva-a, .deriva-b { animation: none; }
+}

@@ -10,7 +10,7 @@ create table if not exists restaurants (
   slug text not null unique check (slug ~ '^[a-z0-9-]{2,40}$'),
   name text not null check (char_length(name) between 2 and 80),
   tagline text not null default '',
-  cover_photo text not null default '/fotos/salao.jpg',
+  cover_photo text not null default '',
   address text not null default '',
   hours text not null default '',
   is_demo boolean not null default false, -- o restaurante de exemplo da landing: painel aberto sem login
@@ -99,7 +99,7 @@ begin
   if exists (select 1 from restaurants where slug = 'demo') then return; end if;
 
   insert into restaurants (slug, name, tagline, cover_photo, address, hours, is_demo, plan)
-  values ('demo', 'Cantina da Praça', 'Massa fresca e chope gelado', '/fotos/salao.jpg',
+  values ('demo', 'Cantina da Praça', 'Massa fresca e chope gelado', '/fotos/lasanha.jpg',
           'Praça da Matriz, 41', 'Ter a dom · 11h30 às 23h', true, 'salao')
   returning id into r;
 
@@ -119,10 +119,10 @@ begin
     (r, c_pra, 'Lasanha à bolonhesa', 'Massa fresca, ragu de carne e queijo gratinado', 6290, '/fotos/lasanha.jpg', 2),
     (r, c_pra, 'Risoto de cogumelos', 'Arbóreo, mix de cogumelos e grana padano', 6490, '/fotos/risoto.jpg', 3),
     (r, c_pra, 'Frango à parmegiana', 'Com espaguete na manteiga e manjericão', 6990, '/fotos/parmegiana.jpg', 4),
-    (r, c_beb, 'Água sem gás', '500 ml', 600, '/fotos/agua.jpg', 1),
-    (r, c_beb, 'Água com gás', '500 ml', 650, '/fotos/agua-gas.jpg', 2),
-    (r, c_beb, 'Refrigerante lata', 'Consulte os sabores', 790, '/fotos/refri.jpg', 3),
-    (r, c_beb, 'Suco natural', 'Laranja, limão ou abacaxi', 1190, '/fotos/suco.jpg', 4),
+    (r, c_beb, 'Água sem gás', '500 ml', 600, '', 1),
+    (r, c_beb, 'Água com gás', '500 ml', 650, '', 2),
+    (r, c_beb, 'Refrigerante lata', 'Consulte os sabores', 790, '', 3),
+    (r, c_beb, 'Suco natural', 'Laranja, limão ou abacaxi', 1190, '', 4),
     (r, c_beb, 'Chope Pilsen', '300 ml', 1290, '/fotos/chope.jpg', 5),
     (r, c_sob, 'Tiramisù', 'Receita da nonna', 2490, '/fotos/tiramisu.jpg', 1),
     (r, c_sob, 'Petit gâteau', 'Com sorvete de creme', 2790, '/fotos/petit-gateau.jpg', 2);

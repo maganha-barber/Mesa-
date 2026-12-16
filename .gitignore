@@ -43,3 +43,6 @@ next-env.d.ts
 
 # arquivos de trabalho do design
 .taste-skill/
+
+.vercel
+.env*

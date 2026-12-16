@@ -1,5 +1,5 @@
 "use client";
-import Image from "next/image";
+import { FotoPrato } from "@/components/FotoPrato";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -284,7 +284,7 @@ function Cardapio({ data, onToggle }: { data: PanelView; onToggle: (id: string, 
         {pag.items.map((i) => (
           <li key={i.id} className="flex items-center gap-4 rounded-[16px] bg-white p-2 pr-4">
             <span className="relative size-16 shrink-0 overflow-hidden rounded-[12px]">
-              <Image src={i.photo} alt="" fill sizes="64px" className={`object-cover ${i.available ? "" : "grayscale"}`} />
+              <FotoPrato photo={i.photo} name={i.name} alt="" sizes="64px" tamanho="mini" className={i.available ? "" : "grayscale"} />
             </span>
             <div className="min-w-0 flex-1">
               <div className="font-display text-lg font-bold leading-tight">{i.name}</div>

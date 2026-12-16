@@ -1,5 +1,4 @@
 "use client";
-import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
@@ -67,8 +66,27 @@ export default function Entrar() {
 
   return (
     <main className="grid flex-1 bg-jabuticaba text-white lg:grid-cols-2">
-      <div className="relative hidden lg:block">
-        <Image src="/fotos/forno.jpg" alt="Pizzaiolo diante de um forno a lenha aceso" fill priority sizes="50vw" className="object-cover" />
+      {/* O que chega no painel: o motivo de entrar */}
+      <div aria-hidden className="relative hidden overflow-hidden bg-manga text-jabuticaba lg:flex lg:flex-col lg:justify-center lg:px-16">
+        <Acento className="absolute -right-24 -top-10 w-[620px] text-[#ffc233]" />
+        <div className="relative w-full max-w-md space-y-4">
+          <div className="rounded-[18px] bg-white p-5">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-2 font-display text-2xl font-extrabold"><Acento className="w-6 text-manga-escura" /> Mesa 7</span>
+              <span className="text-base">agora</span>
+            </div>
+            <p className="mt-2 text-lg"><b className="font-display">2×</b> Chope Pilsen · <b className="font-display">1×</b> Bruschetta</p>
+          </div>
+          <div className="ml-10 rounded-[18px] bg-goiabada p-5 text-white">
+            <span className="flex items-center gap-3 font-display text-2xl font-extrabold"><Acento className="w-7 animate-aceno text-manga" /> Mesa 3 chamou</span>
+            <p className="mt-1 text-lg text-white/85">esperando há 40 s</p>
+          </div>
+          <div className="rounded-[18px] bg-jabuticaba p-5 text-white">
+            <span className="font-display text-2xl font-extrabold">Lasanha pronta</span>
+            <p className="mt-1 text-lg text-white/85">levar na mesa 12</p>
+          </div>
+        </div>
+        <p className="relative mt-12 max-w-md font-display text-4xl font-extrabold leading-[1] tracking-[-0.03em]">Tudo que as mesas pedem, numa tela só.</p>
       </div>
 
       <div className="flex flex-col px-6 py-8 md:px-14">
