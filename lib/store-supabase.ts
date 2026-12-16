@@ -1,11 +1,14 @@
 import "server-only";
 import { ApiError } from "./erros";
 import { CALL_TYPES, ORDER_STATUSES, slugify, tableToken, validateOrderLines, type ItemInput, type RawLine } from "./regras";
+import { hashPin, PIN_DEMO, pinConfere } from "./regras";
 import { supabaseAdmin } from "./supabaseAdmin";
+import { lerOpcoes, type OpcoesPrato } from "./opcoes";
 import type { Periodo, PlanoId } from "./planos";
 import type {
   Call, CallType, Category, MenuItem, MyRestaurant, Order, OrderStatus, PanelView, Restaurant, Table, TableView,
 } from "./types";
+import { inicioSessao } from "./types";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const db = () => supabaseAdmin();
@@ -23,12 +26,13 @@ const toRestaurant = (r: any): Restaurant => ({
   id: r.id, slug: r.slug, name: r.name, tagline: r.tagline, coverPhoto: r.cover_photo,
   address: r.address, hours: r.hours, isDemo: r.is_demo, serviceFeePct: Number(r.service_fee_pct ?? 0),
   plan: r.plan === "salao" ? "salao" : "mesa", billing: r.billing === "anual" ? "anual" : "mensal",
+  hasStaffPin: !!r.staff_pin_hash,
 });
-const toTable = (t: any): Table => ({ id: t.id, restaurantId: t.restaurant_id, number: t.number, token: t.token });
+const toTable = (t: any): Table => ({ id: t.id, restaurantId: t.restaurant_id, number: t.number, token: t.token, openedAt: t.opened_at ?? null });
 const toCategory = (c: any): Category => ({ id: c.id, restaurantId: c.restaurant_id, name: c.name, position: c.position });
 const toItem = (i: any): MenuItem => ({
   id: i.id, restaurantId: i.restaurant_id, categoryId: i.category_id, name: i.name, description: i.description,
-  priceCents: i.price_cents, photo: i.photo, available: i.available,
+  priceCents: i.price_cents, photo: i.photo, available: i.available, ...lerOpcoes(i.options),
 });
 const toOrder = (o: any): Order => ({
   id: o.id, restaurantId: o.restaurant_id, tableId: o.table_id, tableNumber: o.table_number, lines: o.lines,
@@ -65,7 +69,7 @@ export async function getTableView(token: string): Promise<TableView> {
   const { table, restaurant } = await tableByToken(token);
   const [menu, orders, calls] = await Promise.all([
     menuOf(restaurant.id),
-    db().from("orders").select("*").eq("table_id", table.id).gt("created_at", hoursAgo(6)).order("created_at", { ascending: false }).limit(50),
+    db().from("orders").select("*").eq("table_id", table.id).gte("created_at", new Date(inicioSessao(table)).toISOString()).order("created_at", { ascending: false }).limit(50),
     db().from("calls").select("*").eq("table_id", table.id).is("resolved_at", null),
   ]);
   return {
@@ -239,23 +243,34 @@ export async function moveCategory(slug: string, id: string, dir: -1 | 1) {
   await Promise.all(ordem.map((c, k) => db().from("categories").update({ position: k + 1 }).eq("id", c.id).eq("restaurant_id", r.id)));
 }
 
+/** Grava junto as variações/escolhas. Banco sem a coluna ainda: grava o resto se não tem opção, senão pede a migração. */
+async function comOpcoes(opcoes: OpcoesPrato, run: (extra: Record<string, unknown>) => PromiseLike<{ data: any; error: any }>, oque: string) {
+  const vazio = !opcoes.variants.length && !opcoes.groups.length;
+  let res = await run({ options: vazio ? {} : opcoes });
+  if (semColuna(res.error)) {
+    if (!vazio) throw new ApiError(RODAR_MIGRACAO);
+    res = await run({});
+  }
+  return check(res, oque) ?? [];
+}
+
 export async function createItem(slug: string, input: ItemInput) {
   const r = await restaurantBySlug(slug);
   await categoriaDaCasa(r.id, input.categoryId);
   const count = check(await db().from("items").select("id").eq("restaurant_id", r.id), "itens").length;
   if (count >= 400) throw new ApiError("Máximo de 400 pratos");
-  check(await db().from("items").insert({
+  const linha = {
     restaurant_id: r.id, category_id: input.categoryId, name: input.name, description: input.description,
     price_cents: input.priceCents, photo: input.photo, position: count + 1,
-  }), "novo prato");
+  };
+  await comOpcoes(input.opcoes, (extra) => db().from("items").insert({ ...linha, ...extra }), "novo prato");
 }
 
 export async function updateItem(slug: string, id: string, input: ItemInput) {
   const r = await restaurantBySlug(slug);
   await categoriaDaCasa(r.id, input.categoryId);
-  const rows = check(await db().from("items").update({
-    category_id: input.categoryId, name: input.name, description: input.description, price_cents: input.priceCents, photo: input.photo,
-  }).eq("id", id).eq("restaurant_id", r.id).select("id"), "editar prato");
+  const campos = { category_id: input.categoryId, name: input.name, description: input.description, price_cents: input.priceCents, photo: input.photo };
+  const rows = await comOpcoes(input.opcoes, (extra) => db().from("items").update({ ...campos, ...extra }).eq("id", id).eq("restaurant_id", r.id).select("id"), "editar prato");
   if (!rows.length) throw new ApiError("Prato não encontrado", 404);
 }
 
@@ -280,4 +295,66 @@ export async function uploadPhoto(slug: string, bytes: Uint8Array, type: string)
     throw new ApiError("Não deu pra guardar a foto, tente de novo", 500);
   }
   return { url: db().storage.from("cardapio").getPublicUrl(path).data.publicUrl };
+}
+
+/* ───── Conta da mesa: fechar, trocar de mesa, senha dos garçons ───── */
+
+async function mesaDaCasa(restaurantId: string, tableId: string) {
+  const row = check(await db().from("tables").select("*").eq("id", tableId).eq("restaurant_id", restaurantId).maybeSingle(), "mesa");
+  if (!row) throw new ApiError("Mesa não encontrada", 404);
+  return toTable(row);
+}
+async function pedidosDaSessao(t: Table) {
+  return check(await db().from("orders").select("id, status, created_at").eq("table_id", t.id)
+    .gte("created_at", new Date(inicioSessao(t)).toISOString()), "pedidos da mesa") as { id: string; status: string; created_at: string }[];
+}
+async function abrirEm(tableId: string, quando: string) {
+  const res = await db().from("tables").update({ opened_at: quando }).eq("id", tableId);
+  if (semColuna(res.error)) throw new ApiError(RODAR_MIGRACAO);
+  check(res, "abrir mesa");
+}
+
+export async function closeTable(restaurantId: string, tableId: string) {
+  const t = await mesaDaCasa(restaurantId, tableId);
+  const agora = new Date().toISOString();
+  await abrirEm(t.id, agora);
+  check(await db().from("calls").update({ resolved_at: agora }).eq("table_id", t.id).is("resolved_at", null), "chamados");
+}
+
+export async function moveTable(restaurantId: string, fromId: string, toId: string) {
+  const [de, para] = await Promise.all([mesaDaCasa(restaurantId, fromId), mesaDaCasa(restaurantId, toId)]);
+  if (de.id === para.id) throw new ApiError("Escolha outra mesa");
+  if ((await pedidosDaSessao(para)).some((o) => o.status !== "cancelado")) throw new ApiError(`A mesa ${para.number} já tem conta aberta`);
+  const pedidos = await pedidosDaSessao(de);
+  if (!pedidos.length) throw new ApiError(`A mesa ${de.number} não tem pedido pra levar`);
+  const inicio = pedidos.map((o) => o.created_at).sort()[0];
+  await abrirEm(para.id, inicio); // primeiro: se a coluna não existe, nada muda
+  check(await db().from("orders").update({ table_id: para.id, table_number: para.number }).in("id", pedidos.map((o) => o.id)), "levar pedidos");
+  check(await db().from("calls").update({ table_id: para.id, table_number: para.number }).eq("table_id", de.id).is("resolved_at", null), "levar chamados");
+  await abrirEm(de.id, new Date().toISOString());
+  return { token: para.token, number: para.number };
+}
+
+export async function setStaffPin(restaurantId: string, pin: string) {
+  const res = await db().from("restaurants").update({ staff_pin_hash: hashPin(restaurantId, pin) }).eq("id", restaurantId);
+  if (semColuna(res.error)) throw new ApiError(RODAR_MIGRACAO);
+  check(res, "senha dos garçons");
+}
+
+export async function staffByPin(token: string, pin: string) {
+  const row = check(await db().from("tables").select("*, restaurants(*)").eq("token", token).maybeSingle(), "mesa") as any;
+  if (!row) throw new ApiError("Mesa não encontrada", 404);
+  const restaurant = toRestaurant(row.restaurants);
+  if (restaurant.isDemo) return { table: toTable(row), restaurant: { ...restaurant, hasStaffPin: true }, ok: pin === PIN_DEMO };
+  return { table: toTable(row), restaurant, ok: pinConfere(restaurant.id, pin, row.restaurants.staff_pin_hash) };
+}
+
+export async function tablesWithStatus(restaurantId: string) {
+  const tables = check(await db().from("tables").select("*").eq("restaurant_id", restaurantId).order("number"), "mesas").map(toTable);
+  const desde = new Date(Math.min(...tables.map((t) => inicioSessao(t)))).toISOString();
+  const orders = check(await db().from("orders").select("table_id, status, created_at").eq("restaurant_id", restaurantId).gte("created_at", desde), "pedidos") as { table_id: string; status: string; created_at: string }[];
+  return tables.map((t) => ({
+    id: t.id, number: t.number, token: t.token,
+    ocupada: orders.some((o) => o.table_id === t.id && o.status !== "cancelado" && Date.parse(o.created_at) >= inicioSessao(t)),
+  }));
 }

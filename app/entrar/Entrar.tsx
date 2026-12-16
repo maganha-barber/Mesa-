@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { Acento, Logo } from "@/components/Marca";
@@ -94,7 +95,12 @@ export default function Entrar() {
       </div>
 
       <div className="flex flex-col px-6 py-8 md:px-14">
-        <Link href="/" aria-label="Início"><Logo className="text-4xl" /></Link>
+        <div className="flex items-center justify-between gap-4">
+          <Link href="/" aria-label="Início"><Logo className="text-4xl" /></Link>
+          <Link href="/" className="flex items-center gap-2 rounded-[12px] px-3.5 py-2 text-base font-semibold text-white/90 transition hover:bg-jabuticaba-2 hover:text-white active:scale-95">
+            <ArrowLeft className="size-4" /> Voltar ao início
+          </Link>
+        </div>
 
         <div className={`my-auto w-full py-12 ${modo === "criar" ? "max-w-xl" : "max-w-md"}`}>
           <h1 className="font-display text-[clamp(2.2rem,5vw,3.2rem)] font-extrabold leading-[1] tracking-[-0.03em]">

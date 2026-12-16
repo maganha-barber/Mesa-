@@ -1,12 +1,13 @@
 import { requirePanelAccess } from "@/lib/auth";
 import { handle } from "@/lib/http";
-import { validCategoryName, validItemInput, validServiceFee } from "@/lib/regras";
+import { validCategoryName, validItemInput, validServiceFee, validPin } from "@/lib/regras";
 import {
   ApiError, createCategory, createItem, deleteCategory, deleteItem, getPanelView, moveCategory, renameCategory,
   resolveCall, setItemAvailable, setOrderStatus, setServiceFee, updateItem,
+  closeTable, moveTable, setStaffPin,
 } from "@/lib/store";
 
-const EDITA_CASA = new Set(["categoryCreate", "categoryRename", "categoryDelete", "categoryMove", "itemCreate", "itemUpdate", "itemDelete", "serviceFee"]);
+const EDITA_CASA = new Set(["categoryCreate", "categoryRename", "categoryDelete", "categoryMove", "itemCreate", "itemUpdate", "itemDelete", "serviceFee", "staffPin"]);
 
 type Ctx = { params: Promise<{ slug: string }> };
 
@@ -48,6 +49,12 @@ export async function POST(req: Request, { params }: Ctx) {
         return deleteItem(slug, String(body.id));
       case "serviceFee":
         return setServiceFee(slug, validServiceFee(body.value));
+      case "tableClose":
+        return closeTable(acesso.id, String(body.tableId));
+      case "tableMove":
+        return moveTable(acesso.id, String(body.from), String(body.to));
+      case "staffPin":
+        return setStaffPin(acesso.id, validPin(body.pin));
       default:
         throw new ApiError("Ação desconhecida");
     }

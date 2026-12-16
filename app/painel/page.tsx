@@ -33,8 +33,9 @@ export default function MinhasCasas() {
   useEffect(() => {
     api<Casas>("/api/casas")
       .then((c) => {
-        // Uma casa só: vai direto pro painel dela.
-        if (c.restaurants.length === 1) router.replace(`/painel/${c.restaurants[0].slug}`);
+        // Uma casa só: vai direto pro painel dela (menos quando veio do botão "Minhas casas").
+        const querLista = new URLSearchParams(window.location.search).has("lista");
+        if (c.restaurants.length === 1 && !querLista) router.replace(`/painel/${c.restaurants[0].slug}`);
         else setCasas(c);
       })
       .catch((e) => {

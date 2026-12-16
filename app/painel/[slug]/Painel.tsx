@@ -4,12 +4,20 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { ArrowLeft, Check, ChefHat, LogOut, ExternalLink, Printer, Receipt, UtensilsCrossed, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowLeft, Check, ChefHat, Lock, LogOut, ExternalLink, Printer, Receipt, UtensilsCrossed, Volume2, VolumeX, X } from "lucide-react";
 import { api, beep, usePolling } from "@/lib/client";
+import type { ExtraLinha } from "@/lib/opcoes";
+
+/** Escolhas da linha agrupadas pra comanda: [["Proteína", "Salmão, 2× Frango"], …] */
+function gruposDaLinha(extras: ExtraLinha[] | undefined): [string, string][] {
+  const m = new Map<string, string[]>();
+  for (const e of extras ?? []) m.set(e.group, [...(m.get(e.group) ?? []), `${e.qty > 1 ? `${e.qty}× ` : ""}${e.name}`]);
+  return [...m].map(([g, ns]) => [g, ns.join(", ")]);
+}
 import { supabaseBrowser, supabaseLigado } from "@/lib/supabaseBrowser";
 import { Pagination, usePagination } from "@/components/Pagination";
 import { Acento, Logo } from "@/components/Marca";
-import { brl, contaDaMesa, MOTIVOS_CANCELAMENTO, NEXT_STATUS, pct, STATUS_LABEL, type Order, type OrderStatus, type PanelView, type Restaurant, type Table } from "@/lib/types";
+import { brl, contaDaMesa, mesasOcupadas, MOTIVOS_CANCELAMENTO, NEXT_STATUS, pct, STATUS_LABEL, type Order, type OrderStatus, type PanelView, type Restaurant, type Table } from "@/lib/types";
 
 type Tab = "pedidos" | "mesas" | "cardapio";
 
@@ -45,8 +53,10 @@ export default function PainelPage() {
       setErr(null);
       await api(url, body);
       refresh();
+      return true;
     } catch (e) {
       setErr((e as Error).message);
+      return false;
     }
   }
 
@@ -94,7 +104,7 @@ export default function PainelPage() {
             </Link>
           ) : (
             <>
-              <Link href="/painel" className="hidden items-center gap-2 rounded-[12px] px-3.5 py-2 text-base font-semibold transition hover:bg-jabuticaba-2 active:scale-95 md:flex">
+              <Link href="/painel?lista=1" className="hidden items-center gap-2 rounded-[12px] px-3.5 py-2 text-base font-semibold transition hover:bg-jabuticaba-2 active:scale-95 md:flex">
                 <ArrowLeft className="size-4" /> Minhas casas
               </Link>
               <button onClick={sair} aria-label="Sair" className="flex items-center gap-2 rounded-[12px] px-3.5 py-2 text-base font-semibold transition hover:bg-jabuticaba-2 active:scale-95">
@@ -131,7 +141,7 @@ export default function PainelPage() {
         )}
 
         {tab === "pedidos" && <Pedidos orders={data.orders} onStatus={(orderId, status, reason) => act({ action: "orderStatus", orderId, status, reason })} />}
-        {tab === "mesas" && <Mesas restaurant={data.restaurant} tables={data.tables} orders={data.orders} />}
+        {tab === "mesas" && <Mesas restaurant={data.restaurant} tables={data.tables} orders={data.orders} act={act} />}
         {tab === "cardapio" && <>
           {!data.restaurant.isDemo && <TaxaServico key={data.restaurant.serviceFeePct} atual={data.restaurant.serviceFeePct} onSalvar={(value) => act({ action: "serviceFee", value })} />}
           <CardapioEditor data={data} slug={slug} refresh={refresh} onToggle={(itemId, available) => act({ action: "itemAvailable", itemId, available })} />
@@ -178,7 +188,10 @@ function Pedidos({ orders, onStatus }: { orders: Order[]; onStatus: (id: string,
                     <ul className="mt-2 space-y-1 text-lg">
                       {o.lines.map((l, i) => (
                         <li key={i}>
-                          <span className="font-bold">{l.qty}×</span> {l.name}
+                          <span className="font-bold">{l.qty}×</span> {l.name}{l.variant && <b> · {l.variant}</b>}
+                          {gruposDaLinha(l.extras).map(([g, ns]) => (
+                            <div key={g} className="ml-7 text-base"><span className="text-tinta-2">{g}:</span> <b>{ns}</b></div>
+                          ))}
                           {l.note && <div className="ml-7 text-base font-bold text-goiabada">{l.note}</div>}
                         </li>
                       ))}
@@ -220,7 +233,7 @@ function Pedidos({ orders, onStatus }: { orders: Order[]; onStatus: (id: string,
                   <li key={o.id} className="flex items-center gap-4 rounded-[12px] bg-white px-4 py-3 text-base">
                     <span className="w-20 font-display font-bold">Mesa {o.tableNumber}</span>
                     <span className="flex-1 truncate text-tinta-2">
-                      {o.lines.map((l) => `${l.qty}× ${l.name}`).join(", ")}
+                      {o.lines.map((l) => `${l.qty}× ${l.name}${l.variant ? ` (${l.variant})` : ""}`).join(", ")}
                       {o.status === "cancelado" && o.cancelReason && <span className="font-semibold text-goiabada"> · {o.cancelReason}</span>}
                     </span>
                     <span className={`preco font-bold ${o.status === "cancelado" ? "text-tinta-2 line-through" : ""}`}>{brl(o.totalCents)}</span>
@@ -237,34 +250,76 @@ function Pedidos({ orders, onStatus }: { orders: Order[]; onStatus: (id: string,
   );
 }
 
-function Mesas({ restaurant, tables, orders }: { restaurant: Restaurant; tables: Table[]; orders: Order[] }) {
+function Mesas({ restaurant, tables, orders, act }: { restaurant: Restaurant; tables: Table[]; orders: Order[]; act: (b: Record<string, unknown>) => Promise<boolean> }) {
   const pag = usePagination(tables, 12);
+  const ocupadas = mesasOcupadas(tables, orders);
+  const livres = tables.filter((t) => !ocupadas.has(t.id));
   return (
     <>
-      <div className="nao-imprime mb-5 flex flex-wrap items-center justify-between gap-4">
-        <p className="max-w-xl text-lg">Imprima e ponha uma plaquinha em cada mesa. O cliente aponta a câmera e o cardápio abre já sabendo o número da mesa.</p>
-        <button onClick={() => window.print()} className="flex items-center gap-2 rounded-[12px] bg-jabuticaba px-4 py-2.5 font-display font-bold text-white transition hover:bg-jabuticaba-2 active:scale-95">
-          <Printer className="size-5" /> Imprimir plaquinhas
-        </button>
+      <div className="nao-imprime mb-6 grid gap-4 lg:grid-cols-[1.2fr_1fr]">
+        <div className="flex flex-col justify-between gap-4 rounded-[20px] bg-white p-5">
+          <p className="text-lg">Imprima e ponha uma plaquinha em cada mesa: o cliente aponta a câmera do celular e o cardápio abre já sabendo a mesa. Ou abra o link num tablet fixo.</p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button onClick={() => window.print()} className="flex items-center gap-2 rounded-[12px] bg-jabuticaba px-4 py-2.5 font-display font-bold text-white transition hover:bg-jabuticaba-2 active:scale-95">
+              <Printer className="size-5" /> Imprimir plaquinhas
+            </button>
+            <span className="text-base text-tinta-2">{ocupadas.size} com conta aberta · {livres.length} livres</span>
+          </div>
+        </div>
+        {restaurant.isDemo ? (
+          <div className="flex flex-col gap-2 rounded-[20px] bg-jabuticaba p-5 text-white">
+            <div className="flex items-center gap-2 font-display text-xl font-bold"><Lock className="size-5 text-manga" /> Senha do tablet</div>
+            <p className="text-base text-white/80">Na sua casa você cria a sua. No exemplo é <b className="preco text-manga">1234</b>: abra uma mesa, toque em “Garçom · trocar de mesa” lá embaixo e teste.</p>
+          </div>
+        ) : <SenhaTablet tem={restaurant.hasStaffPin} onSalvar={(pin) => act({ action: "staffPin", pin })} />}
       </div>
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
-        {pag.items.map((t) => {
-          const abertos = orders.filter((o) => o.tableId === t.id && o.status !== "cancelado" && o.status !== "entregue").length;
-          return <Plaquinha key={t.id} restaurant={restaurant} table={t} abertos={abertos} />;
-        })}
+        {pag.items.map((t) => (
+          <Plaquinha key={t.id} restaurant={restaurant} table={t} conta={ocupadas.get(t.id)} livres={livres}
+            onFechar={() => act({ action: "tableClose", tableId: t.id })}
+            onTrocar={(to) => act({ action: "tableMove", from: t.id, to })} />
+        ))}
       </div>
       <div className="nao-imprime"><Pagination {...pag} /></div>
     </>
   );
 }
 
-/** A plaquinha de mesa: o que vai impresso. */
-function Plaquinha({ restaurant, table, abertos }: { restaurant: Restaurant; table: Table; abertos: number }) {
+/** Senha que o garçom digita no tablet pra trocar de mesa, fechar a conta ou sair do cardápio. */
+function SenhaTablet({ tem, onSalvar }: { tem: boolean; onSalvar: (pin: string) => Promise<boolean> }) {
+  const [pin, setPin] = useState("");
+  const [salvo, setSalvo] = useState(false);
+  return (
+    <form onSubmit={async (e) => { e.preventDefault(); if (await onSalvar(pin)) { setPin(""); setSalvo(true); } }}
+      className="flex flex-col gap-3 rounded-[20px] bg-jabuticaba p-5 text-white">
+      <div className="flex items-center gap-2 font-display text-xl font-bold"><Lock className="size-5 text-manga" /> Senha do tablet</div>
+      <p className="text-base text-white/80">
+        {tem ? "Já tem senha. Pra trocar, digite outra." : "Crie uma senha de 4 a 8 números. O garçom usa no tablet pra trocar a mesa ou fechar a conta, e o cliente não consegue mexer."}
+      </p>
+      <div className="flex gap-2">
+        <input value={pin} onChange={(e) => { setPin(e.target.value.replace(/\D/g, "").slice(0, 8)); setSalvo(false); }} inputMode="numeric" type="password"
+          autoComplete="new-password" placeholder="••••" aria-label="Nova senha do tablet"
+          className="preco min-w-0 flex-1 rounded-[12px] bg-jabuticaba-2 px-4 py-2.5 text-xl tracking-[0.3em] outline-none placeholder:text-white/40 focus:ring-2 focus:ring-manga" />
+        <button disabled={pin.length < 4} className="rounded-[12px] bg-manga px-4 font-display font-bold text-jabuticaba transition active:scale-95 disabled:opacity-40">
+          {salvo ? "Salva" : tem ? "Trocar" : "Criar"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** A plaquinha de mesa: o que vai impresso. Embaixo (fora da impressão), a conta aberta. */
+function Plaquinha({ restaurant, table, conta, livres, onFechar, onTrocar }: {
+  restaurant: Restaurant; table: Table; conta?: { pedidos: Order[]; totalCents: number }; livres: Table[];
+  onFechar: () => Promise<boolean>; onTrocar: (to: string) => Promise<boolean>;
+}) {
   const [src, setSrc] = useState("");
+  const [modo, setModo] = useState<"nada" | "fechar" | "trocar">("nada");
   const link = typeof window === "undefined" ? "" : `${window.location.origin}/m/${table.token}`;
   useEffect(() => {
     if (link) QRCode.toDataURL(link, { margin: 1, width: 360, color: { dark: "#3a1230", light: "#ffffff" } }).then(setSrc);
   }, [link]);
+  const naCozinha = conta?.pedidos.filter((o) => o.status !== "entregue").length ?? 0;
   return (
     <div className="flex break-inside-avoid flex-col overflow-hidden rounded-[20px] bg-jabuticaba text-white">
       <div className="flex items-center justify-between px-4 pt-4">
@@ -278,16 +333,46 @@ function Plaquinha({ restaurant, table, abertos }: { restaurant: Restaurant; tab
       </div>
       <p className="px-4 pt-3 font-display text-lg font-bold leading-tight">Aponte a câmera e peça daí mesmo.</p>
       <p className="px-4 pb-4 text-sm text-white/70">{restaurant.name}</p>
-      <div className="nao-imprime flex items-center justify-between gap-2 bg-jabuticaba-2 px-4 py-2.5 text-sm">
-        {abertos > 0 ? <span className="font-semibold text-manga">{abertos} em aberto</span> : <span className="text-white/60">Livre</span>}
-        <a href={link} target="_blank" className="flex items-center gap-1 font-semibold hover:text-manga">
-          Abrir <ExternalLink className="size-3.5" />
-        </a>
+      <div className={`nao-imprime mt-auto px-4 py-2.5 text-sm ${conta ? "bg-manga text-jabuticaba" : "bg-jabuticaba-2"}`}>
+        <div className="flex items-center justify-between gap-2">
+          {conta
+            ? <span className="font-semibold">Conta aberta · <b className="preco">{brl(conta.totalCents)}</b></span>
+            : <span className="text-white/60">Livre</span>}
+          <a href={link} target="_blank" className="flex items-center gap-1 font-semibold hover:underline">
+            Abrir <ExternalLink className="size-3.5" />
+          </a>
+        </div>
+        {conta && modo === "nada" && (
+          <div className="mt-2 grid grid-cols-2 gap-1.5">
+            <button onClick={() => setModo("fechar")} className="rounded-[10px] bg-jabuticaba px-2 py-2 font-display font-bold text-white active:scale-95">Fechar conta</button>
+            <button onClick={() => setModo("trocar")} disabled={livres.length === 0} className="rounded-[10px] bg-white/60 px-2 py-2 font-display font-bold active:scale-95 disabled:opacity-40">Trocar mesa</button>
+          </div>
+        )}
+        {conta && modo === "fechar" && (
+          <div className="mt-2 rounded-[10px] bg-white p-2.5 text-tinta">
+            <p className="font-semibold">{naCozinha ? `Ainda tem ${naCozinha} pedido${naCozinha > 1 ? "s" : ""} sem entregar. Fechar mesmo assim?` : "A conta foi paga? A mesa volta zerada pro próximo cliente."}</p>
+            <div className="mt-2 flex gap-1.5">
+              <button onClick={async () => { await onFechar(); setModo("nada"); }} className="flex-1 rounded-[8px] bg-jabuticaba py-1.5 font-bold text-white">Fechar</button>
+              <button onClick={() => setModo("nada")} className="flex-1 rounded-[8px] bg-loucca-2 py-1.5 font-bold">Voltar</button>
+            </div>
+          </div>
+        )}
+        {conta && modo === "trocar" && (
+          <div className="mt-2 rounded-[10px] bg-white p-2.5 text-tinta">
+            <p className="font-semibold">Levar a conta pra qual mesa?</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {livres.map((l) => (
+                <button key={l.id} onClick={async () => { await onTrocar(l.id); setModo("nada"); }}
+                  className="preco min-w-10 rounded-[8px] bg-loucca-2 px-2 py-1.5 font-bold hover:bg-manga">{l.number}</button>
+              ))}
+            </div>
+            <button onClick={() => setModo("nada")} className="mt-2 w-full rounded-[8px] py-1 text-tinta-2">Voltar</button>
+          </div>
+        )}
       </div>
     </div>
   );
 }
-
 
 /** Cancelar com motivo: o cliente vê o motivo na tela da mesa. */
 function Cancelar({ onCancelar }: { onCancelar: (motivo: string) => void }) {

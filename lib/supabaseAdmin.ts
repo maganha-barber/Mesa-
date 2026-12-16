@@ -1,7 +1,8 @@
 import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-export const hasSupabase = () => !!(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+// MESAI_MEMORIA=1 força o banco em memória (testar sem depender do Supabase).
+export const hasSupabase = () => process.env.MESAI_MEMORIA !== "1" && !!(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
 
 let client: SupabaseClient | null = null;
 

@@ -1,3 +1,5 @@
+import { descreverEscolhas, type ExtraLinha, type GrupoOpcoes, type Variacao } from "./opcoes";
+
 export type OrderStatus = "recebido" | "preparando" | "pronto" | "entregue" | "cancelado";
 export type CallType = "garcom" | "conta";
 
@@ -13,6 +15,7 @@ export interface Restaurant {
   serviceFeePct: number; // taxa de serviço, em %, de 0 a 30
   plan: "mesa" | "salao";
   billing: "mensal" | "anual";
+  hasStaffPin: boolean; // a senha dos garçons nunca sai do servidor, só se existe
 }
 
 export interface Table {
@@ -20,6 +23,24 @@ export interface Table {
   restaurantId: string;
   number: number;
   token: string; // vai no QR code: /m/<token>
+  openedAt: string | null; // começo da conta atual; fechar a conta põe "agora" e a mesa volta zerada
+}
+
+/** Desde quando contam os pedidos da conta aberta. Sem fechamento registrado, as últimas 6h. Nunca mais de 16h. */
+export function inicioSessao(t: Pick<Table, "openedAt">, agora = Date.now()) {
+  const teto = agora - 16 * 3600_000;
+  return t.openedAt ? Math.max(Date.parse(t.openedAt), teto) : agora - 6 * 3600_000;
+}
+
+/** A conta que está aberta em cada mesa (pedidos não cancelados desde o início da sessão). */
+export function mesasOcupadas(tables: Table[], orders: Order[]) {
+  const m = new Map<string, { pedidos: Order[]; totalCents: number }>();
+  for (const t of tables) {
+    const desde = inicioSessao(t);
+    const pedidos = orders.filter((o) => o.tableId === t.id && o.status !== "cancelado" && Date.parse(o.createdAt) >= desde);
+    if (pedidos.length) m.set(t.id, { pedidos, totalCents: pedidos.reduce((s, o) => s + o.totalCents, 0) });
+  }
+  return m;
 }
 
 export interface Category {
@@ -38,6 +59,9 @@ export interface MenuItem {
   priceCents: number;
   photo: string; // caminho em /public ou URL do Storage
   available: boolean;
+  variantLabel: string; // "Tamanho", "Sabor"… vazio = sem variação
+  variants: Variacao[];
+  groups: GrupoOpcoes[];
 }
 
 export interface OrderLine {
@@ -46,6 +70,8 @@ export interface OrderLine {
   priceCents: number;
   qty: number;
   note: string;
+  variant?: string; // nome da variação escolhida
+  extras?: ExtraLinha[]; // escolhas e adicionais
 }
 
 export interface Order {
@@ -113,7 +139,7 @@ export interface MyRestaurant {
 
 export const MOTIVOS_CANCELAMENTO = ["Acabou o ingrediente", "Pedido em dobro", "O cliente pediu pra cancelar", "A cozinha não vai conseguir fazer"];
 
-export interface LinhaConta { name: string; priceCents: number; qty: number; totalCents: number }
+export interface LinhaConta { name: string; detalhe: string; priceCents: number; qty: number; totalCents: number }
 export interface Conta {
   linhas: LinhaConta[];
   subtotalCents: number;
@@ -129,8 +155,9 @@ export function contaDaMesa(orders: Order[], taxaPct: number): Conta {
   const mapa = new Map<string, LinhaConta>();
   for (const o of [...validos].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
     for (const l of o.lines) {
-      const k = `${l.itemId}|${l.priceCents}`;
-      const cur = mapa.get(k) ?? { name: l.name, priceCents: l.priceCents, qty: 0, totalCents: 0 };
+      const detalhe = descreverEscolhas(l.variant, l.extras);
+      const k = `${l.itemId}|${l.priceCents}|${detalhe}`;
+      const cur = mapa.get(k) ?? { name: l.name, detalhe, priceCents: l.priceCents, qty: 0, totalCents: 0 };
       cur.qty += l.qty;
       cur.totalCents += l.qty * l.priceCents;
       mapa.set(k, cur);

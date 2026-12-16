@@ -7,8 +7,22 @@ import { Pagination, usePagination } from "@/components/Pagination";
 import { Acento } from "@/components/Marca";
 import { api } from "@/lib/client";
 import { brl, type Category, type MenuItem, type PanelView } from "@/lib/types";
+import { precoInicial, SEM_OPCOES, temOpcoes, type OpcoesPrato } from "@/lib/opcoes";
+import { OpcoesEditor } from "./OpcoesEditor";
 
-type Rascunho = { id?: string; categoryId: string; name: string; description: string; preco: string; photo: string };
+/** Nome vazio, grupo sem opção: avisa antes de mandar pro servidor. */
+function conferirOpcoes(o: OpcoesPrato): string | null {
+  if (o.variants.some((v) => !v.name.trim())) return `Dê nome a cada ${o.variantLabel.toLowerCase() || "variação"}`;
+  if (o.variants.length === 1) return `Com uma ${o.variantLabel.toLowerCase() || "variação"} só, é melhor usar o preço normal do prato`;
+  for (const g of o.groups) {
+    if (!g.name.trim()) return "Dê nome a cada grupo de escolha";
+    if (g.options.some((x) => !x.name.trim())) return `${g.name}: dê nome a cada opção`;
+    if (!g.repetir && g.min > g.options.length) return `${g.name}: pede ${g.min} mas só tem ${g.options.length} opções`;
+  }
+  return null;
+}
+
+type Rascunho = { id?: string; categoryId: string; name: string; description: string; preco: string; photo: string; opcoes: OpcoesPrato };
 
 /** "62,90" ou "62.90" ou "62" → 6290. Vazio ou lixo → NaN. */
 function centavos(txt: string) {
@@ -56,10 +70,11 @@ export function CardapioEditor({ data, slug, refresh, onToggle }: {
   }
 
   const novo = () => setEditando({
-    categoryId: cat !== "todas" ? cat : data.categories[0]?.id ?? "", name: "", description: "", preco: "", photo: "",
+    categoryId: cat !== "todas" ? cat : data.categories[0]?.id ?? "", name: "", description: "", preco: "", photo: "", opcoes: SEM_OPCOES,
   });
   const editar = (i: MenuItem) => setEditando({
     id: i.id, categoryId: i.categoryId, name: i.name, description: i.description, preco: precoTexto(i.priceCents), photo: i.photo,
+    opcoes: { variantLabel: i.variantLabel, variants: i.variants, groups: i.groups },
   });
 
   return (
@@ -128,7 +143,7 @@ export function CardapioEditor({ data, slug, refresh, onToggle }: {
               </button>
               <div className="min-w-0 flex-1">
                 <div className="truncate font-display text-lg font-bold leading-tight">{i.name}</div>
-                <div className="truncate text-base text-tinta-2">{catName.get(i.categoryId)} · <span className="preco font-bold text-jabuticaba">{brl(i.priceCents)}</span></div>
+                <div className="truncate text-base text-tinta-2">{catName.get(i.categoryId)} · <span className="preco font-bold text-jabuticaba">{i.variants.length > 1 ? "a partir de " : ""}{brl(precoInicial(i))}</span>{temOpcoes(i) && <span className="ml-1.5 rounded-[6px] bg-loucca-2 px-1.5 text-sm">{[i.variants.length && `${i.variants.length} ${(i.variantLabel || "opção").toLowerCase()}s`, i.groups.length && `${i.groups.length} escolha${i.groups.length > 1 ? "s" : ""}`].filter(Boolean).join(" · ")}</span>}</div>
               </div>
               <label className="flex shrink-0 cursor-pointer items-center gap-2 text-base font-semibold">
                 <span className={`hidden sm:inline ${i.available ? "text-jabuticaba" : "text-goiabada"}`}>{i.available ? "Tem" : "Esgotou"}</span>
@@ -148,7 +163,7 @@ export function CardapioEditor({ data, slug, refresh, onToggle }: {
       <Pagination {...pag} />
 
       {editando && (
-        <PratoSheet key={editando.id ?? "novo"} inicial={editando} categorias={data.categories} slug={slug}
+        <PratoSheet key={editando.id ?? "novo"} inicial={editando} categorias={data.categories} slug={slug} outros={data.items.filter((x) => x.id !== editando.id)}
           onClose={() => setEditando(null)}
           onSalvar={async (item, id) => (await acao(id ? { action: "itemUpdate", id, item } : { action: "itemCreate", item })) && setEditando(null)}
           onApagar={async (id) => (await acao({ action: "itemDelete", id })) && setEditando(null)} />
@@ -159,8 +174,8 @@ export function CardapioEditor({ data, slug, refresh, onToggle }: {
   );
 }
 
-function PratoSheet({ inicial, categorias, slug, onClose, onSalvar, onApagar }: {
-  inicial: Rascunho; categorias: Category[]; slug: string; onClose: () => void;
+function PratoSheet({ inicial, categorias, slug, outros, onClose, onSalvar, onApagar }: {
+  inicial: Rascunho; categorias: Category[]; slug: string; outros: MenuItem[]; onClose: () => void;
   onSalvar: (item: Record<string, unknown>, id?: string) => Promise<unknown>; onApagar: (id: string) => Promise<unknown>;
 }) {
   const [r, setR] = useState(inicial);
@@ -170,7 +185,9 @@ function PratoSheet({ inicial, categorias, slug, onClose, onSalvar, onApagar }: 
   const [erro, setErro] = useState<string | null>(null);
   const trava = useRef(false);
   const arquivo = useRef<HTMLInputElement>(null);
-  const preco = centavos(r.preco);
+  const vs = r.opcoes.variants;
+  // Com tamanhos/sabores, o preço do prato é o menor deles ("a partir de").
+  const preco = vs.length ? Math.min(...vs.map((v) => v.priceCents)) : centavos(r.preco);
 
   async function escolherFoto(file: File | undefined) {
     if (!file) return;
@@ -197,10 +214,12 @@ function PratoSheet({ inicial, categorias, slug, onClose, onSalvar, onApagar }: 
     if (trava.current) return;
     if (!r.name.trim()) return setErro("Dê um nome pro prato");
     if (!Number.isFinite(preco)) return setErro("Coloque o preço, por exemplo 32,90");
+    const furo = conferirOpcoes(r.opcoes);
+    if (furo) return setErro(furo);
     trava.current = true;
     setSalvando(true);
     setErro(null);
-    await onSalvar({ categoryId: r.categoryId, name: r.name, description: r.description, priceCents: preco, photo: r.photo }, r.id);
+    await onSalvar({ categoryId: r.categoryId, name: r.name, description: r.description, priceCents: preco, photo: r.photo, opcoes: r.opcoes }, r.id);
     trava.current = false;
     setSalvando(false);
   }
@@ -237,6 +256,13 @@ function PratoSheet({ inicial, categorias, slug, onClose, onSalvar, onApagar }: 
             placeholder="O que vem no prato, tamanho, pra quantas pessoas" className={`${campo} resize-none`} />
         </label>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          {vs.length ? (
+            <div className="font-display text-base font-bold">Preço
+              <p className="mt-2 rounded-[12px] bg-loucca-2 px-4 py-3 font-sans text-base font-normal text-tinta-2">
+                Vem de cada {r.opcoes.variantLabel.toLowerCase() || "opção"}, lá embaixo.
+              </p>
+            </div>
+          ) : (
           <label className="block font-display text-base font-bold">Preço
             <span className="mt-2 flex items-center rounded-[12px] border-2 border-loucca-3 bg-white px-4 focus-within:border-jabuticaba">
               <span className="preco text-lg text-tinta-2">R$</span>
@@ -245,12 +271,15 @@ function PratoSheet({ inicial, categorias, slug, onClose, onSalvar, onApagar }: 
                 placeholder="0,00" className="preco w-full bg-transparent px-2 py-3 text-lg font-bold outline-none" />
             </span>
           </label>
+          )}
           <label className="block font-display text-base font-bold">Categoria
             <select value={r.categoryId} onChange={(e) => setR({ ...r, categoryId: e.target.value })} className={`${campo} font-sans`}>
               {categorias.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
         </div>
+
+        <OpcoesEditor valor={r.opcoes} onChange={(opcoes) => setR((x) => ({ ...x, opcoes }))} outros={outros} />
 
         {erro && <p role="alert" className="mt-4 rounded-[12px] bg-goiabada px-4 py-3 text-base font-semibold text-white">{erro}</p>}
 
@@ -270,7 +299,7 @@ function PratoSheet({ inicial, categorias, slug, onClose, onSalvar, onApagar }: 
           <button disabled={salvando || subindo}
             className="ml-auto flex min-w-48 flex-1 items-center justify-between gap-3 rounded-[12px] bg-manga px-5 py-3.5 font-display text-lg font-bold text-jabuticaba transition hover:bg-[#ffbd26] active:scale-[0.98] disabled:opacity-60 sm:flex-none">
             <span>{salvando ? "Salvando…" : r.id ? "Salvar" : "Criar prato"}</span>
-            {Number.isFinite(preco) && <span className="preco">{brl(preco)}</span>}
+            {Number.isFinite(preco) && <span className="preco">{vs.length > 1 ? "a partir de " : ""}{brl(preco)}</span>}
           </button>
         </div>
       </form>

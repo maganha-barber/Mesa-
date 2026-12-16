@@ -28,3 +28,8 @@ export const createItem: typeof memoria.createItem = (...a) => impl().createItem
 export const updateItem: typeof memoria.updateItem = (...a) => impl().updateItem(...a);
 export const deleteItem: typeof memoria.deleteItem = (...a) => impl().deleteItem(...a);
 export const uploadPhoto: typeof memoria.uploadPhoto = (...a) => impl().uploadPhoto(...a);
+export const closeTable: typeof memoria.closeTable = (...a) => impl().closeTable(...a);
+export const moveTable: typeof memoria.moveTable = (...a) => impl().moveTable(...a);
+export const setStaffPin: typeof memoria.setStaffPin = (...a) => impl().setStaffPin(...a);
+export const staffByPin: typeof memoria.staffByPin = (...a) => impl().staffByPin(...a);
+export const tablesWithStatus: typeof memoria.tablesWithStatus = (...a) => impl().tablesWithStatus(...a);

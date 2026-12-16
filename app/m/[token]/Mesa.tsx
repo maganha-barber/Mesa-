@@ -1,15 +1,23 @@
 "use client";
 import Image from "next/image";
 import { FotoPrato } from "@/components/FotoPrato";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Minus, Plus, Receipt, Search, ShoppingBag, X } from "lucide-react";
+import { Check, Delete, Lock, Minus, Plus, Receipt, Search, ShoppingBag, X } from "lucide-react";
 import { Sheet } from "@/components/Sheet";
 import { Acento } from "@/components/Marca";
 import { api, usePolling } from "@/lib/client";
+import { calcular, descreverEscolhas, limiteDoGrupo, precoInicial, temOpcoes, variaPreco, type Escolha } from "@/lib/opcoes";
 import { brl, contaDaMesa, pct, STATUS_LABEL, type CallType, type MenuItem, type Order, type TableView } from "@/lib/types";
 
-type CartLine = { itemId: string; qty: number; note: string };
+type CartLine = { itemId: string; qty: number; note: string; variantId?: string | null; choices?: Escolha[] };
+
+/** Preço de uma linha do carrinho pelo cardápio atual. null = o prato mudou e a escolha não vale mais. */
+function precoLinha(item: MenuItem | undefined, l: CartLine) {
+  if (!item || !item.available) return null;
+  const r = calcular(item, l.variantId ?? null, l.choices ?? []);
+  return r.ok ? r : null;
+}
 
 const ETAPAS = ["recebido", "preparando", "pronto", "entregue"] as const;
 
@@ -26,6 +34,7 @@ export default function MesaPage() {
   useEffect(() => { localStorage.setItem(cartKey, JSON.stringify(cart)); }, [cart, cartKey]);
 
   const [picking, setPicking] = useState<MenuItem | null>(null);
+  const [equipeAberta, setEquipeAberta] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -62,9 +71,9 @@ export default function MesaPage() {
   }, [catIds]);
 
   const itemsById = useMemo(() => new Map(data?.items.map((i) => [i.id, i]) ?? []), [data]);
-  const cartValid = cart.filter((l) => itemsById.get(l.itemId)?.available);
+  const cartValid = cart.filter((l) => precoLinha(itemsById.get(l.itemId), l));
   const cartCount = cartValid.reduce((s, l) => s + l.qty, 0);
-  const cartTotal = cartValid.reduce((s, l) => s + (itemsById.get(l.itemId)?.priceCents ?? 0) * l.qty, 0);
+  const cartTotal = cartValid.reduce((s, l) => s + (precoLinha(itemsById.get(l.itemId), l)?.unitCents ?? 0) * l.qty, 0);
   const conta = contaDaMesa(data?.orders ?? [], data?.restaurant.serviceFeePct ?? 0);
   const tableTotal = conta.totalCents;
 
@@ -83,11 +92,12 @@ export default function MesaPage() {
   const activeOrders = data?.orders.filter((o) => o.status !== "entregue" && o.status !== "cancelado") ?? [];
   const prontos = activeOrders.filter((o) => o.status === "pronto").length;
 
-  function addToCart(itemId: string, qty: number, note: string) {
+  function addToCart(nova: CartLine) {
+    const chave = (l: CartLine) => JSON.stringify([l.itemId, l.note, l.variantId ?? null, [...(l.choices ?? [])].sort((a, b) => (a.groupId + a.optionId).localeCompare(b.groupId + b.optionId))]);
     setCart((c) => {
-      const same = c.find((l) => l.itemId === itemId && l.note === note);
-      if (same) return c.map((l) => (l === same ? { ...l, qty: l.qty + qty } : l));
-      return [...c, { itemId, qty, note }];
+      const same = c.find((l) => chave(l) === chave(nova));
+      if (same) return c.map((l) => (l === same ? { ...l, qty: Math.min(30, l.qty + nova.qty) } : l));
+      return [...c, nova];
     });
   }
 
@@ -225,7 +235,12 @@ export default function MesaPage() {
               {c.name}
             </a>
           ))}
-          {(r.address || r.hours) && <p className="mt-auto px-2 pt-6 text-sm leading-snug text-white/60">{[r.address, r.hours].filter(Boolean).join(" · ")}</p>}
+          <div className="mt-auto px-2 pt-6">
+            {(r.address || r.hours) && <p className="text-sm leading-snug text-white/60">{[r.address, r.hours].filter(Boolean).join(" · ")}</p>}
+            <button onClick={() => setEquipeAberta(true)} className="mt-3 flex items-center gap-1.5 rounded-[10px] py-1.5 text-sm font-semibold text-white/50 transition hover:text-white">
+              <Lock className="size-3.5" /> Garçom · trocar de mesa
+            </button>
+          </div>
         </nav>
 
         <div className="lg:min-h-0 lg:overflow-y-auto lg:pb-10">
@@ -290,7 +305,7 @@ export default function MesaPage() {
                             <span className="font-display text-lg font-bold leading-tight md:text-xl lg:text-[1.35rem]">{i.name}</span>
                             <span className="mt-1 line-clamp-2 text-sm text-tinta-2 md:text-base lg:line-clamp-3">{i.description}</span>
                             <span className="mt-auto flex items-center justify-between gap-2 pt-3">
-                              <span className="preco text-lg font-bold md:text-xl lg:text-2xl">{brl(i.priceCents)}</span>
+                              <span className="preco text-lg font-bold md:text-xl lg:text-2xl">{variaPreco(i) && <span className="mr-1 font-sans text-sm font-semibold text-tinta-2">a partir de</span>}{brl(precoInicial(i))}</span>
                               {i.available && (
                                 <span className="flex size-10 items-center justify-center rounded-[12px] bg-manga text-jabuticaba transition group-hover:bg-manga-escura group-hover:text-white lg:size-auto lg:gap-1.5 lg:px-4 lg:py-2.5 lg:font-display lg:font-bold">
                                   <Plus className="size-5" strokeWidth={3} /><span className="hidden lg:inline">Adicionar</span>
@@ -312,6 +327,9 @@ export default function MesaPage() {
               </div>
             )}
             {(r.address || r.hours) && <p className="mt-12 text-base text-tinta-2 lg:hidden">{[r.address, r.hours].filter(Boolean).join(" · ")}</p>}
+            <button onClick={() => setEquipeAberta(true)} className="mt-3 flex items-center gap-1.5 text-sm font-semibold text-tinta-2/70 lg:hidden">
+              <Lock className="size-3.5" /> Garçom · trocar de mesa
+            </button>
           </div>
         </div>
       </div>
@@ -332,14 +350,18 @@ export default function MesaPage() {
         </div>
       )}
 
+      {equipeAberta && <MenuGarcom token={token} mesa={data.table.number} demo={data.restaurant.isDemo} onClose={() => setEquipeAberta(false)}
+        onLiberada={() => { setCart([]); refresh(); setToast("Mesa liberada pro próximo cliente"); }} onTrocada={() => refresh()} />}
+
       <ItemSheet key={picking?.id ?? "nada"} item={picking} onClose={() => setPicking(null)}
-        onAdd={(qty, note) => { addToCart(picking!.id, qty, note); setPicking(null); setToast(`${picking!.name} no pedido`); }} />
+        onAdd={(linha) => { addToCart(linha); setPicking(null); setToast(`${picking!.name} no pedido`); }} />
 
       <Sheet open={cartOpen} onClose={() => setCartOpen(false)} title={`Pedido da mesa ${data.table.number}`}>
         <ul className="space-y-2">
           {cart.map((l, idx) => {
             const item = itemsById.get(l.itemId);
             if (!item) return null;
+            const preco = precoLinha(item, l);
             return (
               <li key={idx} className="flex items-center gap-3 rounded-[16px] bg-white p-2 pr-3">
                 <span className="relative size-16 shrink-0 overflow-hidden rounded-[12px]">
@@ -347,9 +369,10 @@ export default function MesaPage() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="font-display text-lg font-bold leading-tight">{item.name}</div>
+                  {preco && (preco.variant || preco.extras.length > 0) && <div className="text-sm text-tinta-2">{descreverEscolhas(preco.variant?.name, preco.extras)}</div>}
                   {l.note && <div className="text-sm text-tinta-2">“{l.note}”</div>}
-                  {!item.available && <div className="text-sm font-semibold text-goiabada">Esgotou, não vai no pedido</div>}
-                  <div className="preco text-base font-bold">{brl(item.priceCents * l.qty)}</div>
+                  {!preco && <div className="text-sm font-semibold text-goiabada">{item.available ? "O prato mudou, escolha de novo" : "Esgotou, não vai no pedido"}</div>}
+                  {preco && <div className="preco text-base font-bold">{brl(preco.unitCents * l.qty)}</div>}
                 </div>
                 <Stepper value={l.qty} min={0} onChange={(q) =>
                   setCart((c) => (q === 0 ? c.filter((_, i) => i !== idx) : c.map((x, i) => (i === idx ? { ...x, qty: q } : x))))} />
@@ -372,9 +395,10 @@ export default function MesaPage() {
           ) : (
             <ul className="space-y-2 text-lg">
               {conta.linhas.map((l) => (
-                <li key={`${l.name}-${l.priceCents}`} className="flex items-baseline gap-3">
+                <li key={`${l.name}-${l.priceCents}-${l.detalhe}`} className="flex items-baseline gap-3">
                   <span className="preco w-9 shrink-0 font-bold">{l.qty}×</span>
-                  <span className="min-w-0 flex-1">{l.name}<span className="preco ml-2 text-sm text-tinta-2">{brl(l.priceCents)}</span></span>
+                  <span className="min-w-0 flex-1">{l.name}<span className="preco ml-2 text-sm text-tinta-2">{brl(l.priceCents)}</span>
+                    {l.detalhe && <span className="block text-sm text-tinta-2">{l.detalhe}</span>}</span>
                   <span className="preco font-bold">{brl(l.totalCents)}</span>
                 </li>
               ))}
@@ -429,7 +453,11 @@ function PedidoCard({ o }: { o: Order }) {
         </div>
       )}
       <ul className="mt-3 text-base">
-        {o.lines.map((l, i) => <li key={i}>{l.qty}× {l.name}{l.note && <span className="text-tinta-2"> ({l.note})</span>}</li>)}
+        {o.lines.map((l, i) => (
+          <li key={i}>{l.qty}× {l.name}{l.note && <span className="text-tinta-2"> ({l.note})</span>}
+            {(l.variant || l.extras?.length) && <span className="block text-sm text-tinta-2">{descreverEscolhas(l.variant, l.extras)}</span>}
+          </li>
+        ))}
       </ul>
       {o.status === "cancelado" && (
         <p className="mt-2 rounded-[10px] bg-[#f7dde4] px-3 py-2 text-base text-goiabada">
@@ -455,32 +483,245 @@ function Stepper({ value, onChange, min = 1 }: { value: number; onChange: (v: nu
   );
 }
 
-function ItemSheet({ item, onClose, onAdd }: { item: MenuItem | null; onClose: () => void; onAdd: (qty: number, note: string) => void }) {
+function ItemSheet({ item, onClose, onAdd }: { item: MenuItem | null; onClose: () => void; onAdd: (l: CartLine) => void }) {
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState("");
+  // Uma variação só já vem marcada; com várias, o cliente escolhe (tamanho errado é prato voltando).
+  const disponiveis = item?.variants.filter((v) => v.available) ?? [];
+  const [variantId, setVariantId] = useState<string | null>(disponiveis.length === 1 ? disponiveis[0].id : null);
+  const [choices, setChoices] = useState<Escolha[]>([]);
+  const [tentou, setTentou] = useState(false);
+  if (!item) return <Sheet open={false} onClose={onClose} title="">{null}</Sheet>;
+
+  const res = calcular(item, variantId, choices);
+  const qtdDe = (gid: string, oid: string) => choices.find((c) => c.groupId === gid && c.optionId === oid)?.qty ?? 0;
+  const noGrupo = (gid: string) => choices.filter((c) => c.groupId === gid).reduce((s, c) => s + c.qty, 0);
+
+  function trocarVariacao(id: string) {
+    setVariantId(id);
+    // corta o que passou do novo limite (ex.: G → M deixa 1 proteína)
+    setChoices((cs) => {
+      const out: Escolha[] = [];
+      for (const g of item!.groups) {
+        let resta = limiteDoGrupo(g, id).max;
+        for (const c of cs.filter((x) => x.groupId === g.id)) {
+          const q = Math.min(c.qty, resta);
+          if (q > 0) out.push({ ...c, qty: q });
+          resta -= q;
+        }
+      }
+      return out;
+    });
+  }
+  function mudar(gid: string, oid: string, q: number, unico: boolean) {
+    setChoices((cs) => {
+      const resto = unico ? cs.filter((c) => c.groupId !== gid) : cs.filter((c) => !(c.groupId === gid && c.optionId === oid));
+      return q > 0 ? [...resto, { groupId: gid, optionId: oid, qty: q }] : resto;
+    });
+  }
+
+  const chip = (min: number, max: number) =>
+    min === 0 ? `Opcional · até ${max}` : min === max ? `Escolha ${min}` : `Escolha de ${min} a ${max}`;
+  const opcaoCls = (on: boolean, off: boolean) =>
+    `flex w-full items-center gap-3 rounded-[12px] px-4 py-3 text-left text-lg transition active:scale-[0.99] ${on ? "bg-jabuticaba text-white" : off ? "bg-white text-tinta-2/50" : "bg-white hover:bg-loucca-2"}`;
+
   return (
-    <Sheet open={!!item} onClose={onClose} title={item?.name ?? ""}
-      cover={item && (
-        <div className="relative aspect-[4/3] max-h-[40svh] w-full shrink-0">
+    <Sheet open onClose={onClose} title={item.name}
+      cover={
+        <div className="relative aspect-[4/3] max-h-[34svh] w-full shrink-0">
           <FotoPrato photo={item.photo} name={item.name} sizes="(min-width: 640px) 576px, 100vw" tamanho="grande" />
         </div>
-      )}>
-      {item && (
-        <>
-          <p className="text-lg text-tinta-2">{item.description}</p>
-          <label className="mt-5 block text-base font-semibold">
-            Alguma observação pra cozinha?
-            <input value={note} onChange={(e) => setNote(e.target.value.slice(0, 140))} placeholder="Ex.: sem cebola, bem passado"
-              className="mt-2 w-full rounded-[12px] border-2 border-loucca-3 bg-white px-4 py-3 text-lg font-normal outline-none placeholder:text-tinta-2/70 focus:border-jabuticaba" />
-          </label>
-          <div className="mt-6 flex items-center gap-3">
-            <Stepper value={qty} onChange={setQty} />
-            <button onClick={() => onAdd(qty, note.trim())}
-              className="flex flex-1 items-center justify-between rounded-[12px] bg-manga px-5 py-3.5 font-display text-lg font-bold text-jabuticaba transition hover:bg-[#ffbd26] active:scale-[0.98]">
-              <span>Adicionar</span><span className="preco">{brl(item.priceCents * qty)}</span>
-            </button>
+      }>
+      {item.description && <p className="text-lg text-tinta-2">{item.description}</p>}
+
+      {item.variants.length > 0 && (
+        <fieldset className="mt-5">
+          <legend className="flex w-full items-center justify-between font-display text-xl font-bold">
+            {item.variantLabel || "Opção"}
+            <span className={`rounded-[8px] px-2 py-0.5 font-sans text-sm font-semibold ${tentou && !variantId ? "bg-goiabada text-white" : "bg-loucca-2 text-tinta-2"}`}>Obrigatório</span>
+          </legend>
+          <div className="mt-2 space-y-1.5">
+            {item.variants.map((v) => (
+              <button key={v.id} type="button" disabled={!v.available} onClick={() => trocarVariacao(v.id)} aria-pressed={variantId === v.id}
+                className={opcaoCls(variantId === v.id, !v.available)}>
+                <span className={`grid size-6 shrink-0 place-items-center rounded-full ${variantId === v.id ? "bg-manga text-jabuticaba" : "ring-2 ring-loucca-3"}`}>
+                  {variantId === v.id && <Check className="size-4" strokeWidth={3} />}
+                </span>
+                <span className="flex-1 font-semibold">{v.name}{!v.available && " · acabou"}</span>
+                <span className="preco font-bold">{brl(v.priceCents)}</span>
+              </button>
+            ))}
           </div>
-        </>
+        </fieldset>
+      )}
+
+      {item.groups.map((g) => {
+        const lim = limiteDoGrupo(g, variantId);
+        if (lim.max === 0) return null;
+        const n = noGrupo(g.id);
+        const unico = lim.max === 1 && !g.repetir;
+        const falta = tentou && n < lim.min;
+        return (
+          <fieldset key={g.id} className="mt-6">
+            <legend className="flex w-full items-center justify-between gap-3 font-display text-xl font-bold">
+              {g.name}
+              <span className={`shrink-0 rounded-[8px] px-2 py-0.5 font-sans text-sm font-semibold ${falta ? "bg-goiabada text-white" : n >= lim.max ? "bg-manga text-jabuticaba" : "bg-loucca-2 text-tinta-2"}`}>
+                {lim.max > 1 && n > 0 ? `${n} de ${lim.max}` : chip(lim.min, lim.max)}
+              </span>
+            </legend>
+            {g.gratis > 0 && <p className="text-sm text-tinta-2">{g.gratis === 1 ? "A primeira é grátis" : `As ${g.gratis} primeiras são grátis`}</p>}
+            <div className="mt-2 space-y-1.5">
+              {g.options.map((o) => {
+                const q = qtdDe(g.id, o.id);
+                const cheio = n >= lim.max && q === 0 && !unico;
+                const off = !o.available || cheio;
+                const preco = o.priceCents > 0 && <span className="preco font-bold">+ {brl(o.priceCents)}</span>;
+                if (g.repetir) {
+                  return (
+                    <div key={o.id} className={`${opcaoCls(q > 0, !o.available)} cursor-default`}>
+                      <span className="flex-1 font-semibold">{o.name}{!o.available && " · acabou"}</span>
+                      {preco}
+                      {o.available && (
+                        <span className="flex items-center rounded-[10px] bg-loucca-2 text-jabuticaba">
+                          <button type="button" aria-label={`Menos ${o.name}`} disabled={q === 0} onClick={() => mudar(g.id, o.id, q - 1, false)} className="px-3 py-1.5 disabled:opacity-30"><Minus className="size-4" strokeWidth={3} /></button>
+                          <span className="preco w-5 text-center font-bold">{q}</span>
+                          <button type="button" aria-label={`Mais ${o.name}`} disabled={n >= lim.max} onClick={() => mudar(g.id, o.id, q + 1, false)} className="px-3 py-1.5 disabled:opacity-30"><Plus className="size-4" strokeWidth={3} /></button>
+                        </span>
+                      )}
+                    </div>
+                  );
+                }
+                return (
+                  <button key={o.id} type="button" disabled={off} aria-pressed={q > 0} onClick={() => mudar(g.id, o.id, q ? 0 : 1, unico)} className={opcaoCls(q > 0, off)}>
+                    <span className={`grid size-6 shrink-0 place-items-center ${unico ? "rounded-full" : "rounded-[7px]"} ${q > 0 ? "bg-manga text-jabuticaba" : "ring-2 ring-loucca-3"}`}>
+                      {q > 0 && <Check className="size-4" strokeWidth={3} />}
+                    </span>
+                    <span className="flex-1 font-semibold">{o.name}{!o.available && " · acabou"}</span>
+                    {preco}
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        );
+      })}
+
+      <label className="mt-6 block text-base font-semibold">
+        Alguma observação pra cozinha?
+        <input value={note} onChange={(e) => setNote(e.target.value.slice(0, 140))} placeholder="Ex.: sem cebola, bem passado"
+          className="mt-2 w-full rounded-[12px] border-2 border-loucca-3 bg-white px-4 py-3 text-lg font-normal outline-none placeholder:text-tinta-2/70 focus:border-jabuticaba" />
+      </label>
+      <div className="sticky bottom-0 -mx-6 mt-6 flex items-center gap-3 bg-loucca px-6 pb-1 pt-3">
+        <Stepper value={qty} onChange={setQty} />
+        <button onClick={() => {
+          if (!res.ok) return setTentou(true);
+          onAdd({ itemId: item.id, qty, note: note.trim(), ...(temOpcoes(item) ? { variantId, choices } : {}) });
+        }}
+          className={`flex flex-1 items-center justify-between gap-3 rounded-[12px] px-5 py-3.5 font-display text-lg font-bold transition active:scale-[0.98] ${res.ok ? "bg-manga text-jabuticaba hover:bg-[#ffbd26]" : "bg-loucca-3 text-jabuticaba"}`}>
+          <span className="truncate">{res.ok ? "Adicionar" : res.erro}</span>
+          {res.ok && <span className="preco shrink-0">{brl(res.unitCents * qty)}</span>}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
+type MesaStatus = { id: string; number: number; token: string; ocupada: boolean };
+
+/** Menu do garçom: senha da casa, depois trocar a mesa, fechar a conta ou abrir o painel. */
+function MenuGarcom({ token, mesa, demo, onClose, onLiberada, onTrocada }: {
+  token: string; mesa: number; demo: boolean; onClose: () => void; onLiberada: () => void; onTrocada: () => void;
+}) {
+  const [pin, setPin] = useState("");
+  const [erro, setErro] = useState<string | null>(null);
+  const [carregando, setCarregando] = useState(false);
+  const [menu, setMenu] = useState<{ slug: string; mesas: MesaStatus[] } | null>(null);
+  const [tela, setTela] = useState<"menu" | "trocar" | "fechar">("menu");
+  const [levada, setLevada] = useState<{ token: string; number: number } | null>(null);
+  const url = `/api/mesa/${token}/equipe`;
+  const router = useRouter();
+
+  async function chamar<T>(body: Record<string, unknown>) {
+    setErro(null);
+    setCarregando(true);
+    try { return await api<T>(url, { pin, ...body }); }
+    catch (e) { setErro((e as Error).message); return null; }
+    finally { setCarregando(false); }
+  }
+  async function entrar(p = pin) {
+    if (p.length < 4) return;
+    const r = await api<{ slug: string; mesas: MesaStatus[] }>(url, { pin: p, action: "entrar" }).catch((e: Error) => { setErro(e.message); setPin(""); return null; });
+    if (r) setMenu(r);
+  }
+  const digito = (d: string) => { setErro(null); setPin((p) => (p.length < 8 ? p + d : p)); };
+
+  const titulo = !menu ? "Área do garçom" : levada ? "Conta trocada" : tela === "trocar" ? `Levar a mesa ${mesa} pra…` : tela === "fechar" ? "Fechar a conta" : `Mesa ${mesa}`;
+  const btn = "flex w-full items-center justify-between rounded-[14px] px-5 py-4 text-left font-display text-lg font-bold transition active:scale-[0.99]";
+  return (
+    <Sheet open onClose={onClose} title={titulo}>
+      {!menu ? (
+        <form onSubmit={(e) => { e.preventDefault(); entrar(); }}>
+          <p className="text-base text-tinta-2">Só pra equipe da casa. Digite a senha do tablet.{demo && <> No exemplo, a senha é <b className="preco text-jabuticaba">1234</b>.</>}</p>
+          <div className="mt-4 flex justify-center gap-2.5" aria-live="polite" aria-label={`${pin.length} números digitados`}>
+            {Array.from({ length: Math.max(4, pin.length) }, (_, k) => (
+              <span key={k} className={`size-4 rounded-full ${k < pin.length ? "bg-jabuticaba" : "bg-loucca-3"}`} />
+            ))}
+          </div>
+          {erro && <p role="alert" className="mt-3 text-center text-base font-semibold text-goiabada">{erro}</p>}
+          <div className="mx-auto mt-5 grid max-w-xs grid-cols-3 gap-2">
+            {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((d) => (
+              <button type="button" key={d} onClick={() => digito(d)} className="preco rounded-[14px] bg-white py-4 text-2xl font-bold transition active:scale-95 active:bg-loucca-2">{d}</button>
+            ))}
+            <button type="button" aria-label="Apagar" onClick={() => setPin((p) => p.slice(0, -1))} className="grid place-items-center rounded-[14px] py-4 text-tinta-2 active:scale-95"><Delete className="size-6" /></button>
+            <button type="button" onClick={() => digito("0")} className="preco rounded-[14px] bg-white py-4 text-2xl font-bold transition active:scale-95 active:bg-loucca-2">0</button>
+            <button disabled={pin.length < 4} className="rounded-[14px] bg-manga py-4 font-display text-lg font-bold text-jabuticaba transition active:scale-95 disabled:opacity-40">OK</button>
+          </div>
+        </form>
+      ) : levada ? (
+        <div>
+          <p className="text-lg">Os pedidos e a conta agora estão na <b>mesa {levada.number}</b>. A mesa {mesa} ficou livre.</p>
+          <div className="mt-5 space-y-2">
+            <button onClick={() => router.push(`/m/${levada.token}`)} className={`${btn} bg-manga text-jabuticaba`}>Levar este aparelho pra mesa {levada.number}</button>
+            <button onClick={() => { onTrocada(); onClose(); }} className={`${btn} bg-white`}>Este tablet fica na mesa {mesa}</button>
+          </div>
+          <p className="mt-3 text-sm text-tinta-2">Celular do cliente (QR): leve junto. Tablet fixo na mesa: deixe onde está.</p>
+        </div>
+      ) : tela === "trocar" ? (
+        <div>
+          <p className="text-base text-tinta-2">Mesas livres. A conta da mesa {mesa} vai inteira pra que você tocar.</p>
+          <div className="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-5">
+            {menu.mesas.map((m) => {
+              const atual = m.number === mesa;
+              return (
+                <button key={m.id} disabled={atual || m.ocupada || carregando}
+                  onClick={async () => { const r = await chamar<{ token: string; number: number }>({ action: "trocar", to: m.id }); if (r) setLevada(r); }}
+                  className={`preco flex aspect-square flex-col items-center justify-center rounded-[14px] text-2xl font-extrabold transition active:scale-95 ${atual ? "bg-jabuticaba text-white" : m.ocupada ? "bg-loucca-2 text-tinta-2/40" : "bg-white hover:bg-manga"}`}>
+                  {m.number}
+                  <span className="font-sans text-xs font-semibold">{atual ? "esta" : m.ocupada ? "ocupada" : "livre"}</span>
+                </button>
+              );
+            })}
+          </div>
+          {erro && <p role="alert" className="mt-3 text-base font-semibold text-goiabada">{erro}</p>}
+          <button onClick={() => setTela("menu")} className="mt-4 text-base font-semibold text-tinta-2">← Voltar</button>
+        </div>
+      ) : tela === "fechar" ? (
+        <div>
+          <p className="text-lg">O cliente já pagou? A mesa {mesa} volta zerada: o próximo cliente não vê nada da conta anterior.</p>
+          {erro && <p role="alert" className="mt-3 text-base font-semibold text-goiabada">{erro}</p>}
+          <div className="mt-5 space-y-2">
+            <button disabled={carregando} onClick={async () => { if (await chamar({ action: "liberar" })) { onLiberada(); onClose(); } }}
+              className={`${btn} bg-jabuticaba text-white disabled:opacity-60`}>{carregando ? "Fechando…" : "Fechar a conta e liberar a mesa"}</button>
+            <button onClick={() => setTela("menu")} className={`${btn} bg-white`}>Voltar</button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <button onClick={() => setTela("trocar")} className={`${btn} bg-white`}>Trocar de mesa <span className="font-sans text-sm font-semibold text-tinta-2">leva os pedidos junto</span></button>
+          <button onClick={() => setTela("fechar")} className={`${btn} bg-white`}>Fechar a conta <span className="font-sans text-sm font-semibold text-tinta-2">mesa zera pro próximo</span></button>
+          <button onClick={() => router.push(`/painel/${menu.slug}`)} className={`${btn} bg-white`}>Abrir o painel da casa <span className="font-sans text-sm font-semibold text-tinta-2">pede o login</span></button>
+          <button onClick={onClose} className={`${btn} justify-center bg-manga text-jabuticaba`}>Voltar pro cardápio</button>
+        </div>
       )}
     </Sheet>
   );

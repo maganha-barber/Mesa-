@@ -1,11 +1,14 @@
 import "server-only";
 import { ApiError } from "./erros";
+import { SEM_OPCOES } from "./opcoes";
+import { OPCOES_DEMO } from "./opcoes-demo";
 import type { Periodo, PlanoId } from "./planos";
-import { slugify, tableToken, validateOrderLines, type ItemInput, type RawLine } from "./regras";
+import { hashPin, PIN_DEMO, pinConfere, slugify, tableToken, validateOrderLines, type ItemInput, type RawLine } from "./regras";
 import type {
   Call, CallType, Category, MenuItem, MyRestaurant, Order, OrderStatus,
   PanelView, Restaurant, Table, TableView,
 } from "./types";
+import { inicioSessao } from "./types";
 
 /**
  * Banco em memória pra desenvolver sem Supabase.
@@ -20,20 +23,22 @@ interface Db {
   orders: Order[];
   calls: Call[];
   members: { restaurantId: string; userId: string; role: "dono" | "equipe" }[];
+  pins: Record<string, string>; // restaurantId → hash
 }
 
 const uid = () => crypto.randomUUID();
 
 function seed(): Db {
   const r: Restaurant = { id: uid(), slug: "demo", name: "Cantina da Praça", tagline: "Massa fresca e chope gelado",
-    coverPhoto: "/fotos/lasanha.jpg", address: "Praça da Matriz, 41", hours: "Ter a dom · 11h30 às 23h", isDemo: true, serviceFeePct: 10, plan: "salao", billing: "mensal" };
+    coverPhoto: "/fotos/lasanha.jpg", address: "Praça da Matriz, 41", hours: "Ter a dom · 11h30 às 23h", isDemo: true, serviceFeePct: 10, plan: "salao", billing: "mensal", hasStaffPin: false };
   const tables: Table[] = Array.from({ length: 8 }, (_, i) => ({
-    id: uid(), restaurantId: r.id, number: i + 1, token: `demo-${i + 1}`,
+    id: uid(), restaurantId: r.id, number: i + 1, token: `demo-${i + 1}`, openedAt: null,
   }));
   const cat = (name: string, position: number): Category => ({ id: uid(), restaurantId: r.id, name, position });
   const entradas = cat("Entradas", 1), pratos = cat("Pratos", 2), bebidas = cat("Bebidas", 3), sobremesas = cat("Sobremesas", 4);
   const it = (c: Category, name: string, description: string, price: number, photo: string): MenuItem => ({
     id: uid(), restaurantId: r.id, categoryId: c.id, name, description, priceCents: price, photo: photo ? `/fotos/${photo}` : "", available: true,
+    ...(OPCOES_DEMO[name] ?? SEM_OPCOES),
   });
   return {
     restaurants: [r],
@@ -43,14 +48,15 @@ function seed(): Db {
       it(entradas, "Bruschetta", "Pão italiano tostado, tomate, manjericão e azeite", 2890, "bruschetta.jpg"),
       it(entradas, "Batata rústica", "Com alecrim e maionese da casa", 3290, "batata.webp"),
       it(entradas, "Bolinho de bacalhau", "6 unidades", 3990, "bolinho.jpg"),
+      it(pratos, "Massa do seu jeito", "Escolha a massa, o molho e os adicionais", 4490, "fettuccine.jpg"),
       it(pratos, "Fettuccine Alfredo", "Molho de creme de leite e parmesão", 5890, "fettuccine.jpg"),
       it(pratos, "Lasanha à bolonhesa", "Massa fresca, ragu de carne e queijo gratinado", 6290, "lasanha.jpg"),
       it(pratos, "Risoto de cogumelos", "Arbóreo, mix de cogumelos e grana padano", 6490, "risoto.jpg"),
       it(pratos, "Frango à parmegiana", "Com espaguete na manteiga e manjericão", 6990, "parmegiana.jpg"),
       it(bebidas, "Água sem gás", "500 ml", 600, "agua.png"),
       it(bebidas, "Água com gás", "500 ml", 650, "agua-gas.webp"),
-      it(bebidas, "Refrigerante lata", "Consulte os sabores", 790, "refri.webp"),
-      it(bebidas, "Suco natural", "Laranja, limão ou abacaxi", 1190, "suco.png"),
+      it(bebidas, "Refrigerante lata", "350 ml", 690, "refri.webp"),
+      it(bebidas, "Suco natural", "500 ml, feito na hora", 1090, "suco.png"),
       it(bebidas, "Chope Pilsen", "300 ml", 1290, "chope.jpg"),
       it(sobremesas, "Tiramisù", "Receita da nonna", 2490, "tiramisu.jpg"),
       it(sobremesas, "Petit gâteau", "Com sorvete de creme", 2790, "petit-gateau.jpg"),
@@ -58,11 +64,13 @@ function seed(): Db {
     orders: [],
     calls: [],
     members: [],
+    pins: {},
   };
 }
 
 const g = globalThis as unknown as { __mesaiDb?: Db };
 const db = (g.__mesaiDb ??= seed());
+db.pins ??= {}; // banco criado antes desse campo existir
 
 function tableByToken(token: string) {
   const table = db.tables.find((t) => t.token === token);
@@ -83,14 +91,14 @@ const openCallsOf = (restaurantId: string, tableId?: string) =>
 
 export async function getTableView(token: string): Promise<TableView> {
   const { table, restaurant } = tableByToken(token);
-  const since = Date.now() - 6 * 60 * 60 * 1000; // "sessão" da mesa: últimas 6h (até ter fechamento de conta)
+  const since = inicioSessao(table);
   return {
     restaurant,
     table,
     categories: db.categories.filter((c) => c.restaurantId === restaurant.id).sort(byPosition),
     items: db.items.filter((i) => i.restaurantId === restaurant.id),
     orders: db.orders
-      .filter((o) => o.tableId === table.id && Date.parse(o.createdAt) > since)
+      .filter((o) => o.tableId === table.id && Date.parse(o.createdAt) >= since)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     openCalls: openCallsOf(restaurant.id, table.id),
   };
@@ -192,10 +200,10 @@ export async function listMyRestaurants(userId: string): Promise<MyRestaurant[]>
 export async function createRestaurant(userId: string, name: string, tableCount: number, plan: PlanoId = "mesa", billing: Periodo = "mensal"): Promise<{ slug: string }> {
   let slug = slugify(name);
   for (let n = 2; db.restaurants.some((r) => r.slug === slug); n++) slug = `${slugify(name)}-${n}`;
-  const r: Restaurant = { id: uid(), slug, name, tagline: "", coverPhoto: "", address: "", hours: "", isDemo: false, serviceFeePct: 10, plan, billing };
+  const r: Restaurant = { id: uid(), slug, name, tagline: "", coverPhoto: "", address: "", hours: "", isDemo: false, serviceFeePct: 10, plan, billing, hasStaffPin: false };
   db.restaurants.push(r);
   db.members.push({ restaurantId: r.id, userId, role: "dono" });
-  for (let i = 1; i <= tableCount; i++) db.tables.push({ id: uid(), restaurantId: r.id, number: i, token: tableToken() });
+  for (let i = 1; i <= tableCount; i++) db.tables.push({ id: uid(), restaurantId: r.id, number: i, token: tableToken(), openedAt: null });
   ["Entradas", "Pratos", "Bebidas", "Sobremesas"].forEach((name, i) => db.categories.push({ id: uid(), restaurantId: r.id, name, position: i + 1 }));
   return { slug };
 }
@@ -241,7 +249,8 @@ export async function createItem(slug: string, input: ItemInput) {
   const r = restaurantBySlug(slug);
   categoriaDaCasa(r.id, input.categoryId);
   if (db.items.filter((i) => i.restaurantId === r.id).length >= 400) throw new ApiError("Máximo de 400 pratos");
-  db.items.push({ id: uid(), restaurantId: r.id, ...input, available: true });
+  const { opcoes, ...resto } = input;
+  db.items.push({ id: uid(), restaurantId: r.id, ...resto, ...opcoes, available: true });
 }
 
 export async function updateItem(slug: string, id: string, input: ItemInput) {
@@ -249,7 +258,8 @@ export async function updateItem(slug: string, id: string, input: ItemInput) {
   categoriaDaCasa(r.id, input.categoryId);
   const it = db.items.find((x) => x.id === id && x.restaurantId === r.id);
   if (!it) throw new ApiError("Prato não encontrado", 404);
-  Object.assign(it, input);
+  const { opcoes, ...resto } = input;
+  Object.assign(it, resto, opcoes);
 }
 
 export async function deleteItem(slug: string, id: string) {
@@ -262,4 +272,51 @@ export async function deleteItem(slug: string, id: string) {
 export async function uploadPhoto(...args: [slug: string, bytes: Uint8Array, type: string]): Promise<{ url: string }> {
   void args;
   throw new ApiError("Foto só funciona com o Supabase ligado");
+}
+
+/* ───── Conta da mesa: fechar, trocar de mesa, senha dos garçons ───── */
+
+function mesaDaCasa(restaurantId: string, tableId: string) {
+  const t = db.tables.find((x) => x.id === tableId && x.restaurantId === restaurantId);
+  if (!t) throw new ApiError("Mesa não encontrada", 404);
+  return t;
+}
+const daSessao = (t: Table) => db.orders.filter((o) => o.tableId === t.id && Date.parse(o.createdAt) >= inicioSessao(t));
+
+export async function closeTable(restaurantId: string, tableId: string) {
+  const t = mesaDaCasa(restaurantId, tableId);
+  t.openedAt = new Date().toISOString();
+  for (const c of db.calls) if (c.tableId === t.id && !c.resolvedAt) c.resolvedAt = t.openedAt;
+}
+
+export async function moveTable(restaurantId: string, fromId: string, toId: string) {
+  const de = mesaDaCasa(restaurantId, fromId), para = mesaDaCasa(restaurantId, toId);
+  if (de.id === para.id) throw new ApiError("Escolha outra mesa");
+  if (daSessao(para).some((o) => o.status !== "cancelado")) throw new ApiError(`A mesa ${para.number} já tem conta aberta`);
+  const pedidos = daSessao(de);
+  if (!pedidos.length) throw new ApiError(`A mesa ${de.number} não tem pedido pra levar`);
+  const inicio = new Date(Math.min(...pedidos.map((o) => Date.parse(o.createdAt)))).toISOString();
+  for (const o of pedidos) { o.tableId = para.id; o.tableNumber = para.number; }
+  for (const c of db.calls) if (c.tableId === de.id && !c.resolvedAt) { c.tableId = para.id; c.tableNumber = para.number; }
+  para.openedAt = inicio;
+  de.openedAt = new Date().toISOString();
+  return { token: para.token, number: para.number };
+}
+
+export async function setStaffPin(restaurantId: string, pin: string) {
+  db.pins[restaurantId] = hashPin(restaurantId, pin);
+  const r = db.restaurants.find((x) => x.id === restaurantId);
+  if (r) r.hasStaffPin = true;
+}
+
+/** Tablet: confere a senha e devolve a mesa e a casa. */
+export async function staffByPin(token: string, pin: string) {
+  const { table, restaurant } = tableByToken(token);
+  if (restaurant.isDemo) return { table, restaurant: { ...restaurant, hasStaffPin: true }, ok: pin === PIN_DEMO };
+  return { table, restaurant, ok: pinConfere(restaurant.id, pin, db.pins[restaurant.id]) };
+}
+
+export async function tablesWithStatus(restaurantId: string) {
+  const tables = db.tables.filter((t) => t.restaurantId === restaurantId).sort((a, b) => a.number - b.number);
+  return tables.map((t) => ({ id: t.id, number: t.number, token: t.token, ocupada: daSessao(t).some((o) => o.status !== "cancelado") }));
 }

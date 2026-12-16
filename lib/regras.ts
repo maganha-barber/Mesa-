@@ -1,10 +1,11 @@
 import "server-only";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { ApiError } from "./erros";
 import { PLANOS, type Periodo, type PlanoId } from "./planos";
+import { calcular, type Escolha, type GrupoOpcoes, type OpcoesPrato, type Variacao } from "./opcoes";
 import type { CallType, MenuItem, OrderLine, OrderStatus } from "./types";
 
-export type RawLine = { itemId: string; qty: number; note?: string };
+export type RawLine = { itemId: string; qty: number; note?: string; variantId?: string | null; choices?: Escolha[] };
 
 export const ORDER_STATUSES: OrderStatus[] = ["recebido", "preparando", "pronto", "entregue", "cancelado"];
 export const CALL_TYPES: CallType[] = ["garcom", "conta"];
@@ -19,8 +20,30 @@ export function validateOrderLines(lines: unknown, menu: MenuItem[]): OrderLine[
     if (!item.available) throw new ApiError(`${item.name} acabou de esgotar`);
     const qty = Math.floor(Number(raw.qty));
     if (!(qty >= 1 && qty <= 30)) throw new ApiError("Quantidade inválida");
-    return { itemId: item.id, name: item.name, priceCents: item.priceCents, qty, note: String(raw.note ?? "").slice(0, 140) };
+    const choices = Array.isArray(raw.choices) ? raw.choices.slice(0, 60).map((c) => ({ groupId: String(c?.groupId ?? ""), optionId: String(c?.optionId ?? ""), qty: Number(c?.qty) })) : [];
+    const r = calcular(item, raw.variantId ? String(raw.variantId) : null, choices);
+    if (!r.ok) throw new ApiError(`${item.name}: ${r.erro}`);
+    const line: OrderLine = { itemId: item.id, name: item.name, priceCents: r.unitCents, qty, note: String(raw.note ?? "").slice(0, 140) };
+    if (r.variant) line.variant = r.variant.name;
+    if (r.extras.length) line.extras = r.extras;
+    return line;
   });
+}
+
+/** Senha do restaurante de exemplo: pública, aparece na tela pra quem está testando. */
+export const PIN_DEMO = "1234";
+
+/** Senha dos garçons no tablet: de 4 a 8 números. */
+export function validPin(raw: unknown) {
+  const p = String(raw ?? "").trim();
+  if (!/^\d{4,8}$/.test(p)) throw new ApiError("A senha tem de 4 a 8 números");
+  return p;
+}
+export const hashPin = (restaurantId: string, pin: string) => createHash("sha256").update(`mesai:${restaurantId}:${pin}`).digest("hex");
+export function pinConfere(restaurantId: string, pin: string, hash: string | null | undefined) {
+  if (!hash) return false;
+  const a = Buffer.from(hashPin(restaurantId, pin)), b = Buffer.from(hash);
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 /** Taxa de serviço: de 0 a 30%, com no máximo duas casas. */
@@ -30,7 +53,7 @@ export function validServiceFee(raw: unknown): number {
   return Math.round(n * 100) / 100;
 }
 
-export interface ItemInput { categoryId: string; name: string; description: string; priceCents: number; photo: string }
+export interface ItemInput { categoryId: string; name: string; description: string; priceCents: number; photo: string; opcoes: OpcoesPrato }
 
 /** Prato vindo do painel: nome, descrição, preço em centavos e foto (só do nosso Storage ou de /fotos). */
 export function validItemInput(raw: Record<string, unknown>): ItemInput {
@@ -45,7 +68,60 @@ export function validItemInput(raw: Record<string, unknown>): ItemInput {
   if (!fotoOk) throw new ApiError("Foto inválida");
   const categoryId = String(raw.categoryId ?? "");
   if (!categoryId) throw new ApiError("Escolha a categoria");
-  return { categoryId, name, description, priceCents, photo };
+  return { categoryId, name, description, priceCents, photo, opcoes: validOpcoes(raw.opcoes) };
+}
+
+const idOk = (v: unknown) => {
+  const s = String(v ?? "");
+  return /^[a-z0-9-]{1,40}$/i.test(s) ? s : randomBytes(6).toString("hex");
+};
+const nomeOk = (v: unknown, oque: string) => {
+  const n = String(v ?? "").trim();
+  if (n.length < 1 || n.length > 60) throw new ApiError(`${oque}: de 1 a 60 letras`);
+  return n;
+};
+const centavosOk = (v: unknown) => {
+  const n = Math.round(Number(v));
+  if (!Number.isFinite(n) || n < 0 || n > 1_000_000) throw new ApiError("Preço de opção inválido");
+  return n;
+};
+const qtdOk = (v: unknown) => Math.min(20, Math.max(0, Math.floor(Number(v) || 0)));
+
+/** Variações e grupos de escolha vindos do painel. Limites coerentes ou erro em português. */
+export function validOpcoes(raw: unknown): OpcoesPrato {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const vs = Array.isArray(r.variants) ? r.variants : [];
+  const gs = Array.isArray(r.groups) ? r.groups : [];
+  if (vs.length > 30) throw new ApiError("Máximo de 30 variações por prato");
+  if (gs.length > 12) throw new ApiError("Máximo de 12 grupos de escolha por prato");
+  const variants: Variacao[] = vs.map((v: Record<string, unknown>) => ({
+    id: idOk(v.id), name: nomeOk(v.name, "Nome da variação"), priceCents: centavosOk(v.priceCents), available: v.available !== false,
+  }));
+  if (new Set(variants.map((v) => v.name.toLowerCase())).size !== variants.length) throw new ApiError("Tem duas variações com o mesmo nome");
+  const vids = new Set(variants.map((v) => v.id));
+  const groups: GrupoOpcoes[] = gs.map((g: Record<string, unknown>) => {
+    const name = nomeOk(g.name, "Nome do grupo");
+    const os = Array.isArray(g.options) ? g.options : [];
+    if (os.length === 0) throw new ApiError(`${name}: coloque pelo menos uma opção`);
+    if (os.length > 40) throw new ApiError(`${name}: máximo de 40 opções`);
+    const options = os.map((o: Record<string, unknown>) => ({ id: idOk(o.id), name: nomeOk(o.name, `Opção de ${name}`), priceCents: centavosOk(o.priceCents), available: o.available !== false }));
+    const repetir = g.repetir === true;
+    const confere = (l: { min: number; max: number }, onde: string) => {
+      if (l.min > l.max) throw new ApiError(`${name}${onde}: o mínimo passou do máximo`);
+      if (!repetir && l.min > options.length) throw new ApiError(`${name}${onde}: pede ${l.min} mas só tem ${options.length} opções`);
+      return l;
+    };
+    const base = confere({ min: qtdOk(g.min), max: Math.max(1, qtdOk(g.max)) }, "");
+    const porVariacao: Record<string, { min: number; max: number }> = {};
+    const pv = (g.porVariacao && typeof g.porVariacao === "object" ? g.porVariacao : {}) as Record<string, { min?: unknown; max?: unknown }>;
+    for (const [vid, l] of Object.entries(pv)) {
+      if (!vids.has(vid)) continue;
+      const nomeV = variants.find((v) => v.id === vid)!.name;
+      porVariacao[vid] = confere({ min: qtdOk(l?.min), max: qtdOk(l?.max) }, ` (${nomeV})`);
+    }
+    return { id: idOk(g.id), name, min: base.min, max: base.max, repetir, gratis: qtdOk(g.gratis), porVariacao, options };
+  });
+  return { variantLabel: variants.length ? String(r.variantLabel ?? "").trim().slice(0, 30) || "Opção" : "", variants, groups };
 }
 
 export function validCategoryName(raw: unknown) {
