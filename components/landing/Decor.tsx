@@ -56,19 +56,21 @@ export function Cruzes() {
   );
 }
 
+// Blocos em escada, como nos cantos das fotos da BB: 1 = quadrado cheio.
 const BLOCOS: Record<string, string[]> = {
-  a: ["0011", "0110", "1101", "0001"],
-  b: ["1000", "1100", "0110", "1011"],
-  c: ["01100", "11010", "00111", "01001"],
+  escada: ["00011", "00110", "01100", "11000"],
+  degrau: ["0011", "0110", "1100", "1000"],
+  quebra: ["0110", "1100", "0001"],
+  ponta: ["011", "110", "100"],
 };
 
-/** Blocos de pixel, como nos cantos das fotos da BB. */
-export function Pixels({ variante = "a", tam = 14, cor = "bg-manga", className = "" }: {
-  variante?: keyof typeof BLOCOS; tam?: number; cor?: string; className?: string;
+/** Blocos de pixel grandes que mordem o canto de uma foto (a foto fica de canto reto). */
+export function Pixels({ variante = "escada", tam = 28, cor = "bg-manga", className = "", espelhar = false }: {
+  variante?: keyof typeof BLOCOS; tam?: number; cor?: string; className?: string; espelhar?: boolean;
 }) {
   const rows = BLOCOS[variante];
   return (
-    <div aria-hidden className={`pointer-events-none grid ${className}`}
+    <div aria-hidden className={`pointer-events-none grid ${espelhar ? "-scale-x-100" : ""} ${className}`}
       style={{ gridTemplateColumns: `repeat(${rows[0].length}, ${tam}px)`, gridAutoRows: `${tam}px` }}>
       {rows.flatMap((r, y) => r.split("").map((ch, x) => <span key={`${x}-${y}`} className={ch === "1" ? cor : ""} />))}
     </div>

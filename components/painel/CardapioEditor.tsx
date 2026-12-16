@@ -1,0 +1,329 @@
+"use client";
+import { useMemo, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, ImagePlus, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { FotoPrato } from "@/components/FotoPrato";
+import { Sheet } from "@/components/Sheet";
+import { Pagination, usePagination } from "@/components/Pagination";
+import { Acento } from "@/components/Marca";
+import { api } from "@/lib/client";
+import { brl, type Category, type MenuItem, type PanelView } from "@/lib/types";
+
+type Rascunho = { id?: string; categoryId: string; name: string; description: string; preco: string; photo: string };
+
+/** "62,90" ou "62.90" ou "62" → 6290. Vazio ou lixo → NaN. */
+function centavos(txt: string) {
+  const limpo = txt.replace(/[^\d,.]/g, "");
+  if (!limpo) return NaN;
+  const norm = limpo.includes(",") ? limpo.replace(/\./g, "").replace(",", ".") : limpo;
+  return Math.round(Number(norm) * 100);
+}
+const precoTexto = (c: number) => (c / 100).toFixed(2).replace(".", ",");
+
+/** Comprime no navegador: lado maior até 1400px, WebP. Foto de celular de 5 MB vira ~200 KB. */
+async function comprimir(file: File): Promise<Blob> {
+  const bmp = await createImageBitmap(file);
+  const escala = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bmp.width * escala);
+  canvas.height = Math.round(bmp.height * escala);
+  canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  bmp.close();
+  return new Promise((ok, falha) => canvas.toBlob((b) => (b ? ok(b) : falha(new Error("Não deu pra ler a foto"))), "image/webp", 0.82));
+}
+
+export function CardapioEditor({ data, slug, refresh, onToggle }: {
+  data: PanelView; slug: string; refresh: () => void; onToggle: (id: string, available: boolean) => void;
+}) {
+  const url = `/api/painel/${slug}`;
+  const demo = data.restaurant.isDemo;
+  const [cat, setCat] = useState<string>("todas");
+  const [busca, setBusca] = useState("");
+  const [editando, setEditando] = useState<Rascunho | null>(null);
+  const [categoriasAbertas, setCategoriasAbertas] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  const catName = new Map(data.categories.map((c) => [c.id, c.name]));
+  const termo = busca.trim().toLowerCase();
+  const list = useMemo(
+    () => data.items.filter((i) => (cat === "todas" || i.categoryId === cat) && (!termo || i.name.toLowerCase().includes(termo))),
+    [data.items, cat, termo],
+  );
+  const pag = usePagination(list);
+
+  async function acao(body: Record<string, unknown>) {
+    setErro(null);
+    try { await api(url, body); refresh(); return true; } catch (e) { setErro((e as Error).message); return false; }
+  }
+
+  const novo = () => setEditando({
+    categoryId: cat !== "todas" ? cat : data.categories[0]?.id ?? "", name: "", description: "", preco: "", photo: "",
+  });
+  const editar = (i: MenuItem) => setEditando({
+    id: i.id, categoryId: i.categoryId, name: i.name, description: i.description, preco: precoTexto(i.priceCents), photo: i.photo,
+  });
+
+  return (
+    <>
+      {demo && (
+        <p className="mb-5 flex items-center gap-3 rounded-[16px] bg-[#fff3d6] px-5 py-4 text-base">
+          <Acento className="w-6 shrink-0 text-manga-escura" />
+          Esse é o restaurante de exemplo: dá pra marcar prato como esgotado, mas criar e editar só na sua casa.
+        </p>
+      )}
+      {erro && <p role="alert" className="mb-5 rounded-[12px] bg-goiabada px-4 py-3 text-base font-semibold text-white">{erro}</p>}
+
+      {/* Barra: busca, categorias e prato novo */}
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <label className="flex min-w-0 flex-1 basis-60 items-center gap-2 rounded-[12px] bg-white px-4 py-3 focus-within:ring-2 focus-within:ring-jabuticaba">
+          <Search className="size-5 shrink-0 text-tinta-2" />
+          <input value={busca} onChange={(e) => { setBusca(e.target.value); pag.setPage(1); }} placeholder="Buscar prato"
+            className="w-full min-w-0 bg-transparent text-lg outline-none placeholder:text-tinta-2/70" />
+        </label>
+        <button onClick={() => setCategoriasAbertas(true)} disabled={demo}
+          className="rounded-[12px] bg-white px-4 py-3 font-display text-base font-bold transition hover:bg-loucca-2 active:scale-95 disabled:opacity-40">
+          Categorias
+        </button>
+        <button onClick={novo} disabled={demo || data.categories.length === 0}
+          className="flex items-center gap-2 rounded-[12px] bg-manga px-5 py-3 font-display text-base font-bold text-jabuticaba transition hover:bg-[#ffbd26] active:scale-95 disabled:opacity-40">
+          <Plus className="size-5" strokeWidth={3} /> Novo prato
+        </button>
+      </div>
+
+      <div className="no-scrollbar mb-5 flex gap-1 overflow-x-auto">
+        {[{ id: "todas", name: "Todas" }, ...data.categories].map((c) => {
+          const n = c.id === "todas" ? data.items.length : data.items.filter((i) => i.categoryId === c.id).length;
+          return (
+            <button key={c.id} onClick={() => { setCat(c.id); pag.setPage(1); }}
+              className={`flex shrink-0 items-center gap-2 rounded-[12px] px-4 py-2 font-display text-base font-bold transition active:scale-95 ${cat === c.id ? "bg-jabuticaba text-white" : "hover:bg-loucca-2"}`}>
+              {cat === c.id && <Acento className="w-5 text-manga" />}
+              {c.name}
+              <span className={`preco text-sm ${cat === c.id ? "text-white/70" : "text-tinta-2"}`}>{n}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {data.items.length === 0 ? (
+        <div className="flex flex-col items-start gap-4 rounded-[20px] bg-white p-8">
+          <Acento className="w-12 text-manga" />
+          <h2 className="font-display text-3xl font-extrabold tracking-[-0.02em]">O cardápio está vazio</h2>
+          <p className="max-w-lg text-lg text-tinta-2">
+            Crie o primeiro prato com nome, preço e foto. Ele aparece na hora nos tablets e no QR das mesas.
+            {data.categories.length === 0 && " Antes, crie uma categoria (Entradas, Pratos, Bebidas…)."}
+          </p>
+          <button onClick={data.categories.length ? novo : () => setCategoriasAbertas(true)}
+            className="flex items-center gap-2 rounded-[12px] bg-manga px-5 py-3.5 font-display text-lg font-bold text-jabuticaba transition hover:bg-[#ffbd26] active:scale-95">
+            <Plus className="size-5" strokeWidth={3} /> {data.categories.length ? "Criar o primeiro prato" : "Criar categoria"}
+          </button>
+        </div>
+      ) : list.length === 0 ? (
+        <p className="rounded-[16px] bg-white p-6 text-lg text-tinta-2">Nenhum prato com esse filtro.</p>
+      ) : (
+        <ul className="grid gap-2 md:grid-cols-2">
+          {pag.items.map((i) => (
+            <li key={i.id} className="flex items-center gap-3 rounded-[16px] bg-white p-2 pr-3 sm:gap-4 sm:pr-4">
+              <button onClick={() => !demo && editar(i)} disabled={demo} aria-label={`Editar ${i.name}`}
+                className="relative size-16 shrink-0 overflow-hidden rounded-[12px] sm:size-[72px]">
+                <FotoPrato photo={i.photo} name={i.name} alt="" sizes="72px" tamanho="mini" className={i.available ? "" : "grayscale"} />
+              </button>
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-display text-lg font-bold leading-tight">{i.name}</div>
+                <div className="truncate text-base text-tinta-2">{catName.get(i.categoryId)} · <span className="preco font-bold text-jabuticaba">{brl(i.priceCents)}</span></div>
+              </div>
+              <label className="flex shrink-0 cursor-pointer items-center gap-2 text-base font-semibold">
+                <span className={`hidden sm:inline ${i.available ? "text-jabuticaba" : "text-goiabada"}`}>{i.available ? "Tem" : "Esgotou"}</span>
+                <input type="checkbox" role="switch" aria-label={`${i.name} disponível`} checked={i.available} onChange={(e) => onToggle(i.id, e.target.checked)} className="peer sr-only" />
+                <span className="relative h-7 w-12 rounded-full bg-goiabada transition peer-checked:bg-jabuticaba after:absolute after:left-1 after:top-1 after:size-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-5 peer-checked:after:bg-manga peer-focus-visible:ring-2 peer-focus-visible:ring-manga" />
+              </label>
+              {!demo && (
+                <button onClick={() => editar(i)} aria-label={`Editar ${i.name}`}
+                  className="shrink-0 rounded-[12px] p-2.5 text-tinta-2 transition hover:bg-loucca hover:text-jabuticaba active:scale-90">
+                  <Pencil className="size-5" />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <Pagination {...pag} />
+
+      {editando && (
+        <PratoSheet key={editando.id ?? "novo"} inicial={editando} categorias={data.categories} slug={slug}
+          onClose={() => setEditando(null)}
+          onSalvar={async (item, id) => (await acao(id ? { action: "itemUpdate", id, item } : { action: "itemCreate", item })) && setEditando(null)}
+          onApagar={async (id) => (await acao({ action: "itemDelete", id })) && setEditando(null)} />
+      )}
+      <CategoriasSheet open={categoriasAbertas} onClose={() => setCategoriasAbertas(false)} categorias={data.categories}
+        itens={data.items} acao={acao} />
+    </>
+  );
+}
+
+function PratoSheet({ inicial, categorias, slug, onClose, onSalvar, onApagar }: {
+  inicial: Rascunho; categorias: Category[]; slug: string; onClose: () => void;
+  onSalvar: (item: Record<string, unknown>, id?: string) => Promise<unknown>; onApagar: (id: string) => Promise<unknown>;
+}) {
+  const [r, setR] = useState(inicial);
+  const [subindo, setSubindo] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [confirmaApagar, setConfirmaApagar] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const trava = useRef(false);
+  const arquivo = useRef<HTMLInputElement>(null);
+  const preco = centavos(r.preco);
+
+  async function escolherFoto(file: File | undefined) {
+    if (!file) return;
+    setErro(null);
+    setSubindo(true);
+    try {
+      const blob = file.type === "image/webp" && file.size < 600_000 ? file : await comprimir(file);
+      const form = new FormData();
+      form.append("foto", new File([blob], "foto.webp", { type: blob.type || "image/webp" }));
+      const res = await fetch(`/api/painel/${slug}/foto`, { method: "POST", body: form });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error ?? "Não deu pra subir a foto");
+      setR((x) => ({ ...x, photo: json.url }));
+    } catch (e) {
+      setErro((e as Error).message);
+    } finally {
+      setSubindo(false);
+      if (arquivo.current) arquivo.current.value = "";
+    }
+  }
+
+  async function salvar(e: React.FormEvent) {
+    e.preventDefault();
+    if (trava.current) return;
+    if (!r.name.trim()) return setErro("Dê um nome pro prato");
+    if (!Number.isFinite(preco)) return setErro("Coloque o preço, por exemplo 32,90");
+    trava.current = true;
+    setSalvando(true);
+    setErro(null);
+    await onSalvar({ categoryId: r.categoryId, name: r.name, description: r.description, priceCents: preco, photo: r.photo }, r.id);
+    trava.current = false;
+    setSalvando(false);
+  }
+
+  const campo = "mt-2 w-full rounded-[12px] border-2 border-loucca-3 bg-white px-4 py-3 text-lg outline-none placeholder:text-tinta-2/70 focus:border-jabuticaba";
+  return (
+    <Sheet open onClose={onClose} title={r.id ? "Editar prato" : "Novo prato"}>
+      <form onSubmit={salvar}>
+        {/* Foto: toca pra escolher; mostra como vai ficar no cardápio */}
+        <div className="grid grid-cols-[132px_1fr] items-center gap-4">
+          <button type="button" onClick={() => arquivo.current?.click()} disabled={subindo}
+            className="group relative aspect-[4/3] overflow-hidden rounded-[14px] bg-loucca-2 ring-2 ring-loucca-3 transition hover:ring-jabuticaba">
+            {r.photo || r.name ? <FotoPrato photo={r.photo} name={r.name || "?"} alt="" sizes="132px" tamanho="mini" /> : null}
+            <span className={`absolute inset-0 flex items-center justify-center bg-jabuticaba/50 text-white transition ${r.photo && !subindo ? "opacity-0 group-hover:opacity-100" : ""}`}>
+              {subindo ? <span className="text-sm font-semibold">Subindo…</span> : <ImagePlus className="size-7" />}
+            </span>
+          </button>
+          <div className="text-base">
+            <p className="font-display font-bold">Foto do prato</p>
+            <p className="text-tinta-2">De cima ou de lado, com luz boa. A gente diminui sozinho.</p>
+            <div className="mt-2 flex gap-3">
+              <button type="button" onClick={() => arquivo.current?.click()} className="font-semibold underline-offset-4 hover:underline">{r.photo ? "Trocar" : "Escolher foto"}</button>
+              {r.photo && <button type="button" onClick={() => setR({ ...r, photo: "" })} className="text-goiabada underline-offset-4 hover:underline">Tirar</button>}
+            </div>
+          </div>
+          <input ref={arquivo} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => escolherFoto(e.target.files?.[0])} />
+        </div>
+
+        <label className="mt-5 block font-display text-base font-bold">Nome
+          <input required maxLength={80} value={r.name} onChange={(e) => setR({ ...r, name: e.target.value })} placeholder="Ex.: Combinado do chef" className={campo} />
+        </label>
+        <label className="mt-4 block font-display text-base font-bold">Descrição
+          <textarea maxLength={240} rows={2} value={r.description} onChange={(e) => setR({ ...r, description: e.target.value })}
+            placeholder="O que vem no prato, tamanho, pra quantas pessoas" className={`${campo} resize-none`} />
+        </label>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <label className="block font-display text-base font-bold">Preço
+            <span className="mt-2 flex items-center rounded-[12px] border-2 border-loucca-3 bg-white px-4 focus-within:border-jabuticaba">
+              <span className="preco text-lg text-tinta-2">R$</span>
+              <input required inputMode="decimal" value={r.preco} onChange={(e) => setR({ ...r, preco: e.target.value.replace(/[^\d,.]/g, "").slice(0, 10) })}
+                onBlur={() => Number.isFinite(preco) && setR((x) => ({ ...x, preco: precoTexto(preco) }))}
+                placeholder="0,00" className="preco w-full bg-transparent px-2 py-3 text-lg font-bold outline-none" />
+            </span>
+          </label>
+          <label className="block font-display text-base font-bold">Categoria
+            <select value={r.categoryId} onChange={(e) => setR({ ...r, categoryId: e.target.value })} className={`${campo} font-sans`}>
+              {categorias.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+        </div>
+
+        {erro && <p role="alert" className="mt-4 rounded-[12px] bg-goiabada px-4 py-3 text-base font-semibold text-white">{erro}</p>}
+
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          {r.id && (confirmaApagar ? (
+            <span className="flex items-center gap-2 text-base">
+              Apagar mesmo?
+              <button type="button" onClick={() => onApagar(r.id!)} className="rounded-[10px] bg-goiabada px-3 py-2 font-display font-bold text-white">Apagar</button>
+              <button type="button" onClick={() => setConfirmaApagar(false)} className="px-2 py-2 font-semibold">Não</button>
+            </span>
+          ) : (
+            <button type="button" onClick={() => setConfirmaApagar(true)}
+              className="flex items-center gap-2 rounded-[12px] px-3 py-3 font-semibold text-goiabada transition hover:bg-[#f7dde4]">
+              <Trash2 className="size-5" /> Apagar
+            </button>
+          ))}
+          <button disabled={salvando || subindo}
+            className="ml-auto flex min-w-48 flex-1 items-center justify-between gap-3 rounded-[12px] bg-manga px-5 py-3.5 font-display text-lg font-bold text-jabuticaba transition hover:bg-[#ffbd26] active:scale-[0.98] disabled:opacity-60 sm:flex-none">
+            <span>{salvando ? "Salvando…" : r.id ? "Salvar" : "Criar prato"}</span>
+            {Number.isFinite(preco) && <span className="preco">{brl(preco)}</span>}
+          </button>
+        </div>
+      </form>
+    </Sheet>
+  );
+}
+
+function CategoriasSheet({ open, onClose, categorias, itens, acao }: {
+  open: boolean; onClose: () => void; categorias: Category[]; itens: MenuItem[];
+  acao: (body: Record<string, unknown>) => Promise<boolean>;
+}) {
+  const [nova, setNova] = useState("");
+  const [nomes, setNomes] = useState<Record<string, string>>({});
+  const contagem = (id: string) => itens.filter((i) => i.categoryId === id).length;
+
+  return (
+    <Sheet open={open} onClose={onClose} title="Categorias">
+      <p className="text-base text-tinta-2">A ordem daqui é a ordem do cardápio no tablet.</p>
+      <ul className="mt-4 space-y-2">
+        {categorias.map((c, k) => {
+          const nome = nomes[c.id] ?? c.name;
+          const mudou = nome.trim() !== c.name;
+          return (
+            <li key={c.id} className="flex items-center gap-2 rounded-[14px] bg-white p-2">
+              <div className="flex flex-col">
+                <button aria-label={`Subir ${c.name}`} disabled={k === 0} onClick={() => acao({ action: "categoryMove", id: c.id, dir: -1 })}
+                  className="rounded-[8px] p-1 transition hover:bg-loucca disabled:opacity-25"><ArrowUp className="size-4" /></button>
+                <button aria-label={`Descer ${c.name}`} disabled={k === categorias.length - 1} onClick={() => acao({ action: "categoryMove", id: c.id, dir: 1 })}
+                  className="rounded-[8px] p-1 transition hover:bg-loucca disabled:opacity-25"><ArrowDown className="size-4" /></button>
+              </div>
+              <input value={nome} maxLength={40} aria-label="Nome da categoria" onChange={(e) => setNomes({ ...nomes, [c.id]: e.target.value })}
+                className="min-w-0 flex-1 rounded-[10px] bg-loucca px-3 py-2.5 font-display text-lg font-bold outline-none focus:ring-2 focus:ring-jabuticaba" />
+              {mudou ? (
+                <button onClick={async () => { if (await acao({ action: "categoryRename", id: c.id, name: nome })) setNomes((n) => { const resto = { ...n }; delete resto[c.id]; return resto; }); }}
+                  className="rounded-[10px] bg-jabuticaba px-3 py-2.5 font-display font-bold text-white">Salvar</button>
+              ) : (
+                <span className="preco w-16 text-right text-sm text-tinta-2">{contagem(c.id)} {contagem(c.id) === 1 ? "prato" : "pratos"}</span>
+              )}
+              <button aria-label={`Apagar ${c.name}`} disabled={contagem(c.id) > 0} title={contagem(c.id) > 0 ? "Mova ou apague os pratos antes" : "Apagar"}
+                onClick={() => acao({ action: "categoryDelete", id: c.id })}
+                className="rounded-[10px] p-2.5 text-goiabada transition hover:bg-[#f7dde4] disabled:text-tinta-2/30 disabled:hover:bg-transparent"><Trash2 className="size-5" /></button>
+            </li>
+          );
+        })}
+      </ul>
+      <form onSubmit={async (e) => { e.preventDefault(); if (nova.trim() && (await acao({ action: "categoryCreate", name: nova }))) setNova(""); }}
+        className="mt-4 flex gap-2">
+        <input value={nova} onChange={(e) => setNova(e.target.value)} maxLength={40} placeholder="Nova categoria (ex.: Temakis)"
+          className="min-w-0 flex-1 rounded-[12px] border-2 border-loucca-3 bg-white px-4 py-3 text-lg outline-none focus:border-jabuticaba" />
+        <button disabled={!nova.trim()} className="flex items-center gap-2 rounded-[12px] bg-manga px-4 font-display font-bold text-jabuticaba disabled:opacity-40">
+          <Plus className="size-5" strokeWidth={3} /> Criar
+        </button>
+      </form>
+    </Sheet>
+  );
+}

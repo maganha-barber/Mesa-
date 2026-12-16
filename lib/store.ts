@@ -14,8 +14,17 @@ export const callWaiter: typeof memoria.callWaiter = (...a) => impl().callWaiter
 export const getPanelView: typeof memoria.getPanelView = (...a) => impl().getPanelView(...a);
 export const setOrderStatus: typeof memoria.setOrderStatus = (...a) => impl().setOrderStatus(...a);
 export const resolveCall: typeof memoria.resolveCall = (...a) => impl().resolveCall(...a);
+export const setServiceFee: typeof memoria.setServiceFee = (...a) => impl().setServiceFee(...a);
 export const setItemAvailable: typeof memoria.setItemAvailable = (...a) => impl().setItemAvailable(...a);
 export const getRestaurantAccess: typeof memoria.getRestaurantAccess = (...a) => impl().getRestaurantAccess(...a);
 export const isMember: typeof memoria.isMember = (...a) => impl().isMember(...a);
 export const listMyRestaurants: typeof memoria.listMyRestaurants = (...a) => impl().listMyRestaurants(...a);
 export const createRestaurant: typeof memoria.createRestaurant = (...a) => impl().createRestaurant(...a);
+export const createCategory: typeof memoria.createCategory = (...a) => impl().createCategory(...a);
+export const renameCategory: typeof memoria.renameCategory = (...a) => impl().renameCategory(...a);
+export const deleteCategory: typeof memoria.deleteCategory = (...a) => impl().deleteCategory(...a);
+export const moveCategory: typeof memoria.moveCategory = (...a) => impl().moveCategory(...a);
+export const createItem: typeof memoria.createItem = (...a) => impl().createItem(...a);
+export const updateItem: typeof memoria.updateItem = (...a) => impl().updateItem(...a);
+export const deleteItem: typeof memoria.deleteItem = (...a) => impl().deleteItem(...a);
+export const uploadPhoto: typeof memoria.uploadPhoto = (...a) => impl().uploadPhoto(...a);

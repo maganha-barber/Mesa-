@@ -33,7 +33,7 @@ export function Navbar() {
           ))}
           <Link href="/entrar" className="link-linha font-display text-base font-bold text-white/85 hover:text-white">Entrar</Link>
         </nav>
-        <span className="hidden lg:block"><Botao href="/entrar" tamanho="sm">Criar a conta</Botao></span>
+        <span className="hidden lg:block"><Botao href="/entrar?modo=criar" tamanho="sm">Criar a conta</Botao></span>
         <button type="button" onClick={() => setAberto((v) => !v)} aria-expanded={aberto} aria-label={aberto ? "Fechar menu" : "Abrir menu"} className="-mr-2 p-2 text-white lg:hidden">
           {aberto ? <X className="size-7" /> : <Menu className="size-7" />}
         </button>
@@ -47,7 +47,7 @@ export function Navbar() {
               </li>
             ))}
           </ul>
-          <Botao href="/entrar" className="w-full">Criar a conta</Botao>
+          <Botao href="/entrar?modo=criar" className="w-full">Criar a conta</Botao>
         </nav>
       </div>
     </header>

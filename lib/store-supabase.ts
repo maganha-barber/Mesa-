@@ -1,7 +1,8 @@
 import "server-only";
 import { ApiError } from "./erros";
-import { CALL_TYPES, ORDER_STATUSES, slugify, tableToken, validateOrderLines, type RawLine } from "./regras";
+import { CALL_TYPES, ORDER_STATUSES, slugify, tableToken, validateOrderLines, type ItemInput, type RawLine } from "./regras";
 import { supabaseAdmin } from "./supabaseAdmin";
+import type { Periodo, PlanoId } from "./planos";
 import type {
   Call, CallType, Category, MenuItem, MyRestaurant, Order, OrderStatus, PanelView, Restaurant, Table, TableView,
 } from "./types";
@@ -20,7 +21,8 @@ function check<T>(res: { data: T | null; error: { message: string; code?: string
 
 const toRestaurant = (r: any): Restaurant => ({
   id: r.id, slug: r.slug, name: r.name, tagline: r.tagline, coverPhoto: r.cover_photo,
-  address: r.address, hours: r.hours, isDemo: r.is_demo,
+  address: r.address, hours: r.hours, isDemo: r.is_demo, serviceFeePct: Number(r.service_fee_pct ?? 0),
+  plan: r.plan === "salao" ? "salao" : "mesa", billing: r.billing === "anual" ? "anual" : "mensal",
 });
 const toTable = (t: any): Table => ({ id: t.id, restaurantId: t.restaurant_id, number: t.number, token: t.token });
 const toCategory = (c: any): Category => ({ id: c.id, restaurantId: c.restaurant_id, name: c.name, position: c.position });
@@ -30,7 +32,7 @@ const toItem = (i: any): MenuItem => ({
 });
 const toOrder = (o: any): Order => ({
   id: o.id, restaurantId: o.restaurant_id, tableId: o.table_id, tableNumber: o.table_number, lines: o.lines,
-  totalCents: o.total_cents, status: o.status, createdAt: o.created_at,
+  totalCents: o.total_cents, status: o.status, cancelReason: o.cancel_reason ?? "", createdAt: o.created_at,
 });
 const toCall = (c: any): Call => ({
   id: c.id, restaurantId: c.restaurant_id, tableId: c.table_id, tableNumber: c.table_number, type: c.type,
@@ -117,11 +119,27 @@ export async function getPanelView(slug: string): Promise<PanelView> {
   };
 }
 
-export async function setOrderStatus(slug: string, orderId: string, status: OrderStatus) {
+/** Coluna nova que ainda não existe no banco: o dono não rodou a migração. */
+const semColuna = (e: { code?: string; message?: string } | null) =>
+  !!e && (e.code === "42703" || e.code === "PGRST204" || /column .* does not exist|schema cache/i.test(e.message ?? ""));
+const RODAR_MIGRACAO = "Falta rodar supabase/migracao-02-conta-e-fotos.sql no Supabase";
+
+export async function setOrderStatus(slug: string, orderId: string, status: OrderStatus, reason = "") {
   if (!ORDER_STATUSES.includes(status)) throw new ApiError("Status inválido");
   const r = await restaurantBySlug(slug);
-  const rows = check(await db().from("orders").update({ status }).eq("id", orderId).eq("restaurant_id", r.id).select("id"), "status do pedido");
+  const motivo = status === "cancelado" ? String(reason ?? "").trim().slice(0, 120) : "";
+  let res = await db().from("orders").update({ status, cancel_reason: motivo }).eq("id", orderId).eq("restaurant_id", r.id).select("id");
+  // sem a coluna do motivo ainda, muda só o status
+  if (semColuna(res.error)) res = await db().from("orders").update({ status }).eq("id", orderId).eq("restaurant_id", r.id).select("id");
+  const rows = check(res, "status do pedido");
   if (!rows.length) throw new ApiError("Pedido não encontrado", 404);
+}
+
+export async function setServiceFee(slug: string, value: number) {
+  const r = await restaurantBySlug(slug);
+  const res = await db().from("restaurants").update({ service_fee_pct: value }).eq("id", r.id).select("id");
+  if (semColuna(res.error)) throw new ApiError(RODAR_MIGRACAO, 500);
+  check(res, "taxa de serviço");
 }
 
 export async function resolveCall(slug: string, callId: string) {
@@ -152,12 +170,14 @@ export async function listMyRestaurants(userId: string): Promise<MyRestaurant[]>
   return (rows as any[]).map((m) => ({ slug: m.restaurants.slug, name: m.restaurants.name, role: m.role }));
 }
 
-export async function createRestaurant(userId: string, name: string, tableCount: number): Promise<{ slug: string }> {
+export async function createRestaurant(userId: string, name: string, tableCount: number, plan: PlanoId = "mesa", billing: Periodo = "mensal"): Promise<{ slug: string }> {
   // Tenta o slug do nome; se já existe, põe um número no fim.
   let created: any = null;
   for (let n = 1; n <= 20 && !created; n++) {
     const slug = n === 1 ? slugify(name) : `${slugify(name)}-${n}`;
-    const res = await db().from("restaurants").insert({ slug, name }).select().single();
+    let res = await db().from("restaurants").insert({ slug, name, plan, billing }).select().single();
+    // banco sem a coluna do período ainda: grava sem ela
+    if (semColuna(res.error)) res = await db().from("restaurants").insert({ slug, name, plan }).select().single();
     if (res.error?.code === "23505") continue;
     created = check(res, "criar restaurante");
   }
@@ -175,4 +195,89 @@ export async function createRestaurant(userId: string, name: string, tableCount:
     throw e;
   }
   return { slug: created.slug };
+}
+
+/* ───── Edição do cardápio ───── */
+
+async function categoriaDaCasa(restaurantId: string, categoryId: string) {
+  const row = check(await db().from("categories").select("id").eq("id", categoryId).eq("restaurant_id", restaurantId).maybeSingle(), "categoria");
+  if (!row) throw new ApiError("Categoria não encontrada", 404);
+}
+
+export async function createCategory(slug: string, name: string) {
+  const r = await restaurantBySlug(slug);
+  const last = check(await db().from("categories").select("position").eq("restaurant_id", r.id).order("position", { ascending: false }).limit(1), "categorias");
+  const count = check(await db().from("categories").select("id").eq("restaurant_id", r.id), "categorias").length;
+  if (count >= 30) throw new ApiError("Máximo de 30 categorias");
+  check(await db().from("categories").insert({ restaurant_id: r.id, name, position: (last[0]?.position ?? 0) + 1 }), "nova categoria");
+}
+
+export async function renameCategory(slug: string, id: string, name: string) {
+  const r = await restaurantBySlug(slug);
+  const rows = check(await db().from("categories").update({ name }).eq("id", id).eq("restaurant_id", r.id).select("id"), "renomear categoria");
+  if (!rows.length) throw new ApiError("Categoria não encontrada", 404);
+}
+
+export async function deleteCategory(slug: string, id: string) {
+  const r = await restaurantBySlug(slug);
+  const items = check(await db().from("items").select("id").eq("category_id", id).eq("restaurant_id", r.id).limit(1), "itens da categoria");
+  if (items.length) throw new ApiError("Tire ou mova os pratos dessa categoria antes de apagar");
+  const rows = check(await db().from("categories").delete().eq("id", id).eq("restaurant_id", r.id).select("id"), "apagar categoria");
+  if (!rows.length) throw new ApiError("Categoria não encontrada", 404);
+}
+
+/** Sobe ou desce a categoria trocando de lugar com a vizinha. */
+export async function moveCategory(slug: string, id: string, dir: -1 | 1) {
+  const r = await restaurantBySlug(slug);
+  const cats = check(await db().from("categories").select("id, position").eq("restaurant_id", r.id).order("position"), "categorias") as { id: string; position: number }[];
+  const i = cats.findIndex((c) => c.id === id);
+  const j = i + dir;
+  if (i < 0) throw new ApiError("Categoria não encontrada", 404);
+  if (j < 0 || j >= cats.length) return;
+  const ordem = [...cats];
+  [ordem[i], ordem[j]] = [ordem[j], ordem[i]];
+  await Promise.all(ordem.map((c, k) => db().from("categories").update({ position: k + 1 }).eq("id", c.id).eq("restaurant_id", r.id)));
+}
+
+export async function createItem(slug: string, input: ItemInput) {
+  const r = await restaurantBySlug(slug);
+  await categoriaDaCasa(r.id, input.categoryId);
+  const count = check(await db().from("items").select("id").eq("restaurant_id", r.id), "itens").length;
+  if (count >= 400) throw new ApiError("Máximo de 400 pratos");
+  check(await db().from("items").insert({
+    restaurant_id: r.id, category_id: input.categoryId, name: input.name, description: input.description,
+    price_cents: input.priceCents, photo: input.photo, position: count + 1,
+  }), "novo prato");
+}
+
+export async function updateItem(slug: string, id: string, input: ItemInput) {
+  const r = await restaurantBySlug(slug);
+  await categoriaDaCasa(r.id, input.categoryId);
+  const rows = check(await db().from("items").update({
+    category_id: input.categoryId, name: input.name, description: input.description, price_cents: input.priceCents, photo: input.photo,
+  }).eq("id", id).eq("restaurant_id", r.id).select("id"), "editar prato");
+  if (!rows.length) throw new ApiError("Prato não encontrado", 404);
+}
+
+export async function deleteItem(slug: string, id: string) {
+  const r = await restaurantBySlug(slug);
+  const rows = check(await db().from("items").delete().eq("id", id).eq("restaurant_id", r.id).select("id, photo"), "apagar prato") as { photo: string }[];
+  if (!rows.length) throw new ApiError("Prato não encontrado", 404);
+  const marca = "/storage/v1/object/public/cardapio/";
+  const foto = rows[0].photo;
+  if (foto.includes(marca)) await db().storage.from("cardapio").remove([foto.split(marca)[1]]);
+}
+
+/** Guarda a foto (já comprimida no navegador) na pasta da casa e devolve o link público. */
+export async function uploadPhoto(slug: string, bytes: Uint8Array, type: string) {
+  const r = await restaurantBySlug(slug);
+  const ext = type === "image/webp" ? "webp" : type === "image/png" ? "png" : "jpg";
+  const path = `${r.id}/${crypto.randomUUID()}.${ext}`;
+  const up = await db().storage.from("cardapio").upload(path, bytes, { contentType: type, upsert: false });
+  if (up.error) {
+    console.error("[supabase] foto:", up.error);
+    if (/bucket/i.test(up.error.message)) throw new ApiError(RODAR_MIGRACAO, 500);
+    throw new ApiError("Não deu pra guardar a foto, tente de novo", 500);
+  }
+  return { url: db().storage.from("cardapio").getPublicUrl(path).data.publicUrl };
 }

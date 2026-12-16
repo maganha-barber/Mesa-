@@ -10,6 +10,9 @@ export interface Restaurant {
   address: string;
   hours: string;
   isDemo: boolean;
+  serviceFeePct: number; // taxa de serviço, em %, de 0 a 30
+  plan: "mesa" | "salao";
+  billing: "mensal" | "anual";
 }
 
 export interface Table {
@@ -53,6 +56,7 @@ export interface Order {
   lines: OrderLine[];
   totalCents: number;
   status: OrderStatus;
+  cancelReason: string; // aparece pro cliente quando a casa cancela
   createdAt: string;
 }
 
@@ -106,6 +110,42 @@ export interface MyRestaurant {
   name: string;
   role: "dono" | "equipe";
 }
+
+export const MOTIVOS_CANCELAMENTO = ["Acabou o ingrediente", "Pedido em dobro", "O cliente pediu pra cancelar", "A cozinha não vai conseguir fazer"];
+
+export interface LinhaConta { name: string; priceCents: number; qty: number; totalCents: number }
+export interface Conta {
+  linhas: LinhaConta[];
+  subtotalCents: number;
+  taxaPct: number;
+  taxaCents: number;
+  totalCents: number;
+  cancelados: Order[];
+}
+
+/** A conta da mesa: soma o que foi pedido (menos o cancelado), junta itens iguais e aplica a taxa de serviço. */
+export function contaDaMesa(orders: Order[], taxaPct: number): Conta {
+  const validos = orders.filter((o) => o.status !== "cancelado");
+  const mapa = new Map<string, LinhaConta>();
+  for (const o of [...validos].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) {
+    for (const l of o.lines) {
+      const k = `${l.itemId}|${l.priceCents}`;
+      const cur = mapa.get(k) ?? { name: l.name, priceCents: l.priceCents, qty: 0, totalCents: 0 };
+      cur.qty += l.qty;
+      cur.totalCents += l.qty * l.priceCents;
+      mapa.set(k, cur);
+    }
+  }
+  const subtotalCents = validos.reduce((s, o) => s + o.totalCents, 0);
+  const pct = Number.isFinite(taxaPct) ? Math.min(30, Math.max(0, taxaPct)) : 0;
+  const taxaCents = Math.round((subtotalCents * pct) / 100);
+  return {
+    linhas: [...mapa.values()], subtotalCents, taxaPct: pct, taxaCents, totalCents: subtotalCents + taxaCents,
+    cancelados: orders.filter((o) => o.status === "cancelado"),
+  };
+}
+
+export const pct = (n: number) => `${n.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
 
 export function brl(cents: number) {
   return (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });

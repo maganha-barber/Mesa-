@@ -1,6 +1,7 @@
 import "server-only";
 import { ApiError } from "./erros";
-import { slugify, tableToken, validateOrderLines, type RawLine } from "./regras";
+import type { Periodo, PlanoId } from "./planos";
+import { slugify, tableToken, validateOrderLines, type ItemInput, type RawLine } from "./regras";
 import type {
   Call, CallType, Category, MenuItem, MyRestaurant, Order, OrderStatus,
   PanelView, Restaurant, Table, TableView,
@@ -25,7 +26,7 @@ const uid = () => crypto.randomUUID();
 
 function seed(): Db {
   const r: Restaurant = { id: uid(), slug: "demo", name: "Cantina da Praça", tagline: "Massa fresca e chope gelado",
-    coverPhoto: "/fotos/lasanha.jpg", address: "Praça da Matriz, 41", hours: "Ter a dom · 11h30 às 23h", isDemo: true };
+    coverPhoto: "/fotos/lasanha.jpg", address: "Praça da Matriz, 41", hours: "Ter a dom · 11h30 às 23h", isDemo: true, serviceFeePct: 10, plan: "salao", billing: "mensal" };
   const tables: Table[] = Array.from({ length: 8 }, (_, i) => ({
     id: uid(), restaurantId: r.id, number: i + 1, token: `demo-${i + 1}`,
   }));
@@ -46,10 +47,10 @@ function seed(): Db {
       it(pratos, "Lasanha à bolonhesa", "Massa fresca, ragu de carne e queijo gratinado", 6290, "lasanha.jpg"),
       it(pratos, "Risoto de cogumelos", "Arbóreo, mix de cogumelos e grana padano", 6490, "risoto.jpg"),
       it(pratos, "Frango à parmegiana", "Com espaguete na manteiga e manjericão", 6990, "parmegiana.jpg"),
-      it(bebidas, "Água sem gás", "500 ml", 600, ""),
-      it(bebidas, "Água com gás", "500 ml", 650, ""),
-      it(bebidas, "Refrigerante lata", "Consulte os sabores", 790, ""),
-      it(bebidas, "Suco natural", "Laranja, limão ou abacaxi", 1190, ""),
+      it(bebidas, "Água sem gás", "500 ml", 600, "agua.png"),
+      it(bebidas, "Água com gás", "500 ml", 650, "agua-gas.webp"),
+      it(bebidas, "Refrigerante lata", "Consulte os sabores", 790, "refri.webp"),
+      it(bebidas, "Suco natural", "Laranja, limão ou abacaxi", 1190, "suco.png"),
       it(bebidas, "Chope Pilsen", "300 ml", 1290, "chope.jpg"),
       it(sobremesas, "Tiramisù", "Receita da nonna", 2490, "tiramisu.jpg"),
       it(sobremesas, "Petit gâteau", "Com sorvete de creme", 2790, "petit-gateau.jpg"),
@@ -107,6 +108,7 @@ export async function placeOrder(token: string, lines: RawLine[]): Promise<Order
     lines: built,
     totalCents: built.reduce((s, l) => s + l.priceCents * l.qty, 0),
     status: "recebido",
+    cancelReason: "",
     createdAt: new Date().toISOString(),
   };
   db.orders.push(order);
@@ -142,12 +144,17 @@ export async function getPanelView(slug: string): Promise<PanelView> {
   };
 }
 
-export async function setOrderStatus(slug: string, orderId: string, status: OrderStatus) {
+export async function setOrderStatus(slug: string, orderId: string, status: OrderStatus, reason = "") {
   const r = restaurantBySlug(slug);
   const o = db.orders.find((x) => x.id === orderId && x.restaurantId === r.id);
   if (!o) throw new ApiError("Pedido não encontrado", 404);
   if (!["recebido", "preparando", "pronto", "entregue", "cancelado"].includes(status)) throw new ApiError("Status inválido");
   o.status = status;
+  o.cancelReason = status === "cancelado" ? String(reason ?? "").trim().slice(0, 120) : "";
+}
+
+export async function setServiceFee(slug: string, value: number) {
+  restaurantBySlug(slug).serviceFeePct = value;
 }
 
 export async function resolveCall(slug: string, callId: string) {
@@ -182,13 +189,77 @@ export async function listMyRestaurants(userId: string): Promise<MyRestaurant[]>
     });
 }
 
-export async function createRestaurant(userId: string, name: string, tableCount: number): Promise<{ slug: string }> {
+export async function createRestaurant(userId: string, name: string, tableCount: number, plan: PlanoId = "mesa", billing: Periodo = "mensal"): Promise<{ slug: string }> {
   let slug = slugify(name);
   for (let n = 2; db.restaurants.some((r) => r.slug === slug); n++) slug = `${slugify(name)}-${n}`;
-  const r: Restaurant = { id: uid(), slug, name, tagline: "", coverPhoto: "", address: "", hours: "", isDemo: false };
+  const r: Restaurant = { id: uid(), slug, name, tagline: "", coverPhoto: "", address: "", hours: "", isDemo: false, serviceFeePct: 10, plan, billing };
   db.restaurants.push(r);
   db.members.push({ restaurantId: r.id, userId, role: "dono" });
   for (let i = 1; i <= tableCount; i++) db.tables.push({ id: uid(), restaurantId: r.id, number: i, token: tableToken() });
   ["Entradas", "Pratos", "Bebidas", "Sobremesas"].forEach((name, i) => db.categories.push({ id: uid(), restaurantId: r.id, name, position: i + 1 }));
   return { slug };
+}
+
+/* ───── Edição do cardápio ───── */
+
+function categoriaDaCasa(restaurantId: string, categoryId: string) {
+  const c = db.categories.find((x) => x.id === categoryId && x.restaurantId === restaurantId);
+  if (!c) throw new ApiError("Categoria não encontrada", 404);
+  return c;
+}
+
+export async function createCategory(slug: string, name: string) {
+  const r = restaurantBySlug(slug);
+  const cats = db.categories.filter((c) => c.restaurantId === r.id);
+  if (cats.length >= 30) throw new ApiError("Máximo de 30 categorias");
+  db.categories.push({ id: uid(), restaurantId: r.id, name, position: Math.max(0, ...cats.map((c) => c.position)) + 1 });
+}
+
+export async function renameCategory(slug: string, id: string, name: string) {
+  categoriaDaCasa(restaurantBySlug(slug).id, id).name = name;
+}
+
+export async function deleteCategory(slug: string, id: string) {
+  const r = restaurantBySlug(slug);
+  categoriaDaCasa(r.id, id);
+  if (db.items.some((i) => i.categoryId === id)) throw new ApiError("Tire ou mova os pratos dessa categoria antes de apagar");
+  db.categories = db.categories.filter((c) => c.id !== id);
+}
+
+export async function moveCategory(slug: string, id: string, dir: -1 | 1) {
+  const r = restaurantBySlug(slug);
+  const cats = db.categories.filter((c) => c.restaurantId === r.id).sort((a, b) => a.position - b.position);
+  const i = cats.findIndex((c) => c.id === id);
+  if (i < 0) throw new ApiError("Categoria não encontrada", 404);
+  const j = i + dir;
+  if (j < 0 || j >= cats.length) return;
+  [cats[i], cats[j]] = [cats[j], cats[i]];
+  cats.forEach((c, k) => { c.position = k + 1; });
+}
+
+export async function createItem(slug: string, input: ItemInput) {
+  const r = restaurantBySlug(slug);
+  categoriaDaCasa(r.id, input.categoryId);
+  if (db.items.filter((i) => i.restaurantId === r.id).length >= 400) throw new ApiError("Máximo de 400 pratos");
+  db.items.push({ id: uid(), restaurantId: r.id, ...input, available: true });
+}
+
+export async function updateItem(slug: string, id: string, input: ItemInput) {
+  const r = restaurantBySlug(slug);
+  categoriaDaCasa(r.id, input.categoryId);
+  const it = db.items.find((x) => x.id === id && x.restaurantId === r.id);
+  if (!it) throw new ApiError("Prato não encontrado", 404);
+  Object.assign(it, input);
+}
+
+export async function deleteItem(slug: string, id: string) {
+  const r = restaurantBySlug(slug);
+  const before = db.items.length;
+  db.items = db.items.filter((x) => !(x.id === id && x.restaurantId === r.id));
+  if (db.items.length === before) throw new ApiError("Prato não encontrado", 404);
+}
+
+export async function uploadPhoto(...args: [slug: string, bytes: Uint8Array, type: string]): Promise<{ url: string }> {
+  void args;
+  throw new ApiError("Foto só funciona com o Supabase ligado");
 }

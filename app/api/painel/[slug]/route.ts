@@ -1,6 +1,12 @@
 import { requirePanelAccess } from "@/lib/auth";
 import { handle } from "@/lib/http";
-import { ApiError, getPanelView, resolveCall, setItemAvailable, setOrderStatus } from "@/lib/store";
+import { validCategoryName, validItemInput, validServiceFee } from "@/lib/regras";
+import {
+  ApiError, createCategory, createItem, deleteCategory, deleteItem, getPanelView, moveCategory, renameCategory,
+  resolveCall, setItemAvailable, setOrderStatus, setServiceFee, updateItem,
+} from "@/lib/store";
+
+const EDITA_CASA = new Set(["categoryCreate", "categoryRename", "categoryDelete", "categoryMove", "itemCreate", "itemUpdate", "itemDelete", "serviceFee"]);
 
 type Ctx = { params: Promise<{ slug: string }> };
 
@@ -15,15 +21,33 @@ export async function GET(_req: Request, { params }: Ctx) {
 export async function POST(req: Request, { params }: Ctx) {
   const { slug } = await params;
   return handle(async () => {
-    await requirePanelAccess(slug);
+    const acesso = await requirePanelAccess(slug);
     const body = await req.json().catch(() => ({}));
+    // O exemplo é aberto pra qualquer um testar pedidos, mas o cardápio e a taxa dele não mudam.
+    if (acesso.isDemo && EDITA_CASA.has(String(body.action))) throw new ApiError("No restaurante de exemplo o cardápio não muda. Crie a sua casa pra editar.", 403);
     switch (body.action) {
       case "orderStatus":
-        return setOrderStatus(slug, String(body.orderId), body.status);
+        return setOrderStatus(slug, String(body.orderId), body.status, String(body.reason ?? ""));
       case "resolveCall":
         return resolveCall(slug, String(body.callId));
       case "itemAvailable":
         return setItemAvailable(slug, String(body.itemId), !!body.available);
+      case "categoryCreate":
+        return createCategory(slug, validCategoryName(body.name));
+      case "categoryRename":
+        return renameCategory(slug, String(body.id), validCategoryName(body.name));
+      case "categoryDelete":
+        return deleteCategory(slug, String(body.id));
+      case "categoryMove":
+        return moveCategory(slug, String(body.id), body.dir === -1 ? -1 : 1);
+      case "itemCreate":
+        return createItem(slug, validItemInput(body.item ?? {}));
+      case "itemUpdate":
+        return updateItem(slug, String(body.id), validItemInput(body.item ?? {}));
+      case "itemDelete":
+        return deleteItem(slug, String(body.id));
+      case "serviceFee":
+        return setServiceFee(slug, validServiceFee(body.value));
       default:
         throw new ApiError("Ação desconhecida");
     }

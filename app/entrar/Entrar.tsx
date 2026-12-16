@@ -3,7 +3,11 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState } from "react";
 import { Acento, Logo } from "@/components/Marca";
+import { TabletHero } from "@/components/landing/TabletHero";
+import { AcentoReticula, Grao, Manchas } from "@/components/landing/Decor";
 import { supabaseBrowser, supabaseLigado } from "@/lib/supabaseBrowser";
+import { EscolhaPeriodo, EscolhaPlano } from "@/components/Planos";
+import { CHAVE_PLANO, lerPlanoSalvo, type Periodo, type PlanoId } from "@/lib/planos";
 
 type Modo = "entrar" | "criar" | "esqueci";
 
@@ -23,7 +27,17 @@ export default function Entrar() {
     return v.startsWith("/") && !v.startsWith("//") ? v : "/painel";
   })();
 
-  const [modo, setModo] = useState<Modo>("entrar");
+  const [modo, setModo] = useState<Modo>(params.get("modo") === "criar" ? "criar" : "entrar");
+  // Plano: vem do link da landing (?plano=salao&periodo=anual) ou do que já foi escolhido neste aparelho.
+  const [escolha, setEscolha] = useState(() => {
+    const salvo = typeof window === "undefined" ? { plano: "mesa" as PlanoId, periodo: "mensal" as Periodo } : lerPlanoSalvo();
+    const pl = params.get("plano"), pe = params.get("periodo");
+    return { plano: pl === "salao" || pl === "mesa" ? pl : salvo.plano, periodo: pe === "anual" || pe === "mensal" ? pe : salvo.periodo };
+  });
+  function escolher(novo: { plano: PlanoId; periodo: Periodo }) {
+    setEscolha(novo);
+    localStorage.setItem(CHAVE_PLANO, JSON.stringify(novo));
+  }
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [erro, setErro] = useState<string | null>(params.get("erro") === "link" ? "Esse link expirou. Peça outro." : null);
@@ -66,33 +80,23 @@ export default function Entrar() {
 
   return (
     <main className="grid flex-1 bg-jabuticaba text-white lg:grid-cols-2">
-      {/* O que chega no painel: o motivo de entrar */}
-      <div aria-hidden className="relative hidden overflow-hidden bg-manga text-jabuticaba lg:flex lg:flex-col lg:justify-center lg:px-16">
-        <Acento className="absolute -right-24 -top-10 w-[620px] text-[#ffc233]" />
-        <div className="relative w-full max-w-md space-y-4">
-          <div className="rounded-[18px] bg-white p-5">
-            <div className="flex items-center justify-between">
-              <span className="flex items-center gap-2 font-display text-2xl font-extrabold"><Acento className="w-6 text-manga-escura" /> Mesa 7</span>
-              <span className="text-base">agora</span>
-            </div>
-            <p className="mt-2 text-lg"><b className="font-display">2×</b> Chope Pilsen · <b className="font-display">1×</b> Bruschetta</p>
-          </div>
-          <div className="ml-10 rounded-[18px] bg-goiabada p-5 text-white">
-            <span className="flex items-center gap-3 font-display text-2xl font-extrabold"><Acento className="w-7 animate-aceno text-manga" /> Mesa 3 chamou</span>
-            <p className="mt-1 text-lg text-white/85">esperando há 40 s</p>
-          </div>
-          <div className="rounded-[18px] bg-jabuticaba p-5 text-white">
-            <span className="font-display text-2xl font-extrabold">Lasanha pronta</span>
-            <p className="mt-1 text-lg text-white/85">levar na mesa 12</p>
-          </div>
+      {/* A identidade da landing: grão, manchas, retícula de acentos e o tablet com o cardápio */}
+      <div aria-hidden className="relative isolate hidden overflow-hidden bg-[#2c0d24] lg:flex lg:flex-col lg:justify-center lg:px-12 xl:px-16">
+        <Manchas variante="abertura" />
+        <AcentoReticula className="-left-[8vw] top-[6%] h-[46vh] w-[40vw] opacity-70" />
+        <Grao />
+        <div className="relative z-[2] [zoom:0.78] xl:[zoom:0.88]">
+          <TabletHero />
         </div>
-        <p className="relative mt-12 max-w-md font-display text-4xl font-extrabold leading-[1] tracking-[-0.03em]">Tudo que as mesas pedem, numa tela só.</p>
+        <p className="relative z-[2] mt-14 max-w-md font-display text-4xl font-extrabold leading-[1] tracking-[-0.03em] text-white">
+          Tudo que as mesas pedem, numa tela só.
+        </p>
       </div>
 
       <div className="flex flex-col px-6 py-8 md:px-14">
         <Link href="/" aria-label="Início"><Logo className="text-4xl" /></Link>
 
-        <div className="my-auto w-full max-w-md py-12">
+        <div className={`my-auto w-full py-12 ${modo === "criar" ? "max-w-xl" : "max-w-md"}`}>
           <h1 className="font-display text-[clamp(2.2rem,5vw,3.2rem)] font-extrabold leading-[1] tracking-[-0.03em]">
             {modo === "entrar" ? "Abrir o painel da casa" : modo === "criar" ? "Criar a conta da casa" : "Esqueci a senha"}
           </h1>
@@ -111,6 +115,16 @@ export default function Entrar() {
             </div>
           ) : (
             <form onSubmit={enviar} className="mt-8 space-y-4">
+              {modo === "criar" && (
+                <fieldset className="mb-6">
+                  <legend className="mb-3 flex w-full flex-wrap items-center justify-between gap-3 text-base font-semibold">
+                    Escolha o plano
+                    <EscolhaPeriodo escuro periodo={escolha.periodo} onChange={(periodo) => escolher({ ...escolha, periodo })} />
+                  </legend>
+                  <EscolhaPlano escuro plano={escolha.plano} periodo={escolha.periodo} onChange={(plano) => escolher({ ...escolha, plano })} />
+                  <p className="mt-2 text-sm text-white/70">Dá pra trocar depois. A cobrança só começa quando a casa estiver no ar.</p>
+                </fieldset>
+              )}
               <label className="block text-base font-semibold">
                 E-mail
                 <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)}

@@ -3,11 +3,11 @@ import Image from "next/image";
 import { FotoPrato } from "@/components/FotoPrato";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Minus, Plus, Receipt, Search, ShoppingBag } from "lucide-react";
+import { Check, Minus, Plus, Receipt, Search, ShoppingBag, X } from "lucide-react";
 import { Sheet } from "@/components/Sheet";
 import { Acento } from "@/components/Marca";
 import { api, usePolling } from "@/lib/client";
-import { brl, STATUS_LABEL, type CallType, type MenuItem, type Order, type TableView } from "@/lib/types";
+import { brl, contaDaMesa, pct, STATUS_LABEL, type CallType, type MenuItem, type Order, type TableView } from "@/lib/types";
 
 type CartLine = { itemId: string; qty: number; note: string };
 
@@ -59,7 +59,21 @@ export default function MesaPage() {
   const cartValid = cart.filter((l) => itemsById.get(l.itemId)?.available);
   const cartCount = cartValid.reduce((s, l) => s + l.qty, 0);
   const cartTotal = cartValid.reduce((s, l) => s + (itemsById.get(l.itemId)?.priceCents ?? 0) * l.qty, 0);
-  const tableTotal = data?.orders.filter((o) => o.status !== "cancelado").reduce((s, o) => s + o.totalCents, 0) ?? 0;
+  const conta = contaDaMesa(data?.orders ?? [], data?.restaurant.serviceFeePct ?? 0);
+  const tableTotal = conta.totalCents;
+
+  // Pedido cancelado pela casa: avisa até o cliente apertar "Entendi" (guardado no aparelho).
+  const vistosKey = `mesai:cancelados-vistos:${token}`;
+  const [vistos, setVistos] = useState<string[]>(() => {
+    if (typeof window === "undefined") return [];
+    try { return JSON.parse(localStorage.getItem(vistosKey) ?? "[]"); } catch { return []; }
+  });
+  const canceladosNovos = conta.cancelados.filter((o) => !vistos.includes(o.id));
+  function entendi() {
+    const ids = [...vistos, ...canceladosNovos.map((o) => o.id)].slice(-50);
+    setVistos(ids);
+    localStorage.setItem(vistosKey, JSON.stringify(ids));
+  }
   const activeOrders = data?.orders.filter((o) => o.status !== "entregue" && o.status !== "cancelado") ?? [];
   const prontos = activeOrders.filter((o) => o.status === "pronto").length;
 
@@ -128,10 +142,10 @@ export default function MesaPage() {
     </button>
   );
   const botaoConta = (extra = "") => (
-    <button onClick={() => call("conta")} disabled={billCalled || data.orders.length === 0} aria-label="Pedir a conta"
+    <button onClick={() => setOrdersOpen(true)} disabled={data.orders.length === 0} aria-label="Ver a conta"
       className={`flex items-center justify-center gap-2 rounded-[12px] px-3 py-3 font-display text-base font-bold transition active:scale-95 disabled:opacity-40 md:px-5 md:text-lg ${billCalled ? "bg-goiabada text-white" : "bg-white text-jabuticaba hover:bg-loucca-2"} ${extra}`}>
       {billCalled ? <Check className="size-5" /> : <Receipt className="size-5" />}
-      <span className="hidden sm:inline">{billCalled ? "Conta pedida" : "Pedir a conta"}</span>
+      <span className="hidden sm:inline">{billCalled ? "Conta pedida" : "Ver a conta"}</span>
     </button>
   );
   const botaoPedido = (extra = "") => (
@@ -146,7 +160,7 @@ export default function MesaPage() {
   );
 
   return (
-    <main className="flex-1 pb-32 lg:flex lg:h-svh lg:flex-col lg:overflow-hidden lg:pb-0">
+    <main className="flex-1 pb-32 lg:flex lg:h-svh lg:min-h-0 lg:flex-none lg:flex-col lg:overflow-hidden lg:pb-0">
       {/* Tablet: barra de cima com a casa, a mesa, a busca e as ações */}
       <header className="hidden shrink-0 items-center gap-4 bg-jabuticaba px-5 py-3.5 text-white lg:flex">
         <div className="min-w-0">
@@ -209,6 +223,22 @@ export default function MesaPage() {
         </nav>
 
         <div className="lg:min-h-0 lg:overflow-y-auto lg:pb-10">
+          {canceladosNovos.length > 0 && (
+            <div role="alert" className="mx-auto mt-3 max-w-6xl px-4 md:px-8 lg:mt-5 lg:px-6">
+              <div className="flex flex-wrap items-center gap-4 rounded-[16px] bg-goiabada px-5 py-4 text-white">
+                <X className="size-7 shrink-0 rounded-full bg-white/20 p-1" strokeWidth={3} />
+                <div className="min-w-0 flex-1">
+                  {canceladosNovos.map((o) => (
+                    <p key={o.id} className="text-base md:text-lg">
+                      <b className="font-display">Pedido das {hora(o.createdAt)} cancelado pela casa</b>
+                      {o.cancelReason ? `: ${o.cancelReason}.` : "."} {o.lines.map((l) => `${l.qty}× ${l.name}`).join(", ")} não entra na conta.
+                    </p>
+                  ))}
+                </div>
+                <button onClick={entendi} className="rounded-[12px] bg-white px-4 py-2.5 font-display font-bold text-goiabada transition hover:bg-loucca active:scale-95">Entendi</button>
+              </div>
+            </div>
+          )}
           {data.orders.length > 0 && (
             <div className="mx-auto mt-3 max-w-6xl px-4 md:px-8 lg:mt-5 lg:px-6">
               <button onClick={() => setOrdersOpen(true)}
@@ -219,7 +249,7 @@ export default function MesaPage() {
                     ? `${prontos} pedido${prontos > 1 ? "s" : ""} pronto${prontos > 1 ? "s" : ""}, já vai pra mesa`
                     : activeOrders.length > 0
                       ? `${activeOrders.length} pedido${activeOrders.length > 1 ? "s" : ""} · ${STATUS_LABEL[activeOrders[0].status].toLowerCase()}`
-                      : "Tudo entregue · ver pedidos"}
+                      : "Tudo entregue · ver a conta"}
                 </span>
                 <span className="preco shrink-0 text-lg font-bold">{brl(tableTotal)}</span>
               </button>
@@ -328,18 +358,50 @@ export default function MesaPage() {
         </button>
       </Sheet>
 
-      <Sheet open={ordersOpen} onClose={() => setOrdersOpen(false)} title={`Mesa ${data.table.number}`}>
-        <ul className="space-y-3">
+      <Sheet open={ordersOpen} onClose={() => setOrdersOpen(false)} title={`Conta da mesa ${data.table.number}`}>
+        {/* a conta: tudo que foi pedido, somado, com a taxa à parte */}
+        <section className="rounded-[16px] bg-white p-5">
+          {conta.linhas.length === 0 ? (
+            <p className="text-lg text-tinta-2">Nada na conta ainda.</p>
+          ) : (
+            <ul className="space-y-2 text-lg">
+              {conta.linhas.map((l) => (
+                <li key={`${l.name}-${l.priceCents}`} className="flex items-baseline gap-3">
+                  <span className="preco w-9 shrink-0 font-bold">{l.qty}×</span>
+                  <span className="min-w-0 flex-1">{l.name}<span className="preco ml-2 text-sm text-tinta-2">{brl(l.priceCents)}</span></span>
+                  <span className="preco font-bold">{brl(l.totalCents)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <dl className="mt-4 space-y-1.5 border-t-2 border-dashed border-loucca-3 pt-4 text-lg">
+            <div className="flex justify-between"><dt>Subtotal</dt><dd className="preco font-bold">{brl(conta.subtotalCents)}</dd></div>
+            {conta.taxaPct > 0 && (
+              <div className="flex justify-between"><dt>Taxa de serviço ({pct(conta.taxaPct)})</dt><dd className="preco font-bold">{brl(conta.taxaCents)}</dd></div>
+            )}
+          </dl>
+          <div className="mt-3 flex items-center justify-between rounded-[12px] bg-jabuticaba px-4 py-3.5 text-white">
+            <span className="font-display text-xl font-bold">Total</span>
+            <span className="preco text-3xl font-extrabold">{brl(conta.totalCents)}</span>
+          </div>
+          {conta.taxaPct > 0 && <p className="mt-2 text-sm text-tinta-2">A taxa de serviço é opcional. Se não quiser pagar, é só avisar o garçom.</p>}
+        </section>
+
+        <button onClick={() => call("conta")} disabled={billCalled || conta.linhas.length === 0}
+          className={`mt-4 flex w-full items-center justify-center gap-2.5 rounded-[12px] px-5 py-4 font-display text-lg font-bold transition active:scale-[0.99] disabled:cursor-default ${billCalled ? "bg-goiabada text-white" : "bg-manga text-jabuticaba hover:bg-[#ffbd26] disabled:opacity-50"}`}>
+          {billCalled ? <><Acento className="w-6 animate-aceno text-manga" /> Conta pedida, o garçom já vem</> : <><Receipt className="size-5" /> Pedir a conta ao garçom</>}
+        </button>
+
+        <h3 className="mt-8 font-display text-xl font-extrabold">Pedidos da mesa</h3>
+        <ul className="mt-3 space-y-3">
           {data.orders.map((o) => <PedidoCard key={o.id} o={o} />)}
         </ul>
-        <div className="mt-4 flex items-center justify-between rounded-[16px] bg-jabuticaba px-5 py-4 text-white">
-          <span className="font-display text-lg font-bold">Total da mesa</span>
-          <span className="preco text-2xl font-bold">{brl(tableTotal)}</span>
-        </div>
       </Sheet>
     </main>
   );
 }
+
+const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
 function PedidoCard({ o }: { o: Order }) {
   const step = ETAPAS.indexOf(o.status as (typeof ETAPAS)[number]);
@@ -348,7 +410,7 @@ function PedidoCard({ o }: { o: Order }) {
     <li className="rounded-[16px] bg-white p-4">
       <div className="flex items-center justify-between">
         <span className="text-sm text-tinta-2">
-          Pedido das {new Date(o.createdAt).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
+          Pedido das {hora(o.createdAt)}
         </span>
         <span className={`flex items-center gap-1.5 font-display text-base font-bold ${o.status === "cancelado" ? "text-tinta-2 line-through" : pronto ? "text-goiabada" : "text-jabuticaba"}`}>
           {pronto && <Acento className="w-5 animate-aceno text-manga" />}
@@ -363,7 +425,12 @@ function PedidoCard({ o }: { o: Order }) {
       <ul className="mt-3 text-base">
         {o.lines.map((l, i) => <li key={i}>{l.qty}× {l.name}{l.note && <span className="text-tinta-2"> ({l.note})</span>}</li>)}
       </ul>
-      <div className="preco mt-2 text-right text-lg font-bold">{brl(o.totalCents)}</div>
+      {o.status === "cancelado" && (
+        <p className="mt-2 rounded-[10px] bg-[#f7dde4] px-3 py-2 text-base text-goiabada">
+          <b>Cancelado pela casa</b>{o.cancelReason ? `: ${o.cancelReason}` : ""}. Não entra na conta.
+        </p>
+      )}
+      <div className={`preco mt-2 text-right text-lg font-bold ${o.status === "cancelado" ? "text-tinta-2 line-through" : ""}`}>{brl(o.totalCents)}</div>
     </li>
   );
 }

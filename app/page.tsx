@@ -7,8 +7,8 @@ import { Navbar } from "@/components/landing/Navbar";
 import { SmoothScroll } from "@/components/landing/SmoothScroll";
 import { ScrollFx } from "@/components/landing/ScrollFx";
 import { Botao } from "@/components/landing/Botao";
+import { Precos } from "@/components/landing/Precos";
 import { AcentoReticula, Cruzes, Grao, Manchas, Pixels } from "@/components/landing/Decor";
-import creditos from "@/public/fotos/credits.json";
 
 const atraso = (ms: number) => ({ "--atraso": `${ms}ms` }) as React.CSSProperties;
 const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://mesa-seven-theta.vercel.app";
@@ -38,7 +38,7 @@ export default async function Home() {
       {/* Abertura: a pergunta e o tablet na mesa */}
       <section className="relative isolate overflow-hidden pt-[72px]">
         <Manchas variante="abertura" />
-        <AcentoReticula className="-left-[12vw] top-[8%] h-[70vh] w-[64vw] opacity-80" />
+        <AcentoReticula className="-right-[8vw] bottom-[4%] hidden h-[64vh] w-[52vw] opacity-60 lg:block" />
         <Grao />
         <Cruzes />
         <div className="relative z-[2] mx-auto grid min-h-[calc(100svh-72px)] max-w-7xl items-center gap-14 px-5 pb-20 pt-10 md:px-8 lg:grid-cols-[1fr_1.05fr] lg:pb-24">
@@ -114,8 +114,8 @@ export default async function Home() {
 
           <div className="mt-16 grid gap-14 md:grid-cols-3 md:gap-8">
             <div data-entra>
-              <div className="relative flex aspect-[4/5] items-center justify-center rounded-[24px] bg-manga p-8">
-                <Pixels variante="a" tam={12} cor="bg-jabuticaba" className="absolute -right-3 -top-3" />
+              <div className="relative flex aspect-[4/5] items-center justify-center bg-manga p-8">
+                <Pixels variante="escada" tam={26} cor="bg-white" className="absolute -right-[26px] -top-[26px]" />
                 <div className="w-[78%] rotate-[-3deg] rounded-[18px] bg-white p-6 text-center text-jabuticaba shadow-[0_24px_50px_-24px_rgba(58,18,48,0.6)] transition duration-500 hover:rotate-0">
                   <Logo className="text-2xl" />
                   <div className="mx-auto mt-4 w-[78%] [&>svg]:h-auto [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: qr }} />
@@ -128,8 +128,8 @@ export default async function Home() {
             </div>
 
             <div data-entra style={atraso(90)}>
-              <div className="relative flex aspect-[4/5] flex-col justify-center gap-3 rounded-[24px] bg-loucca p-6 text-jabuticaba md:p-7">
-                <Pixels variante="b" tam={12} cor="bg-goiabada" className="absolute -bottom-3 -left-3" />
+              <div className="relative flex aspect-[4/5] flex-col justify-center gap-3 bg-loucca p-6 text-jabuticaba md:p-7">
+                <Pixels variante="degrau" tam={26} cor="bg-manga" className="absolute -bottom-[26px] -left-[26px] rotate-180" />
                 <div className="rounded-[16px] bg-[#fff3d6] p-5">
                   <div className="flex items-center justify-between">
                     <span className="flex items-center gap-2 font-display text-2xl font-extrabold"><Acento className="w-6 text-manga-escura" /> Mesa 4</span>
@@ -152,8 +152,8 @@ export default async function Home() {
             </div>
 
             <div data-entra style={atraso(180)}>
-              <div className="relative flex aspect-[4/5] flex-col justify-center gap-3 rounded-[24px] bg-goiabada p-6 md:p-7">
-                <Pixels variante="c" tam={12} cor="bg-manga" className="absolute -right-3 -top-3" />
+              <div className="relative flex aspect-[4/5] flex-col justify-center gap-3 bg-goiabada p-6 md:p-7">
+                <Pixels variante="quebra" tam={26} cor="bg-manga" className="absolute -left-[26px] -top-[26px]" espelhar />
                 <div className="animate-pulso rounded-[16px] bg-jabuticaba p-5">
                   <div className="flex items-center gap-3">
                     <Acento className="w-8 animate-aceno text-manga" />
@@ -212,11 +212,13 @@ export default async function Home() {
           <div className="mt-14 grid auto-rows-[200px] grid-cols-2 gap-3 md:auto-rows-[260px] md:grid-cols-12 md:gap-4">
             {VITRINE.map((p, i) => (
               <figure key={p.nome} data-entra style={atraso(i * 70)} className={`group relative ${p.classe}`}>
-                <div className="relative h-full overflow-hidden rounded-[20px] bg-jabuticaba-2">
+                <div className="relative h-full overflow-hidden bg-jabuticaba-2">
                   <Image src={p.foto} alt={p.nome} fill sizes="(min-width: 768px) 50vw, 100vw" className="object-cover transition duration-700 group-hover:scale-105" />
                 </div>
-                {i % 2 === 0 && <Pixels variante={i === 0 ? "a" : "c"} tam={i === 0 ? 16 : 11} cor="bg-manga" className="absolute -right-3 -top-3 z-[1]" />}
-                <figcaption className="absolute inset-x-3 bottom-3 flex items-center justify-between gap-3 rounded-[12px] bg-white px-3.5 py-2.5 text-jabuticaba">
+                {i === 0 && <Pixels variante="escada" tam={32} cor="bg-manga" className="absolute -left-[32px] -top-[32px] z-[1] max-md:hidden" espelhar />}
+                {i === 2 && <Pixels variante="ponta" tam={24} cor="bg-white" className="absolute -right-[24px] -top-[24px] z-[1] max-md:hidden" />}
+                {i === 4 && <Pixels variante="degrau" tam={24} cor="bg-manga" className="absolute -bottom-[24px] -right-[24px] z-[1] rotate-90 max-md:hidden" />}
+                <figcaption className="absolute inset-x-3 bottom-3 flex items-center justify-between gap-3 bg-white px-3.5 py-2.5 text-jabuticaba">
                   <span className="truncate font-display text-base font-bold md:text-lg">{p.nome}</span>
                   <span className="preco shrink-0 text-base font-bold md:text-lg">{p.preco}</span>
                 </figcaption>
@@ -226,36 +228,8 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* Preço: dois planos, dois campos de cor */}
-      <section id="preco" className="grid md:grid-cols-12">
-        <div className="relative isolate flex min-h-[72svh] flex-col overflow-hidden bg-manga p-8 text-jabuticaba md:col-span-7 md:p-14">
-          <Grao suave />
-          <h2 data-entra className="relative font-display text-[clamp(2.6rem,5vw,4.5rem)] font-extrabold leading-none tracking-[-0.03em]">Mesa</h2>
-          <p data-entra style={atraso(80)} className="relative mt-4 max-w-md text-lg md:text-xl">
-            Até 15 mesas. Cardápio no tablet e no QR, painel da cozinha, chamar garçom e pedir a conta. Plaquinhas prontas pra imprimir.
-          </p>
-          <div className="relative mt-auto flex flex-wrap items-end justify-between gap-6 pt-12">
-            <p className="preco text-[clamp(4rem,9vw,8rem)] font-extrabold leading-none tracking-[-0.04em]">
-              R$ 149<span className="ml-2 font-sans text-xl font-semibold tracking-normal">por mês</span>
-            </p>
-            <Botao href="/entrar" cor="escuro">Criar a conta</Botao>
-          </div>
-        </div>
-        <div className="relative isolate flex min-h-[72svh] flex-col overflow-hidden bg-[#2c0d24] p-8 text-white md:col-span-5 md:p-14">
-          <Manchas variante="direita" />
-          <Grao suave />
-          <h2 data-entra className="relative font-display text-[clamp(2.6rem,5vw,4.5rem)] font-extrabold leading-none tracking-[-0.03em]">Salão</h2>
-          <p data-entra style={atraso(80)} className="relative mt-4 max-w-md text-lg md:text-xl">
-            Mesas sem limite, tablets fixos em modo quiosque e mais de uma tela na cozinha. Pra casa cheia de sexta a domingo.
-          </p>
-          <div className="relative mt-auto flex flex-wrap items-end justify-between gap-6 pt-12">
-            <p className="preco text-[clamp(3.4rem,6.5vw,6rem)] font-extrabold leading-none tracking-[-0.04em]">
-              R$ 249<span className="ml-2 font-sans text-xl font-semibold tracking-normal">por mês</span>
-            </p>
-            <Botao href="#ao-vivo">Ver funcionando</Botao>
-          </div>
-        </div>
-      </section>
+      {/* Preço: dois planos, mensal ou anual */}
+      <Precos />
 
       <footer className="relative isolate overflow-hidden px-5 pb-8 pt-28 md:px-8">
         <Manchas variante="baixo" />
@@ -263,7 +237,7 @@ export default async function Home() {
         <div className="relative z-[2] mx-auto max-w-7xl">
           <div className="grid gap-8 md:grid-cols-[1fr_auto] md:items-end">
             <h2 data-entra className={`${titulo} max-w-2xl`}>Em uma tarde a sua casa está no ar.</h2>
-            <div data-entra style={atraso(80)}><Botao href="/entrar">Quero no meu restaurante</Botao></div>
+            <div data-entra style={atraso(80)}><Botao href="/entrar?modo=criar">Quero no meu restaurante</Botao></div>
           </div>
           <Logo className="mt-20 text-[clamp(4.5rem,24vw,21rem)]" />
           <div className="mt-8 grid gap-4 text-base md:grid-cols-[1fr_auto_1fr] md:items-center">
@@ -273,17 +247,8 @@ export default async function Home() {
               <a href="#preco" className="link-linha hover:text-manga">Preço</a>
               <a href="/entrar" className="link-linha hover:text-manga">Entrar</a>
             </span>
-            <span className="text-white/80 md:text-right">© 2026 Mesaí</span>
+            <span className="text-white/80 md:text-right">© 2026 Mesaí · <a href="/creditos" className="link-linha hover:text-white">Créditos das fotos</a></span>
           </div>
-          <p className="mt-10 text-sm leading-relaxed text-white/60">
-            Fotos dos pratos de exemplo, com licença aberta:{" "}
-            {creditos.map((c: { title: string; creator?: string | null; license?: string; page: string }, i: number) => (
-              <span key={i}>
-                <a href={c.page} className="underline decoration-white/30 hover:text-white" target="_blank" rel="noreferrer">{c.title}</a>
-                {c.creator ? ` por ${c.creator}` : ""}{c.license ? `, ${c.license}` : ""}{i < creditos.length - 1 ? "; " : "."}
-              </span>
-            ))}
-          </p>
         </div>
       </footer>
     </main>
