@@ -30,7 +30,7 @@
 }
 
 html { -webkit-text-size-adjust: 100%; }
-body { background: var(--color-loucca); color: var(--color-tinta); }
+body { background: var(--color-loucca); color: var(--color-tinta); overflow-x: clip; } /* nada arrasta a página pro lado no iPhone; "clip" não quebra o sticky */
 /* Telas escuras (home, entrar, casas, créditos…): o fundo da página também é jabuticaba.
    O Safari do iPhone pinta as barras de cima e de baixo e o "puxar além do fim" com essa cor. */
 /* Só a página à vista: o Next guarda a página anterior escondida (display: none) e ela não pode pintar a atual. */

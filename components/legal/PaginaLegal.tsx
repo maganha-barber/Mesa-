@@ -11,7 +11,7 @@ export function PaginaLegal({ titulo, outro, resumo, secoes, children }: {
   children: React.ReactNode;
 }) {
   return (
-    <main className="flex-1 bg-loucca text-jabuticaba">
+    <main className="flex-1 overflow-x-clip bg-loucca text-jabuticaba">
       <header className="bg-jabuticaba px-5 py-5 text-white md:px-8">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
           <Link href="/" aria-label="Voltar ao início"><Logo className="text-3xl" /></Link>
@@ -68,19 +68,36 @@ export function L({ itens }: { itens: React.ReactNode[] }) {
   );
 }
 
-/** Tabela de duas ou três colunas (dados x finalidade x base legal). */
+/**
+ * Tabela de duas ou três colunas (dados x finalidade x base legal).
+ * No celular vira uma ficha por linha (nada rola pro lado); do tablet pra cima, tabela normal.
+ */
 export function T({ cab, linhas }: { cab: string[]; linhas: React.ReactNode[][] }) {
   return (
-    <div className="overflow-x-auto rounded-[16px] bg-white">
-      <table className="w-full min-w-[520px] text-left text-base">
-        <thead className="bg-loucca-2"><tr>{cab.map((c) => <th key={c} className="px-4 py-3 font-display font-bold">{c}</th>)}</tr></thead>
-        <tbody>
-          {linhas.map((l, i) => (
-            <tr key={i} className="align-top odd:bg-white even:bg-loucca/60">{l.map((c, k) => <td key={k} className="px-4 py-3">{c}</td>)}</tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <>
+      <div className="space-y-2 sm:hidden">
+        {linhas.map((l, i) => (
+          <dl key={i} className="rounded-[14px] bg-white p-4 text-base">
+            {l.map((c, k) => (
+              <div key={k} className={k ? "mt-2.5" : ""}>
+                <dt className="font-display text-sm font-bold text-tinta-2">{cab[k]}</dt>
+                <dd className={k ? "" : "font-display text-lg font-bold leading-tight"}>{c}</dd>
+              </div>
+            ))}
+          </dl>
+        ))}
+      </div>
+      <div className="hidden overflow-hidden rounded-[16px] bg-white sm:block">
+        <table className="w-full text-left text-base">
+          <thead className="bg-loucca-2"><tr>{cab.map((c) => <th key={c} className="px-4 py-3 font-display font-bold">{c}</th>)}</tr></thead>
+          <tbody>
+            {linhas.map((l, i) => (
+              <tr key={i} className="align-top odd:bg-white even:bg-loucca/60">{l.map((c, k) => <td key={k} className="px-4 py-3">{c}</td>)}</tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
