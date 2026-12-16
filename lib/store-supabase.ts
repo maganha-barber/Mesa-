@@ -8,7 +8,7 @@ import { cupomAte, type Cupom, type Periodo, type PlanoId } from "./planos";
 import type {
   Call, CallType, Category, MenuItem, MyRestaurant, Order, OrderStatus, PanelView, Restaurant, Table, TableView,
 } from "./types";
-import { inicioSessao } from "./types";
+import { casaPraMesa, inicioSessao, PEDIDOS_POR_MINUTO } from "./types";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const db = () => supabaseAdmin();
@@ -75,7 +75,7 @@ export async function getTableView(token: string): Promise<TableView> {
     db().from("calls").select("*").eq("table_id", table.id).is("resolved_at", null),
   ]);
   return {
-    restaurant, table, ...menu,
+    restaurant: casaPraMesa(restaurant), table, ...menu,
     orders: check(orders, "pedidos da mesa").map(toOrder),
     openCalls: check(calls, "chamados da mesa").map(toCall),
   };
@@ -88,6 +88,9 @@ export async function placeOrder(token: string, lines: RawLine[]): Promise<Order
     ? check(await db().from("items").select("*").eq("restaurant_id", restaurant.id).in("id", ids), "itens do pedido").map(toItem)
     : [];
   const built = validateOrderLines(lines, menu);
+  const umMinuto = new Date(Date.now() - 60_000).toISOString();
+  const recentes = await db().from("orders").select("id", { count: "exact", head: true }).eq("table_id", table.id).gte("created_at", umMinuto);
+  if ((recentes.count ?? 0) >= PEDIDOS_POR_MINUTO) throw new ApiError("Muitos pedidos seguidos. Espere um minutinho e mande de novo.", 429);
   const row = check(await db().from("orders").insert({
     restaurant_id: restaurant.id, table_id: table.id, table_number: table.number, lines: built,
     total_cents: built.reduce((s, l) => s + l.priceCents * l.qty, 0),
@@ -392,8 +395,24 @@ export async function staffByPin(token: string, pin: string) {
   const row = check(await db().from("tables").select("*, restaurants(*)").eq("token", token).maybeSingle(), "mesa") as any;
   if (!row) throw new ApiError("Mesa não encontrada", 404);
   const restaurant = toRestaurant(row.restaurants);
-  if (restaurant.isDemo) return { table: toTable(row), restaurant: { ...restaurant, hasStaffPin: true }, ok: pin === PIN_DEMO };
-  return { table: toTable(row), restaurant, ok: pinConfere(restaurant.id, pin, row.restaurants.staff_pin_hash) };
+  const bloqueadoAte = row.restaurants.pin_bloqueio_ate ? Date.parse(row.restaurants.pin_bloqueio_ate) : 0;
+  const erros = Number(row.restaurants.pin_erros ?? 0);
+  if (restaurant.isDemo) return { table: toTable(row), restaurant: { ...restaurant, hasStaffPin: true }, ok: pin === PIN_DEMO, bloqueadoAte: 0, erros: 0 };
+  return { table: toTable(row), restaurant, ok: pinConfere(restaurant.id, pin, row.restaurants.staff_pin_hash), bloqueadoAte, erros };
+}
+
+/**
+ * Conta os erros da senha dos garçons no banco (vale pra todos os servidores ao mesmo tempo).
+ * 5 erros seguidos travam a senha da casa por 5 minutos. Sem a migração 06, não faz nada (a rota ainda tem o limite em memória).
+ */
+export async function anotarPin(restaurantId: string, acertou: boolean, errosAntes: number) {
+  const erros = acertou ? 0 : errosAntes + 1;
+  const trava = !acertou && erros >= 5;
+  const res = await db().from("restaurants").update({
+    pin_erros: trava ? 0 : erros,
+    pin_bloqueio_ate: trava ? new Date(Date.now() + 5 * 60_000).toISOString() : null,
+  }).eq("id", restaurantId);
+  if (res.error && !semColuna(res.error)) console.error("[supabase] pin:", res.error);
 }
 
 export async function tablesWithStatus(restaurantId: string) {

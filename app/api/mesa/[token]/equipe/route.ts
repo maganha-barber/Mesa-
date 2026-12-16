@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/erros";
 import { handle } from "@/lib/http";
-import { closeTable, moveTable, staffByPin, tablesWithStatus } from "@/lib/store";
+import { anotarPin, closeTable, moveTable, staffByPin, tablesWithStatus } from "@/lib/store";
 
 /** Tentativas erradas por mesa: 5 erros seguram a senha por 5 minutos (cliente chutando no tablet). */
 const g = globalThis as unknown as { __mesaiPin?: Map<string, { erros: number; ate: number }> };
@@ -17,9 +17,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     const t = tentativas.get(token);
     if (t && t.ate > Date.now()) throw new ApiError("Muitas tentativas. Espere alguns minutos.", 429);
 
-    const pin = String(body.pin ?? "").trim();
-    const { table, restaurant, ok } = await staffByPin(token, pin);
+    const pin = String(body.pin ?? "").trim().slice(0, 12);
+    const { table, restaurant, ok, bloqueadoAte, erros } = await staffByPin(token, pin);
     if (!restaurant.hasStaffPin) throw new ApiError("A casa ainda não criou a senha dos garçons. No painel: Mesas e QR → Senha do tablet.", 409);
+    // trava guardada no banco: vale mesmo se cada tentativa cair num servidor diferente
+    if (bloqueadoAte > Date.now()) throw new ApiError("Muitas tentativas. Espere alguns minutos.", 429);
+    if (!restaurant.isDemo) await anotarPin(restaurant.id, ok, erros);
     if (!ok) {
       const erros = (t?.erros ?? 0) + 1;
       tentativas.set(token, { erros: erros >= 5 ? 0 : erros, ate: erros >= 5 ? Date.now() + 5 * 60_000 : 0 });

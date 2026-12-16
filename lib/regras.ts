@@ -63,8 +63,8 @@ export function validCouvert(raw: unknown): number {
 }
 /** Pessoas na mesa: de 1 a 30. */
 export function validPessoas(raw: unknown): number {
-  const n = Math.floor(Number(raw));
-  if (!(n >= 1 && n <= 30)) throw new ApiError("Pessoas na mesa: de 1 a 30");
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1 || n > 30) throw new ApiError("Pessoas na mesa: de 1 a 30");
   return n;
 }
 

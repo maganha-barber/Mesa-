@@ -80,6 +80,8 @@ export function calcular(item: MenuItem, variantId: string | null, escolhas: Esc
     if (total > lim.max) return { ok: false, erro: `${g.name}: no máximo ${lim.max}` };
     // as primeiras "grátis" escolhas saem sem acréscimo, começando pelas mais caras (melhor pro cliente)
     const linhas: { o: Opcao; qty: number }[] = [];
+    // a mesma opção em duas linhas seria um jeito de furar o "não repete"
+    if (new Set(doGrupo.map((e) => e.optionId)).size !== doGrupo.length) return { ok: false, erro: `${g.name}: opção repetida` };
     for (const e of doGrupo) {
       const o = g.options.find((x) => x.id === e.optionId);
       if (!o) return { ok: false, erro: "Uma opção não existe mais" };

@@ -220,12 +220,12 @@ function Pedidos({ slug, orders, tables, onStatus }: { slug: string; orders: Ord
   return (
     <>
       {/* O dia num olhar */}
-      <section aria-label="Resumo do dia" className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="relative overflow-hidden rounded-[20px] bg-jabuticaba p-5 text-white">
+      <section aria-label="Resumo do dia" className="mb-6 grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+        <div className="relative overflow-hidden rounded-[20px] bg-jabuticaba p-3.5 text-white sm:p-5">
           <Acento className="absolute -right-4 -top-3 w-28 text-jabuticaba-2" />
-          <p className="relative text-base text-white/75">Pedidos nas últimas 24h</p>
-          <p className="preco relative mt-1 text-4xl font-extrabold tracking-[-0.03em]">{validos.length}</p>
-          <p className="relative mt-2 text-sm text-white/75">
+          <p className="relative text-sm text-white/75 sm:text-base">Pedidos nas últimas 24h</p>
+          <p className="preco relative mt-1 text-3xl font-extrabold tracking-[-0.03em] sm:text-4xl">{validos.length}</p>
+          <p className="relative mt-1 text-xs text-white/75 sm:mt-2 sm:text-sm">
             {maisAntigo ? <>O mais antigo na fila: mesa {maisAntigo.tableNumber}, {minutesAgo(maisAntigo.createdAt)}</> : "Ninguém esperando agora"}
           </p>
         </div>
@@ -304,12 +304,12 @@ function Pedidos({ slug, orders, tables, onStatus }: { slug: string; orders: Ord
 
 function Resumo({ icone, titulo, valor, detalhe, cor, texto = false }: { icone: React.ReactNode; titulo: string; valor: string; detalhe: string; cor: string; texto?: boolean }) {
   return (
-    <div className="flex items-start gap-4 rounded-[20px] bg-white p-5">
-      <span className={`grid size-11 shrink-0 place-items-center rounded-[12px] text-jabuticaba ${cor}`}>{icone}</span>
+    <div className="flex items-start gap-4 rounded-[20px] bg-white p-3.5 sm:p-5">
+      <span className={`grid size-11 shrink-0 place-items-center rounded-[12px] text-jabuticaba max-sm:hidden ${cor}`}>{icone}</span>
       <div className="min-w-0">
-        <p className="text-base text-tinta-2">{titulo}</p>
-        <p className={`mt-0.5 truncate font-display font-extrabold tracking-[-0.02em] ${texto ? "text-2xl" : "preco text-4xl"}`}>{valor}</p>
-        <p className="mt-1 text-sm text-tinta-2">{detalhe}</p>
+        <p className="text-sm text-tinta-2 sm:text-base">{titulo}</p>
+        <p className={`mt-0.5 truncate font-display font-extrabold tracking-[-0.02em] ${texto ? "text-xl sm:text-2xl" : "preco text-3xl sm:text-4xl"}`}>{valor}</p>
+        <p className="mt-1 text-xs text-tinta-2 sm:text-sm">{detalhe}</p>
       </div>
     </div>
   );

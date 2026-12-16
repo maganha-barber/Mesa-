@@ -34,7 +34,7 @@ export function PaginaLegal({ titulo, outro, resumo, secoes, children }: {
           <p className="mt-5 text-base">O resumo ajuda a ler, mas o que vale é o texto completo abaixo.</p>
         </section>
 
-        <div className="mt-14 grid gap-12 lg:grid-cols-[260px_minmax(0,1fr)]">
+        <div className="mt-14 grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[260px_minmax(0,1fr)]">
           <nav aria-label="Sumário" className="lg:sticky lg:top-8 lg:self-start">
             <p className="font-display text-lg font-bold">Sumário</p>
             <ol className="mt-3 space-y-1.5 text-base">
@@ -43,7 +43,7 @@ export function PaginaLegal({ titulo, outro, resumo, secoes, children }: {
               ))}
             </ol>
           </nav>
-          <article className="legal max-w-[72ch] text-[1.0625rem] leading-[1.65]">{children}</article>
+          <article className="legal min-w-0 max-w-[72ch] text-[1.0625rem] leading-[1.65]">{children}</article>
         </div>
       </div>
     </main>

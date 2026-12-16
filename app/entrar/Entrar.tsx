@@ -25,7 +25,7 @@ export default function Entrar() {
   const params = useSearchParams();
   const volta = (() => {
     const v = params.get("volta") ?? "/painel";
-    return v.startsWith("/") && !v.startsWith("//") ? v : "/painel";
+    return /^\/(?![\/\\])/.test(v) ? v : "/painel"; // "//x" e "/\\x" sairiam do site
   })();
 
   const [modo, setModo] = useState<Modo>(() => { const m = params.get("modo"); return m === "criar" || m === "esqueci" ? m : "entrar"; });

@@ -8,7 +8,7 @@ import type {
   Call, CallType, Category, MenuItem, MyRestaurant, Order, OrderStatus,
   PanelView, Restaurant, Table, TableView,
 } from "./types";
-import { inicioSessao } from "./types";
+import { casaPraMesa, inicioSessao, PEDIDOS_POR_MINUTO } from "./types";
 
 /**
  * Banco em memória pra desenvolver sem Supabase.
@@ -93,7 +93,7 @@ export async function getTableView(token: string): Promise<TableView> {
   const { table, restaurant } = tableByToken(token);
   const since = inicioSessao(table);
   return {
-    restaurant,
+    restaurant: casaPraMesa(restaurant),
     table,
     categories: db.categories.filter((c) => c.restaurantId === restaurant.id).sort(byPosition),
     items: db.items.filter((i) => i.restaurantId === restaurant.id),
@@ -107,6 +107,8 @@ export async function getTableView(token: string): Promise<TableView> {
 export async function placeOrder(token: string, lines: RawLine[]): Promise<Order> {
   const { table, restaurant } = tableByToken(token);
   const built = validateOrderLines(lines, db.items.filter((i) => i.restaurantId === restaurant.id));
+  const recentes = db.orders.filter((o) => o.tableId === table.id && Date.parse(o.createdAt) > Date.now() - 60_000).length;
+  if (recentes >= PEDIDOS_POR_MINUTO) throw new ApiError("Muitos pedidos seguidos. Espere um minutinho e mande de novo.", 429);
 
   const order: Order = {
     id: uid(),
@@ -336,8 +338,15 @@ export async function setStaffPin(restaurantId: string, pin: string) {
 /** Tablet: confere a senha e devolve a mesa e a casa. */
 export async function staffByPin(token: string, pin: string) {
   const { table, restaurant } = tableByToken(token);
-  if (restaurant.isDemo) return { table, restaurant: { ...restaurant, hasStaffPin: true }, ok: pin === PIN_DEMO };
-  return { table, restaurant, ok: pinConfere(restaurant.id, pin, db.pins[restaurant.id]) };
+  const trava = travasPin.get(restaurant.id) ?? { erros: 0, ate: 0 };
+  if (restaurant.isDemo) return { table, restaurant: { ...restaurant, hasStaffPin: true }, ok: pin === PIN_DEMO, bloqueadoAte: 0, erros: 0 };
+  return { table, restaurant, ok: pinConfere(restaurant.id, pin, db.pins[restaurant.id]), bloqueadoAte: trava.ate, erros: trava.erros };
+}
+
+const travasPin = new Map<string, { erros: number; ate: number }>();
+export async function anotarPin(restaurantId: string, acertou: boolean, errosAntes: number) {
+  const erros = acertou ? 0 : errosAntes + 1;
+  travasPin.set(restaurantId, erros >= 5 ? { erros: 0, ate: Date.now() + 5 * 60_000 } : { erros, ate: 0 });
 }
 
 export async function tablesWithStatus(restaurantId: string) {

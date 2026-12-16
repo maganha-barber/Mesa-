@@ -404,7 +404,7 @@ export default function MesaPage() {
               {conta.linhas.map((l) => (
                 <li key={`${l.name}-${l.priceCents}-${l.detalhe}`} className="flex items-baseline gap-3">
                   <span className="preco w-9 shrink-0 font-bold">{l.qty}×</span>
-                  <span className="min-w-0 flex-1">{l.name}<span className="preco ml-2 text-sm text-tinta-2">{brl(l.priceCents)}</span>
+                  <span className="min-w-0 flex-1">{l.name}{l.qty > 1 && <span className="preco ml-2 whitespace-nowrap text-sm text-tinta-2">{brl(l.priceCents)} cada</span>}
                     {l.detalhe && <span className="block text-sm text-tinta-2">{l.detalhe}</span>}</span>
                   <span className="preco font-bold">{brl(l.totalCents)}</span>
                 </li>

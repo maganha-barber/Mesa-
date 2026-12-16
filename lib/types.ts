@@ -103,6 +103,15 @@ export interface Call {
 }
 
 /** O que a tela da mesa recebe. */
+/**
+ * O que o cliente da mesa pode ver da casa: tira o que é da assinatura (plano, período, cupom) e o endereço do painel.
+ * Tudo que vai pra mesa passa por aqui.
+ */
+export const casaPraMesa = (r: Restaurant): Restaurant => ({ ...r, slug: "", plan: "mesa", billing: "mensal", coupon: null });
+
+/** Pedidos seguidos que uma mesa pode mandar por minuto (evita alguém inundar a cozinha). */
+export const PEDIDOS_POR_MINUTO = 6;
+
 export interface TableView {
   restaurant: Restaurant;
   table: Table;

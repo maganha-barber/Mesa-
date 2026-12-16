@@ -11,6 +11,13 @@ const EDITA_CASA = new Set(["categoryCreate", "categoryRename", "categoryDelete"
 
 type Ctx = { params: Promise<{ slug: string }> };
 
+/** Os ids são uuid; qualquer outra coisa nem chega no banco. */
+const id = (v: unknown) => {
+  const s = String(v ?? "");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)) throw new ApiError("Não encontrado", 404);
+  return s;
+};
+
 export async function GET(_req: Request, { params }: Ctx) {
   const { slug } = await params;
   return handle(async () => {
@@ -28,35 +35,35 @@ export async function POST(req: Request, { params }: Ctx) {
     if (acesso.isDemo && EDITA_CASA.has(String(body.action))) throw new ApiError("No restaurante de exemplo o cardápio não muda. Crie a sua casa pra editar.", 403);
     switch (body.action) {
       case "orderStatus":
-        return setOrderStatus(slug, String(body.orderId), body.status, String(body.reason ?? ""));
+        return setOrderStatus(slug, id(body.orderId), body.status, String(body.reason ?? ""));
       case "resolveCall":
-        return resolveCall(slug, String(body.callId));
+        return resolveCall(slug, id(body.callId));
       case "itemAvailable":
-        return setItemAvailable(slug, String(body.itemId), !!body.available);
+        return setItemAvailable(slug, id(body.itemId), !!body.available);
       case "categoryCreate":
         return createCategory(slug, validCategoryName(body.name));
       case "categoryRename":
-        return renameCategory(slug, String(body.id), validCategoryName(body.name));
+        return renameCategory(slug, id(body.id), validCategoryName(body.name));
       case "categoryDelete":
-        return deleteCategory(slug, String(body.id));
+        return deleteCategory(slug, id(body.id));
       case "categoryMove":
-        return moveCategory(slug, String(body.id), body.dir === -1 ? -1 : 1);
+        return moveCategory(slug, id(body.id), body.dir === -1 ? -1 : 1);
       case "itemCreate":
         return createItem(slug, validItemInput(body.item ?? {}));
       case "itemUpdate":
-        return updateItem(slug, String(body.id), validItemInput(body.item ?? {}));
+        return updateItem(slug, id(body.id), validItemInput(body.item ?? {}));
       case "itemDelete":
-        return deleteItem(slug, String(body.id));
+        return deleteItem(slug, id(body.id));
       case "serviceFee":
         return setServiceFee(slug, validServiceFee(body.value));
       case "couvert":
         return setCouvert(acesso.id, validCouvert(body.cents), !!body.on);
       case "tablePeople":
-        return setTablePeople(acesso.id, String(body.tableId), validPessoas(body.people));
+        return setTablePeople(acesso.id, id(body.tableId), validPessoas(body.people));
       case "tableClose":
-        return closeTable(acesso.id, String(body.tableId));
+        return closeTable(acesso.id, id(body.tableId));
       case "tableMove":
-        return moveTable(acesso.id, String(body.from), String(body.to));
+        return moveTable(acesso.id, id(body.from), id(body.to));
       case "staffPin":
         return setStaffPin(acesso.id, validPin(body.pin));
       default:

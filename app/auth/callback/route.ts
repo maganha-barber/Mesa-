@@ -6,7 +6,8 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const code = url.searchParams.get("code");
   const next = url.searchParams.get("next") ?? "/painel";
-  const safeNext = next.startsWith("/") && !next.startsWith("//") ? next : "/painel";
+  // só caminhos do próprio site: "//x" e "/\\x" o navegador trata como outro endereço
+  const safeNext = /^\/(?![\/\\])/.test(next) && !/[\r\n]/.test(next) ? next : "/painel";
   if (code) {
     const sb = await supabaseServer();
     const { error } = await sb.auth.exchangeCodeForSession(code);
