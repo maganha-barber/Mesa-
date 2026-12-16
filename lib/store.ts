@@ -41,3 +41,4 @@ export const anotarPin: typeof memoria.anotarPin = (...a) => impl().anotarPin(..
 export const setTema: typeof memoria.setTema = (...a) => impl().setTema(...a);
 export const entrarNoRodizio: typeof memoria.entrarNoRodizio = (...a) => impl().entrarNoRodizio(...a);
 export const setRodizio: typeof memoria.setRodizio = (...a) => impl().setRodizio(...a);
+export const setInfoCasa: typeof memoria.setInfoCasa = (...a) => impl().setInfoCasa(...a);

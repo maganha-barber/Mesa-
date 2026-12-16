@@ -1,4 +1,5 @@
 import "server-only";
+import type { InfoCasa } from "./regras";
 import { ApiError } from "./erros";
 import { lerOpcoes, SEM_OPCOES } from "./opcoes";
 import { OPCOES_DEMO } from "./opcoes-demo";
@@ -9,7 +10,7 @@ import type {
   PanelView, Restaurant, Table, TableView,
 } from "./types";
 import type { Tema } from "./tema";
-import { linhaDoRodizio, mesaNoRodizio, pessoasNoRodizio, type Rodizio } from "./rodizio";
+import { linhaDoRodizio, NO_RODIZIO_DEMO, RODIZIO_DEMO, mesaNoRodizio, pessoasNoRodizio, type Rodizio } from "./rodizio";
 import { casaPraMesa, inicioSessao, PEDIDOS_POR_MINUTO } from "./types";
 
 /**
@@ -32,7 +33,7 @@ const uid = () => crypto.randomUUID();
 
 function seed(): Db {
   const r: Restaurant = { id: uid(), slug: "demo", name: "Cantina da Praça", tagline: "Massa fresca e chope gelado",
-    coverPhoto: "/fotos/lasanha.jpg", address: "Praça da Matriz, 41", hours: "Ter a dom · 11h30 às 23h", isDemo: true, serviceFeePct: 10, plan: "salao", billing: "mensal", hasStaffPin: false, couvertCents: 1500, couvertOn: false, tema: null, rodizio: null };
+    coverPhoto: "/fotos/lasanha.jpg", address: "Praça da Matriz, 41", hours: "Ter a dom · 11h30 às 23h", isDemo: true, serviceFeePct: 10, plan: "salao", billing: "mensal", hasStaffPin: false, couvertCents: 1500, couvertOn: false, tema: null, rodizio: RODIZIO_DEMO };
   const tables: Table[] = Array.from({ length: 8 }, (_, i) => ({
     id: uid(), restaurantId: r.id, number: i + 1, token: `demo-${i + 1}`, openedAt: null, people: null,
   }));
@@ -41,6 +42,7 @@ function seed(): Db {
   const it = (c: Category, name: string, description: string, price: number, photo: string): MenuItem => ({
     id: uid(), restaurantId: r.id, categoryId: c.id, name, description, priceCents: price, photo: photo ? `/fotos/${photo}` : "", available: true,
     ...lerOpcoes(OPCOES_DEMO[name] ?? SEM_OPCOES),
+    rodizio: NO_RODIZIO_DEMO.includes(name) ? "inclui" : "nao",
   });
   return {
     restaurants: [r],
@@ -93,7 +95,7 @@ const openCallsOf = (restaurantId: string, tableId?: string) =>
 
 export async function getTableView(token: string): Promise<TableView> {
   const { table, restaurant } = tableByToken(token);
-  const since = inicioSessao(table);
+  const since = inicioSessao(table, Date.now(), restaurant.isDemo);
   return {
     restaurant: casaPraMesa(restaurant),
     table,
@@ -108,7 +110,7 @@ export async function getTableView(token: string): Promise<TableView> {
 
 export async function placeOrder(token: string, lines: RawLine[]): Promise<Order> {
   const { table, restaurant } = tableByToken(token);
-  const built = validateOrderLines(lines, db.items.filter((i) => i.restaurantId === restaurant.id), { emRodizio: mesaNoRodizio(daSessao(table)), rodizio: restaurant.rodizio });
+  const built = validateOrderLines(lines, db.items.filter((i) => i.restaurantId === restaurant.id), { emRodizio: mesaNoRodizio(daSessao(table, restaurant.isDemo)), rodizio: restaurant.rodizio });
   semEnxurrada(table.id);
 
   const order: Order = {
@@ -185,7 +187,7 @@ export async function entrarNoRodizio(token: string, pessoas: number): Promise<O
   const { table, restaurant } = tableByToken(token);
   const rod = restaurant.rodizio;
   if (!rod?.on) throw new ApiError("Essa casa não está com rodízio agora", 409);
-  const total = pessoasNoRodizio(daSessao(table)) + pessoas;
+  const total = pessoasNoRodizio(daSessao(table, restaurant.isDemo)) + pessoas;
   if (total > 30) throw new ApiError("No máximo 30 pessoas no rodízio por mesa");
   semEnxurrada(table.id);
   const linha = linhaDoRodizio(rod, pessoas);
@@ -332,7 +334,7 @@ function mesaDaCasa(restaurantId: string, tableId: string) {
   if (!t) throw new ApiError("Mesa não encontrada", 404);
   return t;
 }
-const daSessao = (t: Table) => db.orders.filter((o) => o.tableId === t.id && Date.parse(o.createdAt) >= inicioSessao(t));
+const daSessao = (t: Table, demo = false) => db.orders.filter((o) => o.tableId === t.id && Date.parse(o.createdAt) >= inicioSessao(t, Date.now(), demo));
 
 export async function closeTable(restaurantId: string, tableId: string) {
   const t = mesaDaCasa(restaurantId, tableId);
@@ -379,4 +381,9 @@ export async function anotarPin(restaurantId: string, acertou: boolean, errosAnt
 export async function tablesWithStatus(restaurantId: string) {
   const tables = db.tables.filter((t) => t.restaurantId === restaurantId).sort((a, b) => a.number - b.number);
   return tables.map((t) => ({ id: t.id, number: t.number, token: t.token, ocupada: daSessao(t).some((o) => o.status !== "cancelado") }));
+}
+
+export async function setInfoCasa(restaurantId: string, info: InfoCasa) {
+  const r = db.restaurants.find((x) => x.id === restaurantId);
+  if (r) Object.assign(r, info);
 }

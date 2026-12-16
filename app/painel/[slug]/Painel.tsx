@@ -1,7 +1,7 @@
 "use client";
 import { useTempoMinimo } from "@/lib/useTempoMinimo";
 import { Carregando } from "@/components/Carregando";
-import { CardapioEditor } from "@/components/painel/CardapioEditor";
+import { CardapioEditor, comprimir } from "@/components/painel/CardapioEditor";
 import { Financas } from "@/components/painel/Financas";
 import { CoresCardapio } from "@/components/painel/CoresCardapio";
 import { origemDoPedido, RODIZIO_PADRAO, type Rodizio } from "@/lib/rodizio";
@@ -167,6 +167,10 @@ export default function PainelPage() {
               <Couvert key={`${data.restaurant.couvertCents}-${data.restaurant.couvertOn}`} cents={data.restaurant.couvertCents} on={data.restaurant.couvertOn}
                 onSalvar={(cents, on) => act({ action: "couvert", cents, on })} />
             </div>
+          )}
+          {!data.restaurant.isDemo && (
+            <BoasVindasCard key={`${data.restaurant.coverPhoto}|${data.restaurant.tagline}|${data.restaurant.address}|${data.restaurant.hours}`}
+              slug={slug} restaurant={data.restaurant} onSalvar={(info) => act({ action: "casaInfo", info })} />
           )}
           {!data.restaurant.isDemo && (
             <RodizioCard key={JSON.stringify(data.restaurant.rodizio)} rodizio={data.restaurant.rodizio}
@@ -688,5 +692,79 @@ function TabletTravado() {
         ))}
       </ol>
     </section>
+  );
+}
+
+/** A primeira tela que o cliente vê na mesa: foto de fundo, frase, endereço e horário, com prévia ao lado. */
+function BoasVindasCard({ slug, restaurant, onSalvar }: {
+  slug: string; restaurant: Restaurant; onSalvar: (info: { coverPhoto: string; tagline: string; address: string; hours: string }) => Promise<boolean>;
+}) {
+  const [foto, setFoto] = useState(restaurant.coverPhoto);
+  const [frase, setFrase] = useState(restaurant.tagline);
+  const [endereco, setEndereco] = useState(restaurant.address);
+  const [horario, setHorario] = useState(restaurant.hours);
+  const [subindo, setSubindo] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const arquivo = useRef<HTMLInputElement>(null);
+  const mudou = foto !== restaurant.coverPhoto || frase !== restaurant.tagline || endereco !== restaurant.address || horario !== restaurant.hours;
+
+  async function escolher(file: File | undefined) {
+    if (!file) return;
+    setErro(null); setSubindo(true);
+    try {
+      const blob = file.type === "image/webp" && file.size < 600_000 ? file : await comprimir(file);
+      const form = new FormData();
+      form.append("foto", new File([blob], "fundo.webp", { type: blob.type || "image/webp" }));
+      const res = await fetch(`/api/painel/${slug}/foto`, { method: "POST", body: form });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error ?? "Não deu pra subir a foto");
+      setFoto(json.url);
+    } catch (e) { setErro((e as Error).message); }
+    finally { setSubindo(false); if (arquivo.current) arquivo.current.value = ""; }
+  }
+
+  const campo = "mt-1.5 w-full rounded-[12px] bg-loucca px-4 py-3 font-sans text-lg font-normal outline-none focus:ring-2 focus:ring-jabuticaba";
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); onSalvar({ coverPhoto: foto, tagline: frase, address: endereco, hours: horario }); }}
+      className="mb-6 grid gap-5 rounded-[20px] bg-white p-5 sm:p-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="min-w-0">
+        <h2 className="font-display text-2xl font-extrabold tracking-[-0.02em]">Boas-vindas da mesa</h2>
+        <p className="text-base text-tinta-2">A primeira tela que o cliente vê ao sentar, antes do botão “Ver o cardápio”. Escolha uma foto da sua casa pro fundo: o salão, a fachada, um prato bonito.</p>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <input ref={arquivo} type="file" accept="image/*" className="hidden" onChange={(e) => escolher(e.target.files?.[0])} />
+          <button type="button" onClick={() => arquivo.current?.click()} disabled={subindo}
+            className="rounded-[12px] bg-jabuticaba px-4 py-2.5 font-display font-bold text-white transition hover:bg-jabuticaba-2 active:scale-95 disabled:opacity-60">
+            {subindo ? "Subindo a foto…" : foto ? "Trocar a foto de fundo" : "Escolher a foto de fundo"}
+          </button>
+          {foto && <button type="button" onClick={() => setFoto("")} className="rounded-[12px] px-4 py-2.5 font-display font-bold text-tinta-2 hover:bg-loucca-2">Tirar a foto</button>}
+        </div>
+        {erro && <p className="mt-2 text-base font-semibold text-goiabada">{erro}</p>}
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <label className="block font-display text-base font-bold sm:col-span-2">Frase embaixo do nome
+            <input value={frase} maxLength={80} onChange={(e) => setFrase(e.target.value)} placeholder="Ex.: Sushi bar · rodízio e à la carte" className={campo} />
+          </label>
+          <label className="block font-display text-base font-bold">Endereço
+            <input value={endereco} maxLength={120} onChange={(e) => setEndereco(e.target.value)} placeholder="Rua, número · cidade" className={campo} />
+          </label>
+          <label className="block font-display text-base font-bold">Horário
+            <input value={horario} maxLength={80} onChange={(e) => setHorario(e.target.value)} placeholder="Ex.: Ter a dom, 11h30 às 23h" className={campo} />
+          </label>
+        </div>
+        {mudou && <button disabled={subindo} className="mt-4 rounded-[12px] bg-manga px-5 py-3 font-display text-lg font-bold text-jabuticaba transition hover:bg-manga-hover active:scale-95 disabled:opacity-60">Salvar boas-vindas</button>}
+      </div>
+      {/* prévia: como fica no tablet */}
+      <div className="relative aspect-[4/3] overflow-hidden rounded-[16px] bg-jabuticaba text-white">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {foto && <img src={foto} alt="" className="absolute inset-0 size-full object-cover opacity-45" />}
+        <div className="absolute inset-0 bg-jabuticaba/55" />
+        <div className="relative flex h-full flex-col justify-end p-5">
+          <p className="font-display text-sm font-bold text-manga">Seja bem-vindo ao</p>
+          <p className="font-display text-3xl font-extrabold leading-none tracking-[-0.02em]">{restaurant.name}</p>
+          {frase && <p className="mt-1.5 text-sm text-white/85">{frase}</p>}
+          <span className="mt-3 w-fit rounded-[10px] bg-manga px-3 py-2 font-display text-sm font-extrabold text-jabuticaba">Ver o cardápio</span>
+          {(endereco || horario) && <p className="mt-3 text-xs text-white/70">{[endereco, horario].filter(Boolean).join(" · ")}</p>}
+        </div>
+      </div>
+    </form>
   );
 }

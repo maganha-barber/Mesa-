@@ -16,6 +16,8 @@ export function BoasVindas({ nome, tagline, capa, endereco, horario, mesa, rodiz
   rodizio: Rodizio | null; onCarta: () => void; onRodizio: () => void;
 }) {
   const [qr, setQr] = useState("");
+  // casa com rodízio: "Ver o cardápio" abre a pergunta rodízio ou à la carte
+  const [escolhendo, setEscolhendo] = useState(false);
   useEffect(() => {
     QRCode.toString(window.location.href, { type: "svg", margin: 0, color: { dark: "#161616", light: "#ffffff" } }).then(setQr).catch(() => {});
   }, []);
@@ -35,25 +37,10 @@ export function BoasVindas({ nome, tagline, capa, endereco, horario, mesa, rodiz
             {tagline && <p className="mt-3 text-lg text-white/85 md:text-xl">{tagline}</p>}
             <p className="mt-4 max-w-xl text-base text-white/85 md:text-lg">Peça daqui mesmo, no seu tempo. O pedido vai direto pra cozinha e o garçom só vem trazer.</p>
 
-            {rodizio ? (
-              <div className="mt-8 grid max-w-3xl gap-3 sm:grid-cols-2">
-                <button onClick={onRodizio} className="group flex flex-col items-start gap-2 rounded-[20px] bg-manga p-6 text-left text-sobre-manga transition active:scale-[0.98]">
-                  <span className="font-display text-3xl font-extrabold leading-none">{rodizio.nome}</span>
-                  <span className="text-base">{rodizio.detalhe || "À vontade, pede quantas vezes quiser"}</span>
-                  <span className="mt-auto pt-3"><span className="preco text-3xl font-extrabold">{brl(rodizio.precoCents)}</span> <span className="text-base font-semibold">por pessoa</span></span>
-                </button>
-                <button onClick={onCarta} className="flex flex-col items-start gap-2 rounded-[20px] bg-white p-6 text-left text-jabuticaba transition active:scale-[0.98]">
-                  <span className="font-display text-3xl font-extrabold leading-none">À la carte</span>
-                  <span className="text-base text-tinta-2">Escolha prato por prato, pelo preço de cada um</span>
-                  <span className="mt-auto pt-3 font-display text-lg font-bold">Ver o cardápio →</span>
-                </button>
-                <p className="text-base text-white/80 sm:col-span-2">Uns no rodízio, outros à la carte? Tudo bem: escolha o rodízio pra quem vai, e quem não vai pede pela aba À la carte, na mesma conta.</p>
-              </div>
-            ) : (
-              <button onClick={onCarta} className="mt-8 flex items-center gap-3 rounded-[16px] bg-manga px-7 py-5 font-display text-2xl font-extrabold text-sobre-manga transition hover:bg-manga-hover active:scale-[0.98]">
-                <Acento className="w-7 text-jabuticaba" /> Ver o cardápio
-              </button>
-            )}
+            <button onClick={() => (rodizio ? setEscolhendo(true) : onCarta())}
+              className="mt-8 flex items-center gap-3 rounded-[16px] bg-manga px-7 py-5 font-display text-2xl font-extrabold text-sobre-manga transition hover:bg-manga-hover active:scale-[0.98]">
+              <Acento className="w-7 text-jabuticaba" /> Ver o cardápio
+            </button>
           </div>
 
           {qr && (
@@ -67,6 +54,32 @@ export function BoasVindas({ nome, tagline, capa, endereco, horario, mesa, rodiz
 
         {(endereco || horario) && <p className="text-sm text-white/70">{[endereco, horario].filter(Boolean).join(" · ")}</p>}
       </div>
+
+      {escolhendo && rodizio && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-6" onClick={() => setEscolhendo(false)}>
+          <div role="dialog" aria-modal="true" aria-label="Rodízio ou à la carte" onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl rounded-t-[24px] bg-loucca p-6 text-jabuticaba sm:rounded-[24px] sm:p-8">
+            <div className="flex items-start justify-between gap-4">
+              <h2 className="font-display text-3xl font-extrabold leading-tight tracking-[-0.02em]">Como vocês vão pedir?</h2>
+              <button onClick={() => setEscolhendo(false)} aria-label="Voltar" className="shrink-0 rounded-[12px] px-3 py-2 font-display font-bold text-tinta-2 hover:bg-loucca-2">Voltar</button>
+            </div>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              <button onClick={onRodizio} className="flex flex-col items-start gap-2 rounded-[20px] bg-manga p-6 text-left text-sobre-manga transition active:scale-[0.98]">
+                <span className="font-display text-3xl font-extrabold leading-none">{rodizio.nome}</span>
+                <span className="text-base">{rodizio.detalhe || "À vontade, pede quantas vezes quiser"}</span>
+                <span className="mt-auto pt-3"><span className="preco text-3xl font-extrabold">{brl(rodizio.precoCents)}</span> <span className="text-base font-semibold">por pessoa</span></span>
+                <span className="font-display text-lg font-bold">Quantas pessoas? →</span>
+              </button>
+              <button onClick={onCarta} className="flex flex-col items-start gap-2 rounded-[20px] bg-white p-6 text-left text-jabuticaba transition active:scale-[0.98]">
+                <span className="font-display text-3xl font-extrabold leading-none">À la carte</span>
+                <span className="text-base text-tinta-2">Escolha prato por prato, pelo preço de cada um</span>
+                <span className="mt-auto pt-3 font-display text-lg font-bold">Ver o cardápio →</span>
+              </button>
+            </div>
+            <p className="mt-4 text-base text-tinta-2">Uns no rodízio, outros à la carte? Tudo bem: escolha o rodízio só pra quem vai, e quem não vai pede pela aba À la carte, na mesma conta.</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

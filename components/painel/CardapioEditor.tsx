@@ -35,7 +35,7 @@ function centavos(txt: string) {
 const precoTexto = (c: number) => (c / 100).toFixed(2).replace(".", ",");
 
 /** Comprime no navegador: lado maior até 1400px, WebP. Foto de celular de 5 MB vira ~200 KB. */
-async function comprimir(file: File): Promise<Blob> {
+export async function comprimir(file: File): Promise<Blob> {
   const bmp = await createImageBitmap(file);
   const escala = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
   const canvas = document.createElement("canvas");

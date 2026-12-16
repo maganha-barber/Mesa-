@@ -1,4 +1,5 @@
 import "server-only";
+import type { InfoCasa } from "./regras";
 import { ApiError } from "./erros";
 import { type DadosCobranca, CALL_TYPES, ORDER_STATUSES, slugify, tableToken, validateOrderLines, type ItemInput, type RawLine } from "./regras";
 import { hashPin, PIN_DEMO, pinConfere } from "./regras";
@@ -73,7 +74,7 @@ export async function getTableView(token: string): Promise<TableView> {
   const { table, restaurant } = await tableByToken(token);
   const [menu, orders, calls] = await Promise.all([
     menuOf(restaurant.id),
-    db().from("orders").select("*").eq("table_id", table.id).gte("created_at", new Date(inicioSessao(table)).toISOString()).order("created_at", { ascending: false }).limit(50),
+    db().from("orders").select("*").eq("table_id", table.id).gte("created_at", new Date(inicioSessao(table, Date.now(), restaurant.isDemo)).toISOString()).order("created_at", { ascending: false }).limit(50),
     db().from("calls").select("*").eq("table_id", table.id).is("resolved_at", null),
   ]);
   return {
@@ -89,7 +90,7 @@ export async function placeOrder(token: string, lines: RawLine[]): Promise<Order
   const menu = ids.length
     ? check(await db().from("items").select("*").eq("restaurant_id", restaurant.id).in("id", ids), "itens do pedido").map(toItem)
     : [];
-  const sessao = await pedidosDaSessao(table);
+  const sessao = await pedidosDaSessao(table, restaurant.isDemo);
   const built = validateOrderLines(lines, menu, { emRodizio: mesaNoRodizio(sessao), rodizio: restaurant.rodizio });
   await semEnxurrada(table.id);
   const row = check(await db().from("orders").insert({
@@ -99,9 +100,9 @@ export async function placeOrder(token: string, lines: RawLine[]): Promise<Order
   return toOrder(row);
 }
 
-async function pedidosDaSessao(table: Table): Promise<Order[]> {
+async function pedidosDaSessao(table: Table, demo = false): Promise<Order[]> {
   return check(await db().from("orders").select("*").eq("table_id", table.id)
-    .gte("created_at", new Date(inicioSessao(table)).toISOString()).limit(200), "pedidos da mesa").map(toOrder);
+    .gte("created_at", new Date(inicioSessao(table, Date.now(), demo)).toISOString()).limit(200), "pedidos da mesa").map(toOrder);
 }
 async function semEnxurrada(tableId: string) {
   const umMinuto = new Date(Date.now() - 60_000).toISOString();
@@ -117,7 +118,7 @@ export async function entrarNoRodizio(token: string, pessoas: number): Promise<O
   const { table, restaurant } = await tableByToken(token);
   const rod = restaurant.rodizio;
   if (!rod?.on) throw new ApiError("Essa casa não está com rodízio agora", 409);
-  const sessao = await pedidosDaSessao(table);
+  const sessao = await pedidosDaSessao(table, restaurant.isDemo);
   const total = pessoasNoRodizio(sessao) + pessoas;
   if (total > 30) throw new ApiError("No máximo 30 pessoas no rodízio por mesa");
   await semEnxurrada(table.id);
@@ -464,4 +465,8 @@ export async function tablesWithStatus(restaurantId: string) {
     id: t.id, number: t.number, token: t.token,
     ocupada: orders.some((o) => o.table_id === t.id && o.status !== "cancelado" && Date.parse(o.created_at) >= inicioSessao(t)),
   }));
+}
+
+export async function setInfoCasa(restaurantId: string, info: InfoCasa) {
+  check(await db().from("restaurants").update({ cover_photo: info.coverPhoto, tagline: info.tagline, address: info.address, hours: info.hours }).eq("id", restaurantId), "boas-vindas");
 }

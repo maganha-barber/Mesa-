@@ -39,8 +39,9 @@ export interface Table {
 }
 
 /** Desde quando contam os pedidos da conta aberta. Sem fechamento registrado, as últimas 6h. Nunca mais de 16h. */
-export function inicioSessao(t: Pick<Table, "openedAt">, agora = Date.now()) {
-  const teto = agora - 16 * 3600_000;
+export function inicioSessao(t: Pick<Table, "openedAt">, agora = Date.now(), demo = false) {
+  // casa de exemplo: a conta "fecha sozinha" em 30 min, pro próximo visitante ver as boas-vindas de novo
+  const teto = agora - (demo ? 30 * 60_000 : 16 * 3600_000);
   return t.openedAt ? Math.max(Date.parse(t.openedAt), teto) : agora - 6 * 3600_000;
 }
 

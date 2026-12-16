@@ -105,10 +105,7 @@ export function validItemInput(raw: Record<string, unknown>): ItemInput {
   const description = String(raw.description ?? "").trim().slice(0, 240);
   const priceCents = Math.round(Number(raw.priceCents));
   if (!Number.isFinite(priceCents) || priceCents < 0 || priceCents > 10_000_000) throw new ApiError("Preço inválido");
-  const photo = String(raw.photo ?? "").trim();
-  const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-  const fotoOk = photo === "" || photo.startsWith("/fotos/") || (!!base && photo.startsWith(`${base}/storage/v1/object/public/cardapio/`));
-  if (!fotoOk) throw new ApiError("Foto inválida");
+  const photo = validFoto(raw.photo);
   const categoryId = String(raw.categoryId ?? "");
   if (!categoryId) throw new ApiError("Escolha a categoria");
   return { categoryId, name, description, priceCents, photo, opcoes: validOpcoes(raw.opcoes) };
@@ -218,4 +215,21 @@ export function validRestaurantInput(name: unknown, tables: unknown, plan: unkno
     c = r.cupom;
   }
   return { name: n, tables: t, plan: p, billing: b, cupom: c };
+}
+
+/** Foto só do nosso armazenamento (ou das fotos de exemplo): nada de link de fora. */
+export function validFoto(raw: unknown) {
+  const photo = String(raw ?? "").trim();
+  const base = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+  const ok = photo === "" || photo.startsWith("/fotos/") || (!!base && photo.startsWith(`${base}/storage/v1/object/public/cardapio/`));
+  if (!ok) throw new ApiError("Foto inválida");
+  return photo;
+}
+
+/** O que aparece nas boas-vindas da mesa: foto de fundo, frase, endereço e horário. */
+export type InfoCasa = { coverPhoto: string; tagline: string; address: string; hours: string };
+export function validInfoCasa(raw: unknown): InfoCasa {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const txt = (v: unknown, max: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+  return { coverPhoto: validFoto(r.coverPhoto), tagline: txt(r.tagline, 80), address: txt(r.address, 120), hours: txt(r.hours, 80) };
 }

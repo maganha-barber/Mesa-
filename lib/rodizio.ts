@@ -58,3 +58,7 @@ export function origemDoPedido(lines: OrderLine[]): "rodizio" | "carta" | "misto
 export function linhaDoRodizio(r: Rodizio, pessoas: number): OrderLine {
   return { itemId: ID_RODIZIO, name: r.nome, priceCents: r.precoCents, qty: pessoas, note: "", rodizio: "pessoa" };
 }
+
+/** Casa de exemplo: rodízio de massas, pra quem testa ver as duas abas. */
+export const RODIZIO_DEMO: Rodizio = { on: true, precoCents: 6990, nome: "Rodízio de massas", detalhe: "Massas, risoto e entradas à vontade", limite: 6 };
+export const NO_RODIZIO_DEMO = ["Bruschetta", "Batata rústica", "Bolinho de bacalhau", "Massa do seu jeito", "Fettuccine Alfredo", "Lasanha à bolonhesa", "Risoto de cogumelos"];
