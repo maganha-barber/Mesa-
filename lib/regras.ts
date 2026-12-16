@@ -1,4 +1,5 @@
 import "server-only";
+import { gratisNoRodizio, lerNoRodizio, type Rodizio } from "./rodizio";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { ApiError } from "./erros";
 import { type Cupom, PLANOS, type Periodo, type PlanoId } from "./planos";
@@ -13,10 +14,16 @@ export const ORDER_STATUSES: OrderStatus[] = ["recebido", "preparando", "pronto"
 export const CALL_TYPES: CallType[] = ["garcom", "conta"];
 
 /** Confere o carrinho contra o cardápio. Preço e nome vêm sempre do banco, nunca do navegador. */
-export function validateOrderLines(lines: unknown, menu: MenuItem[]): OrderLine[] {
+/**
+ * Confere o pedido e põe o preço de cada linha (o que o navegador manda de preço é ignorado).
+ * `mesa`: se a mesa está no rodízio e as regras dele. Prato do rodízio sai a R$ 0 pra quem está no rodízio;
+ * "só no rodízio" é recusado pra quem está na carta; o limite de itens por rodada vale só pros grátis.
+ */
+export function validateOrderLines(lines: unknown, menu: MenuItem[], mesa: { emRodizio: boolean; rodizio: Rodizio | null } = { emRodizio: false, rodizio: null }): OrderLine[] {
   if (!Array.isArray(lines) || lines.length === 0) throw new ApiError("Carrinho vazio");
   if (lines.length > 50) throw new ApiError("Pedido grande demais");
-  return lines.map((raw: RawLine) => {
+  const rodizioAtivo = !!mesa.rodizio?.on && mesa.emRodizio;
+  const built = lines.map((raw: RawLine) => {
     const item = menu.find((i) => i.id === raw?.itemId);
     if (!item) throw new ApiError("Um item não existe mais no cardápio");
     if (!item.available) throw new ApiError(`${item.name} acabou de esgotar`);
@@ -28,8 +35,27 @@ export function validateOrderLines(lines: unknown, menu: MenuItem[]): OrderLine[
     const line: OrderLine = { itemId: item.id, name: item.name, priceCents: r.unitCents, qty, note: String(raw.note ?? "").slice(0, 140) };
     if (r.variant) line.variant = r.variant.name;
     if (r.extras.length) line.extras = r.extras;
+    if (item.rodizio === "so" && !rodizioAtivo) throw new ApiError(`${item.name} é só pra quem está no rodízio`);
+    if (gratisNoRodizio(item, rodizioAtivo)) { line.priceCents = 0; line.rodizio = "item"; }
     return line;
   });
+  const limite = rodizioAtivo ? mesa.rodizio!.limite : 0;
+  const naRodada = built.filter((l) => l.rodizio === "item").reduce((s, l) => s + l.qty, 0);
+  if (limite > 0 && naRodada > limite) throw new ApiError(`No rodízio vão até ${limite} itens por rodada. Mande o resto no próximo pedido.`);
+  return built;
+}
+
+/** Configuração do rodízio vinda do painel. */
+export function validRodizio(raw: unknown): Rodizio {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const precoCents = Math.round(Number(r.precoCents));
+  if (!Number.isFinite(precoCents) || precoCents < 0 || precoCents > 100_000) throw new ApiError("Preço do rodízio: de R$ 0 a R$ 1.000 por pessoa");
+  const on = r.on === true;
+  if (on && precoCents <= 0) throw new ApiError("Coloque o preço por pessoa antes de ligar o rodízio");
+  const limite = Math.floor(Number(r.limite ?? 0));
+  if (!Number.isFinite(limite) || limite < 0 || limite > 50) throw new ApiError("Limite por rodada: de 0 (sem limite) a 50 itens");
+  const nome = String(r.nome ?? "").trim().slice(0, 40) || "Rodízio";
+  return { on, precoCents, nome, detalhe: String(r.detalhe ?? "").trim().slice(0, 200), limite };
 }
 
 /** Senha do restaurante de exemplo: pública, aparece na tela pra quem está testando. */
@@ -136,7 +162,7 @@ export function validOpcoes(raw: unknown): OpcoesPrato {
     }
     return { id: idOk(g.id), name, min: base.min, max: base.max, repetir, gratis: qtdOk(g.gratis), porVariacao, options };
   });
-  return { variantLabel: variants.length ? String(r.variantLabel ?? "").trim().slice(0, 30) || "Opção" : "", variants, groups };
+  return { variantLabel: variants.length ? String(r.variantLabel ?? "").trim().slice(0, 30) || "Opção" : "", variants, groups, rodizio: lerNoRodizio(r.rodizio) };
 }
 
 export function validCategoryName(raw: unknown) {

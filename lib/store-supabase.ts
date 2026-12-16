@@ -9,6 +9,7 @@ import type {
   Call, CallType, Category, MenuItem, MyRestaurant, Order, OrderStatus, PanelView, Restaurant, Table, TableView,
 } from "./types";
 import { lerTema, type Tema } from "./tema";
+import { lerRodizio, linhaDoRodizio, mesaNoRodizio, pessoasNoRodizio, type Rodizio } from "./rodizio";
 import { casaPraMesa, inicioSessao, PEDIDOS_POR_MINUTO } from "./types";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -28,7 +29,7 @@ const toRestaurant = (r: any): Restaurant => ({
   address: r.address, hours: r.hours, isDemo: r.is_demo, serviceFeePct: Number(r.service_fee_pct ?? 0),
   plan: r.plan === "salao" ? "salao" : "mesa", billing: r.billing === "anual" ? "anual" : "mensal",
   hasStaffPin: !!r.staff_pin_hash,
-  couvertCents: Number(r.couvert_cents ?? 0), couvertOn: !!r.couvert_on, tema: lerTema(r.tema),
+  couvertCents: Number(r.couvert_cents ?? 0), couvertOn: !!r.couvert_on, tema: lerTema(r.tema), rodizio: lerRodizio(r.rodizio),
   coupon: r.coupon_code ? { codigo: r.coupon_code, descontoCents: r.coupon_discount_cents ?? 0, ate: r.coupon_until } : null,
 });
 const toTable = (t: any): Table => ({ id: t.id, restaurantId: t.restaurant_id, number: t.number, token: t.token, openedAt: t.opened_at ?? null, people: t.people ?? null });
@@ -88,15 +89,51 @@ export async function placeOrder(token: string, lines: RawLine[]): Promise<Order
   const menu = ids.length
     ? check(await db().from("items").select("*").eq("restaurant_id", restaurant.id).in("id", ids), "itens do pedido").map(toItem)
     : [];
-  const built = validateOrderLines(lines, menu);
-  const umMinuto = new Date(Date.now() - 60_000).toISOString();
-  const recentes = await db().from("orders").select("id", { count: "exact", head: true }).eq("table_id", table.id).gte("created_at", umMinuto);
-  if ((recentes.count ?? 0) >= PEDIDOS_POR_MINUTO) throw new ApiError("Muitos pedidos seguidos. Espere um minutinho e mande de novo.", 429);
+  const sessao = await pedidosDaSessao(table);
+  const built = validateOrderLines(lines, menu, { emRodizio: mesaNoRodizio(sessao), rodizio: restaurant.rodizio });
+  await semEnxurrada(table.id);
   const row = check(await db().from("orders").insert({
     restaurant_id: restaurant.id, table_id: table.id, table_number: table.number, lines: built,
     total_cents: built.reduce((s, l) => s + l.priceCents * l.qty, 0),
   }).select().single(), "criar pedido");
   return toOrder(row);
+}
+
+async function pedidosDaSessao(table: Table): Promise<Order[]> {
+  return check(await db().from("orders").select("*").eq("table_id", table.id)
+    .gte("created_at", new Date(inicioSessao(table)).toISOString()).limit(200), "pedidos da mesa").map(toOrder);
+}
+async function semEnxurrada(tableId: string) {
+  const umMinuto = new Date(Date.now() - 60_000).toISOString();
+  const recentes = await db().from("orders").select("id", { count: "exact", head: true }).eq("table_id", tableId).gte("created_at", umMinuto);
+  if ((recentes.count ?? 0) >= PEDIDOS_POR_MINUTO) throw new ApiError("Muitos pedidos seguidos. Espere um minutinho e mande de novo.", 429);
+}
+
+/**
+ * A mesa entra no rodízio (ou chega mais gente): vira uma linha "Rodízio × pessoas" na conta, já entregue.
+ * O total de pessoas da mesa acompanha (vale pro couvert também).
+ */
+export async function entrarNoRodizio(token: string, pessoas: number): Promise<Order> {
+  const { table, restaurant } = await tableByToken(token);
+  const rod = restaurant.rodizio;
+  if (!rod?.on) throw new ApiError("Essa casa não está com rodízio agora", 409);
+  const sessao = await pedidosDaSessao(table);
+  const total = pessoasNoRodizio(sessao) + pessoas;
+  if (total > 30) throw new ApiError("No máximo 30 pessoas no rodízio por mesa");
+  await semEnxurrada(table.id);
+  const linha = linhaDoRodizio(rod, pessoas);
+  const row = check(await db().from("orders").insert({
+    restaurant_id: restaurant.id, table_id: table.id, table_number: table.number, lines: [linha],
+    total_cents: linha.priceCents * linha.qty, status: "entregue",
+  }).select().single(), "entrar no rodízio");
+  await gravarPessoas(table.id, Math.max(total, table.people ?? 0)).catch(() => {});
+  return toOrder(row);
+}
+
+export async function setRodizio(restaurantId: string, rodizio: Rodizio) {
+  const res = await db().from("restaurants").update({ rodizio }).eq("id", restaurantId);
+  if (semColuna(res.error)) throw new ApiError("Falta rodar a migração 08 (rodízio) no Supabase.", 503);
+  check(res, "rodízio");
 }
 
 export async function callWaiter(token: string, type: CallType): Promise<Call> {
@@ -300,7 +337,7 @@ export async function moveCategory(slug: string, id: string, dir: -1 | 1) {
 
 /** Grava junto as variações/escolhas. Banco sem a coluna ainda: grava o resto se não tem opção, senão pede a migração. */
 async function comOpcoes(opcoes: OpcoesPrato, run: (extra: Record<string, unknown>) => PromiseLike<{ data: any; error: any }>, oque: string) {
-  const vazio = !opcoes.variants.length && !opcoes.groups.length;
+  const vazio = !opcoes.variants.length && !opcoes.groups.length && (opcoes.rodizio ?? "nao") === "nao";
   let res = await run({ options: vazio ? {} : opcoes });
   if (semColuna(res.error)) {
     if (!vazio) throw new ApiError(RODAR_MIGRACAO);
@@ -359,10 +396,6 @@ async function mesaDaCasa(restaurantId: string, tableId: string) {
   if (!row) throw new ApiError("Mesa não encontrada", 404);
   return toTable(row);
 }
-async function pedidosDaSessao(t: Table) {
-  return check(await db().from("orders").select("id, status, created_at").eq("table_id", t.id)
-    .gte("created_at", new Date(inicioSessao(t)).toISOString()), "pedidos da mesa") as { id: string; status: string; created_at: string }[];
-}
 async function abrirEm(tableId: string, quando: string) {
   const res = await db().from("tables").update({ opened_at: quando }).eq("id", tableId);
   if (semColuna(res.error)) throw new ApiError(RODAR_MIGRACAO);
@@ -383,7 +416,7 @@ export async function moveTable(restaurantId: string, fromId: string, toId: stri
   if ((await pedidosDaSessao(para)).some((o) => o.status !== "cancelado")) throw new ApiError(`A mesa ${para.number} já tem conta aberta`);
   const pedidos = await pedidosDaSessao(de);
   if (!pedidos.length) throw new ApiError(`A mesa ${de.number} não tem pedido pra levar`);
-  const inicio = pedidos.map((o) => o.created_at).sort()[0];
+  const inicio = pedidos.map((o) => o.createdAt).sort()[0];
   await abrirEm(para.id, inicio); // primeiro: se a coluna não existe, nada muda
   check(await db().from("orders").update({ table_id: para.id, table_number: para.number }).in("id", pedidos.map((o) => o.id)), "levar pedidos");
   check(await db().from("calls").update({ table_id: para.id, table_number: para.number }).eq("table_id", de.id).is("resolved_at", null), "levar chamados");

@@ -8,7 +8,7 @@ import { SmoothScroll } from "@/components/landing/SmoothScroll";
 import { ScrollFx } from "@/components/landing/ScrollFx";
 import { Encaixe } from "@/components/landing/Encaixe";
 import { PLANOS, reais } from "@/lib/planos";
-import { ArrowUpRight, ChefHat, Smartphone } from "lucide-react";
+import { ArrowUpRight, BellRing, ChefHat, Smartphone } from "lucide-react";
 import { Botao } from "@/components/landing/Botao";
 import { Precos } from "@/components/landing/Precos";
 import { AcentoReticula, Cruzes, Grao, Manchas } from "@/components/landing/Decor";
@@ -162,43 +162,66 @@ export default async function Home() {
             </div>
 
             <div data-entra style={atraso(90)}>
-              <div className="relative flex aspect-[4/5] flex-col justify-center gap-3 bg-loucca p-6 text-jabuticaba md:p-7">
-                <div className="rounded-[16px] bg-[#fff3d6] p-5">
-                  <div className="flex items-center justify-between">
-                    <span className="flex items-center gap-2 font-display text-2xl font-extrabold"><Acento className="w-6 text-manga-escura" /> Mesa 4</span>
-                    <span className="text-base">agora</span>
+              {/* a comanda de papel pendurada no trilho da cozinha */}
+              <div className="relative aspect-[4/5] overflow-hidden bg-loucca text-jabuticaba">
+                <div className="absolute inset-x-0 top-[13%] h-4 bg-[#c9bcc6]" />
+                <div className="absolute inset-x-0 top-[13%] mt-4 h-1.5 bg-[#ab9ba7]" />
+                {/* comanda da frente */}
+                <div className="comanda absolute left-[10%] top-[10%] w-[80%] -rotate-[2.5deg] bg-white px-5 pb-7 pt-8 transition duration-500 hover:rotate-0">
+                  <span className="absolute left-1/2 top-2 size-3 -translate-x-1/2 rounded-full bg-[#ab9ba7]" />
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-display text-[1.65rem] font-extrabold leading-none">Mesa 4</span>
+                    <span className="preco text-sm text-tinta-2">20:14</span>
                   </div>
-                  <ul className="mt-3 space-y-1.5 text-lg">
-                    <li><b className="font-display">2×</b> Fettuccine Alfredo</li>
-                    <li className="ml-8 w-fit rounded-[8px] bg-goiabada px-2 py-0.5 text-base font-semibold text-white">sem cebola</li>
-                    <li><b className="font-display">1×</b> Chope Pilsen</li>
+                  <ul className="mt-4 space-y-3">
+                    <li className="flex items-center gap-3">
+                      <span className="relative size-12 shrink-0 overflow-hidden rounded-[8px]"><Image src="/fotos/fettuccine.jpg" alt="" fill sizes="48px" className="object-cover" /></span>
+                      <span className="min-w-0 text-base leading-tight"><b className="font-display text-lg">2×</b> Fettuccine Alfredo</span>
+                    </li>
+                    <li className="pl-[3.75rem]">
+                      <span className="inline-block -rotate-[7deg] rounded-[8px] border-[3px] border-goiabada px-2.5 py-0.5 font-display text-lg font-extrabold uppercase tracking-tight text-goiabada">sem cebola</span>
+                    </li>
+                    <li className="flex items-center gap-3">
+                      <span className="relative size-12 shrink-0 overflow-hidden rounded-[8px]"><Image src="/fotos/chope.jpg" alt="" fill sizes="48px" className="object-cover" /></span>
+                      <span className="min-w-0 text-base leading-tight"><b className="font-display text-lg">1×</b> Chope Pilsen</span>
+                    </li>
                   </ul>
-                  <div className="mt-4 rounded-[10px] bg-jabuticaba py-2.5 text-center font-display font-bold text-white">Começar a preparar</div>
+                  <div className="mt-5 rounded-[10px] bg-jabuticaba py-2.5 text-center font-display font-bold text-white">Começar a preparar</div>
                 </div>
-                <div className="rounded-[16px] bg-white p-4 opacity-80">
-                  <span className="font-display text-lg font-extrabold">Mesa 11</span>
-                  <span className="ml-2 text-base">1× Risoto de cogumelos</span>
-                </div>
+                {/* o sino */}
+                <span className="absolute bottom-[7%] right-[7%] flex items-center gap-2 rounded-[14px] bg-jabuticaba px-4 py-3 font-display text-lg font-bold text-white">
+                  <BellRing className="size-5 text-manga" /> Plim! Mesa 4
+                </span>
               </div>
               <h3 className="mt-6 font-display text-3xl font-extrabold tracking-[-0.02em]">A cozinha recebe</h3>
               <p className="mt-2 text-lg text-white/90">O pedido chega no painel com a mesa e um aviso sonoro. A observação vem em destaque, não num papel amassado.</p>
             </div>
 
             <div data-entra style={atraso(180)}>
-              <div className="relative flex aspect-[4/5] flex-col justify-center gap-3 bg-goiabada p-6 md:p-7">
-                <div className="animate-pulso rounded-[16px] bg-jabuticaba p-5">
-                  <div className="flex items-center gap-3">
-                    <Acento className="w-8 animate-aceno text-manga" />
-                    <span className="font-display text-2xl font-extrabold">Mesa 9 pediu a conta</span>
-                  </div>
-                  <div className="mt-3 flex items-end justify-between">
-                    <span className="text-base text-white/85">esperando há 1 min</span>
-                    <span className="preco text-2xl font-bold">R$ 187,40</span>
+              {/* o celular do garçom com o prato pronto e o chamado saltando da tela */}
+              <div className="relative aspect-[4/5] overflow-hidden bg-goiabada">
+                <div className="absolute left-[18%] top-[8%] w-[60%] rotate-[4deg] rounded-[30px] bg-jabuticaba p-2.5 transition duration-500 hover:rotate-0">
+                  <div className="overflow-hidden rounded-[22px] bg-loucca text-jabuticaba">
+                    <div className="flex items-center justify-between px-4 pt-3 text-xs font-bold"><span>20:31</span><span className="h-1.5 w-10 rounded-full bg-jabuticaba/25" /></div>
+                    <p className="px-4 pt-2 font-display text-lg font-extrabold">Pronto pra levar</p>
+                    <div className="relative mx-3 mt-2 aspect-[4/3] overflow-hidden rounded-[14px]">
+                      <Image src="/fotos/lasanha.jpg" alt="" fill sizes="(min-width: 768px) 18vw, 55vw" className="object-cover" />
+                      <span className="absolute left-2 top-2 rounded-[8px] bg-manga px-2 py-0.5 font-display text-sm font-extrabold text-jabuticaba">Mesa 2</span>
+                    </div>
+                    <p className="px-4 pt-2 font-display text-base font-bold leading-tight">Lasanha à bolonhesa</p>
+                    <div className="mx-3 mb-3 mt-3 rounded-[10px] bg-jabuticaba py-2 text-center font-display text-sm font-bold text-white">Entregue</div>
                   </div>
                 </div>
-                <div className="rounded-[16px] bg-white/15 p-4">
-                  <span className="font-display text-lg font-extrabold">Mesa 2</span>
-                  <span className="ml-2 text-base text-white/90">Lasanha pronta pra levar</span>
+                {/* o chamado da mesa 9 por cima */}
+                <div className="absolute bottom-[8%] left-[6%] right-[10%] -rotate-[3deg] rounded-[16px] bg-white p-4 text-jabuticaba">
+                  <div className="flex items-center gap-2.5">
+                    <Acento className="w-7 shrink-0 text-manga-escura" />
+                    <span className="font-display text-xl font-extrabold leading-tight">Mesa 9 pediu a conta</span>
+                  </div>
+                  <div className="mt-2 flex items-end justify-between gap-2">
+                    <span className="text-sm text-tinta-2">há 1 min · 4 pessoas</span>
+                    <span className="preco text-xl font-bold">R$ 187,40</span>
+                  </div>
                 </div>
               </div>
               <h3 className="mt-6 font-display text-3xl font-extrabold tracking-[-0.02em]">O garçom leva</h3>
@@ -214,7 +237,7 @@ export default async function Home() {
         <Grao suave />
         <div className="relative z-[2] mx-auto grid max-w-7xl items-center gap-12 px-5 md:grid-cols-[0.9fr_1.1fr] md:px-8">
           <div data-entra className="flex justify-center md:justify-start">
-            <Acento className="w-[min(70vw,440px)] animate-aceno text-manga" />
+            <Acento className="w-[min(70vw,440px)] text-manga" />
           </div>
           <div>
             <h2 data-entra className={titulo}>O braço levantado virou botão.</h2>
@@ -247,9 +270,10 @@ export default async function Home() {
                 <div className="relative h-full overflow-hidden bg-jabuticaba-2">
                   <Image src={p.foto} alt={p.nome} fill sizes="(min-width: 768px) 50vw, 100vw" className="object-cover transition duration-700 group-hover:scale-105" />
                 </div>
-                <figcaption className="absolute inset-x-3 bottom-3 flex items-center justify-between gap-3 bg-white px-3.5 py-2.5 text-jabuticaba">
-                  <span className="truncate font-display text-base font-bold md:text-lg">{p.nome}</span>
-                  <span className="preco shrink-0 text-base font-bold md:text-lg">{p.preco}</span>
+                {/* no celular o nome vem em cima do preço: lado a lado não cabia e virava "Fett…" */}
+                <figcaption className="absolute inset-x-2 bottom-2 flex flex-col gap-0.5 bg-white px-3 py-2 text-jabuticaba sm:inset-x-3 sm:bottom-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-3.5 sm:py-2.5">
+                  <span className="line-clamp-2 font-display text-[0.95rem] font-bold leading-tight sm:text-base md:text-lg">{p.nome}</span>
+                  <span className="preco shrink-0 text-sm font-bold sm:text-base md:text-lg">{p.preco}</span>
                 </figcaption>
               </figure>
             ))}

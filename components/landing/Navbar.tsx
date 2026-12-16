@@ -24,7 +24,7 @@ export function Navbar() {
   useEffect(() => { document.body.style.overflow = aberto ? "hidden" : ""; }, [aberto]);
 
   return (
-    <header className={`fixed inset-x-0 top-0 z-50 border-b transition-[background-color,border-color] duration-300 ${rolou || aberto ? "border-white/10 bg-jabuticaba/85 backdrop-blur-md" : "border-transparent bg-transparent"}`}>
+    <header className={`fixed inset-x-0 top-0 z-50 border-b transition-[background-color,border-color] duration-300 ${rolou || aberto ? "border-white/10 bg-jabuticaba/95" : "border-transparent bg-transparent"}`}>
       <div className="mx-auto flex h-[72px] max-w-7xl items-center justify-between px-5 md:px-8">
         <a href="#topo" onClick={() => setAberto(false)} className="text-white"><Logo className="text-3xl" /></a>
         <nav className="hidden items-center gap-8 lg:flex">

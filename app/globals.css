@@ -106,20 +106,19 @@ html.lenis, html.lenis body { height: auto; }
 ::selection { background: var(--color-manga); color: var(--color-jabuticaba); }
 
 .grain { position: absolute; inset: 0; pointer-events: none; }
-.grain::before, .grain::after {
+/* Grão numa camada só, já transparente (pontos claros e escuros), sem mix-blend-mode: o Chrome e o Safari não remisturam a tela a cada rolagem. */
+.grain::after {
   content: ""; position: absolute; inset: 0;
-  background: url("/img/grain-add.png") 0 0 / 256px 256px repeat;
-  image-rendering: pixelated; mix-blend-mode: plus-lighter;
+  background: url("/img/grain.png") 0 0 / 256px 256px repeat;
+  image-rendering: pixelated; opacity: 0.85;
 }
-.grain::after { background-image: url("/img/grain-mul.png"); mix-blend-mode: multiply; }
-.grain-soft::before { background-image: url("/img/grain-add-soft.png"); }
-.grain-soft::after { background-image: url("/img/grain-mul-soft.png"); }
+.grain-soft::after { background-image: url("/img/grain-soft.png"); }
 
-.mancha { position: absolute; border-radius: 9999px; filter: blur(90px); opacity: 0.85; pointer-events: none; will-change: transform; }
-.mancha-manga { background: radial-gradient(circle, #ffc94d 0%, var(--color-manga) 45%, transparent 70%); }
-.mancha-goiabada { background: radial-gradient(circle, #e0466e 0%, var(--color-goiabada) 45%, transparent 70%); }
-.deriva-a { animation: derivaA 18s ease-in-out infinite alternate; }
-.deriva-b { animation: derivaB 22s ease-in-out infinite alternate; }
+/* Manchas: o degradê já nasce macio. Sem filter: blur (redesenhar um blur do tamanho da tela a cada quadro travava o Chrome). */
+.mancha { position: absolute; border-radius: 9999px; opacity: 0.8; pointer-events: none; }
+.mancha-manga { background: radial-gradient(closest-side, rgb(255 201 77 / 0.95), rgb(255 176 0 / 0.55) 45%, rgb(255 176 0 / 0.18) 72%, transparent); }
+.mancha-goiabada { background: radial-gradient(closest-side, rgb(224 70 110 / 0.9), rgb(179 40 76 / 0.5) 45%, rgb(179 40 76 / 0.16) 72%, transparent); }
+.deriva-a, .deriva-b { animation: none; }
 @keyframes derivaA { from { transform: translate(0, 0) scale(1); } to { transform: translate(-8vw, 6vh) scale(1.15); } }
 @keyframes derivaB { from { transform: translate(0, 0) scale(1.1); } to { transform: translate(7vw, -5vh) scale(0.95); } }
 
@@ -143,7 +142,6 @@ html.lenis, html.lenis body { height: auto; }
 
 /* Celular: o mesmo visual, sem o que pesa pra GPU (grão com blend duplo, manchas borradas se mexendo, avisos flutuando). */
 @media (max-width: 767px) {
-  .mancha { filter: blur(56px); will-change: auto; }
   .deriva-a, .deriva-b { animation: none; }
   .aviso-hero { animation: aviso 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
 }
@@ -188,4 +186,10 @@ html.lenis, html.lenis body { height: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .frigideira-panela, .frigideira-panqueca, .frigideira-sombra { animation: none; }
+}
+
+/* Comanda de papel da landing: borda de baixo picotada */
+.comanda {
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 18px 100%;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 18px 100%;
 }

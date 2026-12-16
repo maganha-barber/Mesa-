@@ -7,6 +7,7 @@
  *   O limite pode mudar por variação (Poke M: 1 proteína; Poke G: 2).
  */
 import type { MenuItem } from "./types";
+import { lerNoRodizio, type NoRodizio } from "./rodizio";
 
 export interface Variacao { id: string; name: string; priceCents: number; available: boolean }
 export interface Opcao { id: string; name: string; priceCents: number; available: boolean }
@@ -21,9 +22,9 @@ export interface GrupoOpcoes {
   porVariacao: Record<string, Limite>; // limite diferente por variação; max 0 = grupo some nessa variação
   options: Opcao[];
 }
-export interface OpcoesPrato { variantLabel: string; variants: Variacao[]; groups: GrupoOpcoes[] }
+export interface OpcoesPrato { variantLabel: string; variants: Variacao[]; groups: GrupoOpcoes[]; rodizio?: NoRodizio }
 
-export const SEM_OPCOES: OpcoesPrato = { variantLabel: "", variants: [], groups: [] };
+export const SEM_OPCOES: OpcoesPrato = { variantLabel: "", variants: [], groups: [], rodizio: "nao" };
 
 /** O que o cliente escolheu. */
 export interface Escolha { groupId: string; optionId: string; qty: number }
@@ -115,12 +116,13 @@ export function descreverEscolhas(variant: string | undefined, extras: ExtraLinh
 }
 
 /** Lê o JSON do banco sem confiar no formato. */
-export function lerOpcoes(raw: unknown): OpcoesPrato {
-  if (!raw || typeof raw !== "object") return SEM_OPCOES;
+export function lerOpcoes(raw: unknown): OpcoesPrato & { rodizio: NoRodizio } {
+  if (!raw || typeof raw !== "object") return { ...SEM_OPCOES, rodizio: "nao" };
   const r = raw as Partial<OpcoesPrato>;
   return {
     variantLabel: typeof r.variantLabel === "string" ? r.variantLabel : "",
     variants: Array.isArray(r.variants) ? r.variants : [],
     groups: Array.isArray(r.groups) ? r.groups.map((g) => ({ ...g, gratis: g.gratis ?? 0, repetir: !!g.repetir, porVariacao: g.porVariacao ?? {} })) : [],
+    rodizio: lerNoRodizio(r.rodizio),
   };
 }

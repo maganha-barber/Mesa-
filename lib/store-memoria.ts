@@ -1,6 +1,6 @@
 import "server-only";
 import { ApiError } from "./erros";
-import { SEM_OPCOES } from "./opcoes";
+import { lerOpcoes, SEM_OPCOES } from "./opcoes";
 import { OPCOES_DEMO } from "./opcoes-demo";
 import { cupomAte, type Cupom, type Periodo, type PlanoId } from "./planos";
 import { type DadosCobranca, hashPin, PIN_DEMO, pinConfere, slugify, tableToken, validateOrderLines, type ItemInput, type RawLine } from "./regras";
@@ -9,6 +9,7 @@ import type {
   PanelView, Restaurant, Table, TableView,
 } from "./types";
 import type { Tema } from "./tema";
+import { linhaDoRodizio, mesaNoRodizio, pessoasNoRodizio, type Rodizio } from "./rodizio";
 import { casaPraMesa, inicioSessao, PEDIDOS_POR_MINUTO } from "./types";
 
 /**
@@ -31,7 +32,7 @@ const uid = () => crypto.randomUUID();
 
 function seed(): Db {
   const r: Restaurant = { id: uid(), slug: "demo", name: "Cantina da Praça", tagline: "Massa fresca e chope gelado",
-    coverPhoto: "/fotos/lasanha.jpg", address: "Praça da Matriz, 41", hours: "Ter a dom · 11h30 às 23h", isDemo: true, serviceFeePct: 10, plan: "salao", billing: "mensal", hasStaffPin: false, couvertCents: 1500, couvertOn: false, tema: null };
+    coverPhoto: "/fotos/lasanha.jpg", address: "Praça da Matriz, 41", hours: "Ter a dom · 11h30 às 23h", isDemo: true, serviceFeePct: 10, plan: "salao", billing: "mensal", hasStaffPin: false, couvertCents: 1500, couvertOn: false, tema: null, rodizio: null };
   const tables: Table[] = Array.from({ length: 8 }, (_, i) => ({
     id: uid(), restaurantId: r.id, number: i + 1, token: `demo-${i + 1}`, openedAt: null, people: null,
   }));
@@ -39,7 +40,7 @@ function seed(): Db {
   const entradas = cat("Entradas", 1), pratos = cat("Pratos", 2), bebidas = cat("Bebidas", 3), sobremesas = cat("Sobremesas", 4);
   const it = (c: Category, name: string, description: string, price: number, photo: string): MenuItem => ({
     id: uid(), restaurantId: r.id, categoryId: c.id, name, description, priceCents: price, photo: photo ? `/fotos/${photo}` : "", available: true,
-    ...(OPCOES_DEMO[name] ?? SEM_OPCOES),
+    ...lerOpcoes(OPCOES_DEMO[name] ?? SEM_OPCOES),
   });
   return {
     restaurants: [r],
@@ -107,9 +108,8 @@ export async function getTableView(token: string): Promise<TableView> {
 
 export async function placeOrder(token: string, lines: RawLine[]): Promise<Order> {
   const { table, restaurant } = tableByToken(token);
-  const built = validateOrderLines(lines, db.items.filter((i) => i.restaurantId === restaurant.id));
-  const recentes = db.orders.filter((o) => o.tableId === table.id && Date.parse(o.createdAt) > Date.now() - 60_000).length;
-  if (recentes >= PEDIDOS_POR_MINUTO) throw new ApiError("Muitos pedidos seguidos. Espere um minutinho e mande de novo.", 429);
+  const built = validateOrderLines(lines, db.items.filter((i) => i.restaurantId === restaurant.id), { emRodizio: mesaNoRodizio(daSessao(table)), rodizio: restaurant.rodizio });
+  semEnxurrada(table.id);
 
   const order: Order = {
     id: uid(),
@@ -177,6 +177,28 @@ export async function setCouvert(restaurantId: string, cents: number, on: boolea
   const r = db.restaurants.find((x) => x.id === restaurantId);
   if (r) { r.couvertCents = cents; r.couvertOn = on; }
 }
+function semEnxurrada(tableId: string) {
+  const recentes = db.orders.filter((o) => o.tableId === tableId && Date.parse(o.createdAt) > Date.now() - 60_000).length;
+  if (recentes >= PEDIDOS_POR_MINUTO) throw new ApiError("Muitos pedidos seguidos. Espere um minutinho e mande de novo.", 429);
+}
+export async function entrarNoRodizio(token: string, pessoas: number): Promise<Order> {
+  const { table, restaurant } = tableByToken(token);
+  const rod = restaurant.rodizio;
+  if (!rod?.on) throw new ApiError("Essa casa não está com rodízio agora", 409);
+  const total = pessoasNoRodizio(daSessao(table)) + pessoas;
+  if (total > 30) throw new ApiError("No máximo 30 pessoas no rodízio por mesa");
+  semEnxurrada(table.id);
+  const linha = linhaDoRodizio(rod, pessoas);
+  const order: Order = { id: uid(), restaurantId: restaurant.id, tableId: table.id, tableNumber: table.number, lines: [linha],
+    totalCents: linha.priceCents * linha.qty, status: "entregue", cancelReason: "", createdAt: new Date().toISOString() };
+  db.orders.push(order);
+  table.people = Math.max(total, table.people ?? 0);
+  return order;
+}
+export async function setRodizio(restaurantId: string, rodizio: Rodizio) {
+  const r = db.restaurants.find((x) => x.id === restaurantId);
+  if (r) r.rodizio = rodizio;
+}
 export async function setTema(restaurantId: string, tema: Tema | null) {
   const r = db.restaurants.find((x) => x.id === restaurantId);
   if (r) r.tema = tema;
@@ -228,7 +250,7 @@ const cobrancas = new Map<string, DadosCobranca & { status: string }>();
 export async function createRestaurant(userId: string, name: string, tableCount: number, plan: PlanoId = "mesa", billing: Periodo = "mensal", cupom: Cupom | null = null, dados: DadosCobranca | null = null): Promise<{ slug: string }> {
   let slug = slugify(name);
   for (let n = 2; db.restaurants.some((r) => r.slug === slug); n++) slug = `${slugify(name)}-${n}`;
-  const r: Restaurant = { id: uid(), slug, name, tagline: "", coverPhoto: "", address: "", hours: "", isDemo: false, serviceFeePct: 10, plan, billing, hasStaffPin: false, coupon: cupomAte(cupom), couvertCents: 0, couvertOn: false, tema: null };
+  const r: Restaurant = { id: uid(), slug, name, tagline: "", coverPhoto: "", address: "", hours: "", isDemo: false, serviceFeePct: 10, plan, billing, hasStaffPin: false, coupon: cupomAte(cupom), couvertCents: 0, couvertOn: false, tema: null, rodizio: null };
   db.restaurants.push(r);
   db.members.push({ restaurantId: r.id, userId, role: "dono" });
   if (dados) cobrancas.set(r.id, { ...dados, status: "pendente" });
@@ -279,7 +301,7 @@ export async function createItem(slug: string, input: ItemInput) {
   categoriaDaCasa(r.id, input.categoryId);
   if (db.items.filter((i) => i.restaurantId === r.id).length >= 400) throw new ApiError("Máximo de 400 pratos");
   const { opcoes, ...resto } = input;
-  db.items.push({ id: uid(), restaurantId: r.id, ...resto, ...opcoes, available: true });
+  db.items.push({ id: uid(), restaurantId: r.id, ...resto, ...lerOpcoes(opcoes), available: true });
 }
 
 export async function updateItem(slug: string, id: string, input: ItemInput) {
@@ -288,7 +310,7 @@ export async function updateItem(slug: string, id: string, input: ItemInput) {
   const it = db.items.find((x) => x.id === id && x.restaurantId === r.id);
   if (!it) throw new ApiError("Prato não encontrado", 404);
   const { opcoes, ...resto } = input;
-  Object.assign(it, resto, opcoes);
+  Object.assign(it, resto, lerOpcoes(opcoes));
 }
 
 export async function deleteItem(slug: string, id: string) {

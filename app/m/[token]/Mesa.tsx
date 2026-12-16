@@ -11,15 +11,18 @@ import { Sheet } from "@/components/Sheet";
 import { Acento } from "@/components/Marca";
 import { api, usePolling } from "@/lib/client";
 import { calcular, descreverEscolhas, limiteDoGrupo, precoInicial, temOpcoes, variaPreco, type Escolha } from "@/lib/opcoes";
+import { useTabletFixo } from "@/lib/telaCheia";
+import { apareceNaMesa, gratisNoRodizio, mesaNoRodizio, pessoasNoRodizio, type Rodizio } from "@/lib/rodizio";
 import { brl, contaDaMesa, couvertDaMesa, pct, STATUS_LABEL, type CallType, type MenuItem, type Order, type TableView } from "@/lib/types";
 
 type CartLine = { itemId: string; qty: number; note: string; variantId?: string | null; choices?: Escolha[] };
 
 /** Preço de uma linha do carrinho pelo cardápio atual. null = o prato mudou e a escolha não vale mais. */
-function precoLinha(item: MenuItem | undefined, l: CartLine) {
+function precoLinha(item: MenuItem | undefined, l: CartLine, emRodizio = false) {
   if (!item || !item.available) return null;
   const r = calcular(item, l.variantId ?? null, l.choices ?? []);
-  return r.ok ? r : null;
+  if (!r.ok) return null;
+  return gratisNoRodizio(item, emRodizio) ? { ...r, unitCents: 0 } : r;
 }
 
 const ETAPAS = ["recebido", "preparando", "pronto", "entregue"] as const;
@@ -76,9 +79,18 @@ export default function MesaPage() {
   }, [catIds]);
 
   const itemsById = useMemo(() => new Map(data?.items.map((i) => [i.id, i]) ?? []), [data]);
-  const cartValid = cart.filter((l) => precoLinha(itemsById.get(l.itemId), l));
+  const rodizio = data?.restaurant.rodizio?.on ? data.restaurant.rodizio : null;
+  const emRodizio = !!rodizio && mesaNoRodizio(data?.orders ?? []);
+  const [rodizioAberto, setRodizioAberto] = useState(false);
+  const tablet = useTabletFixo();
+  // "só no rodízio" some do carrinho de quem está na carta
+  const cartValid = cart.filter((l) => {
+    const it = itemsById.get(l.itemId);
+    return it && apareceNaMesa(it, emRodizio, !!rodizio) && precoLinha(it, l, emRodizio);
+  });
   const cartCount = cartValid.reduce((s, l) => s + l.qty, 0);
-  const cartTotal = cartValid.reduce((s, l) => s + (precoLinha(itemsById.get(l.itemId), l)?.unitCents ?? 0) * l.qty, 0);
+  const cartTotal = cartValid.reduce((s, l) => s + (precoLinha(itemsById.get(l.itemId), l, emRodizio)?.unitCents ?? 0) * l.qty, 0);
+  const naRodada = cartValid.filter((l) => { const it = itemsById.get(l.itemId); return it && gratisNoRodizio(it, emRodizio); }).reduce((s, l) => s + l.qty, 0);
   const conta = contaDaMesa(data?.orders ?? [], data?.restaurant.serviceFeePct ?? 0, data ? couvertDaMesa(data.restaurant, data.table) : null);
   const tableTotal = conta.totalCents;
 
@@ -150,12 +162,13 @@ export default function MesaPage() {
   }
   const billCalled = data.openCalls.some((c) => c.type === "conta");
   const r = data.restaurant;
-  const categorias = data.categories.filter((c) => data.items.some((i) => i.categoryId === c.id));
+  const categorias = data.categories.filter((c) => data.items.some((i) => i.categoryId === c.id && apareceNaMesa(i, emRodizio, !!rodizio)));
 
   const termo = busca.trim().toLowerCase();
+  const doModo = data.items.filter((i) => apareceNaMesa(i, emRodizio, !!rodizio));
   const visiveis = termo
-    ? data.items.filter((i) => `${i.name} ${i.description}`.toLowerCase().includes(termo))
-    : data.items;
+    ? doModo.filter((i) => `${i.name} ${i.description}`.toLowerCase().includes(termo))
+    : doModo;
   const catAtiva = activeCat ?? categorias[0]?.id;
 
   const botaoGarcom = (extra = "") => (
@@ -207,7 +220,7 @@ export default function MesaPage() {
 
       {/* Celular: capa com o nome da casa */}
       <header className="relative h-[34svh] min-h-60 overflow-hidden bg-jabuticaba md:h-[38svh] lg:hidden">
-        {r.coverPhoto && <Image src={r.coverPhoto} alt="" fill priority sizes="100vw" className="animate-deriva object-cover opacity-80" />}
+        {r.coverPhoto && <Image src={r.coverPhoto} alt="" fill priority sizes="100vw" className="object-cover opacity-80" />}
         <div className="absolute inset-0 bg-gradient-to-t from-jabuticaba via-jabuticaba/40 to-transparent" />
         <div className="absolute inset-x-0 bottom-0 mx-auto flex max-w-6xl items-end justify-between gap-4 px-5 pb-5 text-white md:px-8">
           <div className="min-w-0">
@@ -222,7 +235,7 @@ export default function MesaPage() {
       </header>
 
       {/* Celular: categorias em linha */}
-      <nav aria-label="Categorias" className="sticky top-0 z-10 bg-loucca/95 backdrop-blur lg:hidden">
+      <nav aria-label="Categorias" className="sticky top-0 z-10 bg-loucca lg:hidden">
         <div className="no-scrollbar mx-auto flex max-w-6xl gap-1 overflow-x-auto px-3 py-3 md:px-6">
           {categorias.map((c) => (
             <a key={c.id} href={`#cat-${c.id}`}
@@ -286,6 +299,12 @@ export default function MesaPage() {
             </div>
           )}
 
+          {rodizio && (
+            <div className="mx-auto mt-3 max-w-6xl px-4 md:px-8 lg:mt-5 lg:px-6">
+              <FaixaRodizio rodizio={rodizio} pessoas={pessoasNoRodizio(data.orders)} onAbrir={() => setRodizioAberto(true)} />
+            </div>
+          )}
+
           <div className="mx-auto max-w-6xl px-4 md:px-8 lg:px-6">
             {termo && (
               <p className="pt-6 font-display text-2xl font-bold">
@@ -310,14 +329,25 @@ export default function MesaPage() {
                               <span className="absolute left-2 top-2 rounded-[8px] bg-jabuticaba px-2.5 py-1 text-sm font-semibold text-white">Esgotado hoje</span>
                             )}
                           </span>
-                          <span className="flex flex-1 flex-col p-3 md:p-4 lg:p-5">
+                          <span className="@container flex min-w-0 flex-1 flex-col p-3 md:p-4 lg:p-5">
                             <span className="font-display text-lg font-bold leading-tight md:text-xl lg:text-[1.35rem]">{i.name}</span>
                             <span className="mt-1 line-clamp-2 text-sm text-tinta-2 md:text-base lg:line-clamp-3">{i.description}</span>
-                            <span className="mt-auto flex items-center justify-between gap-2 pt-3">
-                              <span className="preco text-lg font-bold md:text-xl lg:text-2xl">{variaPreco(i) && <span className="mr-1 font-sans text-sm font-semibold text-tinta-2">a partir de</span>}{brl(precoInicial(i))}</span>
+                            {/* preço embaixo à esquerda, botão embaixo à direita: a mesma linha de base em todos os cartões */}
+                            <span className="mt-auto flex items-end justify-between gap-2 pt-3">
+                              {gratisNoRodizio(i, emRodizio) ? (
+                                <span className="flex min-w-0 flex-col leading-none">
+                                  <span className="mb-1 text-xs font-semibold text-tinta-2 md:text-sm">incluso</span>
+                                  <span className="whitespace-nowrap font-display text-lg font-extrabold md:text-xl lg:text-2xl">No rodízio</span>
+                                </span>
+                              ) : (
+                                <span className="preco flex min-w-0 flex-col leading-none">
+                                  {variaPreco(i) && <span className="mb-1 font-sans text-xs font-semibold text-tinta-2 md:text-sm">a partir de</span>}
+                                  <span className="whitespace-nowrap text-lg font-bold md:text-xl lg:text-2xl">{brl(precoInicial(i))}</span>
+                                </span>
+                              )}
                               {i.available && (
-                                <span className="flex size-10 items-center justify-center rounded-[12px] bg-manga text-sobre-manga transition group-hover:bg-manga-escura group-hover:text-white lg:size-auto lg:gap-1.5 lg:px-4 lg:py-2.5 lg:font-display lg:font-bold">
-                                  <Plus className="size-5" strokeWidth={3} /><span className="hidden lg:inline">Adicionar</span>
+                                <span className="flex size-10 shrink-0 items-center justify-center gap-1.5 rounded-[12px] bg-manga text-sobre-manga transition group-hover:bg-manga-escura group-hover:text-white @[15rem]:w-auto @[15rem]:px-4 @[15rem]:font-display @[15rem]:font-bold">
+                                  <Plus className="size-5" strokeWidth={3} /><span className="hidden whitespace-nowrap @[15rem]:inline">Adicionar</span>
                                 </span>
                               )}
                             </span>
@@ -344,7 +374,7 @@ export default function MesaPage() {
       </div>
 
       {/* Celular: barra de baixo com garçom, conta e pedido */}
-      <div className="fixed inset-x-0 bottom-0 z-20 bg-loucca/95 backdrop-blur lg:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-20 bg-loucca lg:hidden">
         <div className="mx-auto flex max-w-6xl items-stretch gap-2 px-3 py-3 md:gap-3 md:px-8">
           {botaoGarcom("ring-2 ring-inset ring-jabuticaba")}
           {botaoConta("ring-2 ring-inset ring-jabuticaba")}
@@ -359,10 +389,25 @@ export default function MesaPage() {
         </div>
       )}
 
-      {equipeAberta && <MenuGarcom token={token} mesa={data.table.number} demo={data.restaurant.isDemo} onClose={() => setEquipeAberta(false)}
+      {equipeAberta && <MenuGarcom token={token} mesa={data.table.number} demo={data.restaurant.isDemo} tablet={tablet} onClose={() => setEquipeAberta(false)}
         onLiberada={() => { setCart([]); refresh(); setToast("Mesa liberada pro próximo cliente"); }} onTrocada={() => refresh()} />}
 
-      <ItemSheet key={picking?.id ?? "nada"} item={picking} onClose={() => setPicking(null)}
+      {/* "Adicionar à tela de início" abre esta mesa em tela cheia */}
+      <link rel="manifest" href={`/m/${encodeURIComponent(token)}/manifest.webmanifest`} />
+
+      {rodizioAberto && rodizio && (
+        <EntrarRodizio rodizio={rodizio} jaSao={pessoasNoRodizio(data.orders)} onClose={() => setRodizioAberto(false)}
+          onConfirmar={async (n) => {
+            try {
+              await api(`/api/mesa/${token}`, { action: "rodizio", people: n });
+              setRodizioAberto(false);
+              setToast(`${rodizio.nome} aberto pra ${n} ${n > 1 ? "pessoas" : "pessoa"}. Bom apetite!`);
+              refresh();
+            } catch (e) { setToast((e as Error).message); }
+          }} />
+      )}
+
+      <ItemSheet key={picking?.id ?? "nada"} item={picking} gratis={!!picking && gratisNoRodizio(picking, emRodizio)} onClose={() => setPicking(null)}
         onAdd={(linha) => { addToCart(linha); setPicking(null); setToast(`${picking!.name} no pedido`); }} />
 
       <Sheet open={cartOpen} onClose={() => setCartOpen(false)} title={`Pedido da mesa ${data.table.number}`}>
@@ -370,7 +415,7 @@ export default function MesaPage() {
           {cart.map((l, idx) => {
             const item = itemsById.get(l.itemId);
             if (!item) return null;
-            const preco = precoLinha(item, l);
+            const preco = precoLinha(item, l, emRodizio);
             return (
               <li key={idx} className="flex items-center gap-3 rounded-[16px] bg-white p-2 pr-3">
                 <span className="relative size-16 shrink-0 overflow-hidden rounded-[12px]">
@@ -381,7 +426,9 @@ export default function MesaPage() {
                   {preco && (preco.variant || preco.extras.length > 0) && <div className="text-sm text-tinta-2">{descreverEscolhas(preco.variant?.name, preco.extras)}</div>}
                   {l.note && <div className="text-sm text-tinta-2">“{l.note}”</div>}
                   {!preco && <div className="text-sm font-semibold text-goiabada">{item.available ? "O prato mudou, escolha de novo" : "Esgotou, não vai no pedido"}</div>}
-                  {preco && <div className="preco text-base font-bold">{brl(preco.unitCents * l.qty)}</div>}
+                  {preco && (gratisNoRodizio(item, emRodizio)
+                    ? <div className="text-sm font-bold text-manga-escura">No rodízio</div>
+                    : <div className="preco text-base font-bold">{brl(preco.unitCents * l.qty)}</div>)}
                 </div>
                 <Stepper value={l.qty} min={0} onChange={(q) =>
                   setCart((c) => (q === 0 ? c.filter((_, i) => i !== idx) : c.map((x, i) => (i === idx ? { ...x, qty: q } : x))))} />
@@ -389,7 +436,14 @@ export default function MesaPage() {
             );
           })}
         </ul>
-        <button onClick={send} disabled={sending || cartValid.length === 0}
+        {rodizio && emRodizio && rodizio.limite > 0 && (
+          <p className={`mt-4 rounded-[12px] px-4 py-3 text-base font-semibold ${naRodada > rodizio.limite ? "bg-goiabada text-white" : "bg-white"}`}>
+            {naRodada > rodizio.limite
+              ? `No rodízio vão até ${rodizio.limite} itens por rodada. Tire ${naRodada - rodizio.limite} e mande o resto depois.`
+              : `${naRodada} de ${rodizio.limite} itens do rodízio nesta rodada.`}
+          </p>
+        )}
+        <button onClick={send} disabled={sending || cartValid.length === 0 || (!!rodizio && emRodizio && rodizio.limite > 0 && naRodada > rodizio.limite)}
           className="mt-5 flex w-full items-center justify-between rounded-[12px] bg-manga px-5 py-4 font-display text-lg font-bold text-sobre-manga transition hover:bg-manga-hover active:scale-[0.99] disabled:opacity-60">
           <span>{sending ? "Enviando…" : "Enviar pedido para a cozinha"}</span>
           <span className="preco text-xl">{brl(cartTotal)}</span>
@@ -408,7 +462,7 @@ export default function MesaPage() {
                   <span className="preco w-9 shrink-0 font-bold">{l.qty}×</span>
                   <span className="min-w-0 flex-1">{l.name}{l.qty > 1 && <span className="preco ml-2 whitespace-nowrap text-sm text-tinta-2">{brl(l.priceCents)} cada</span>}
                     {l.detalhe && <span className="block text-sm text-tinta-2">{l.detalhe}</span>}</span>
-                  <span className="preco font-bold">{brl(l.totalCents)}</span>
+                  <span className="preco font-bold">{l.totalCents === 0 && emRodizio ? <span className="font-sans text-sm font-semibold text-tinta-2">no rodízio</span> : brl(l.totalCents)}</span>
                 </li>
               ))}
             </ul>
@@ -508,7 +562,7 @@ function Stepper({ value, onChange, min = 1 }: { value: number; onChange: (v: nu
   );
 }
 
-function ItemSheet({ item, onClose, onAdd }: { item: MenuItem | null; onClose: () => void; onAdd: (l: CartLine) => void }) {
+function ItemSheet({ item, gratis, onClose, onAdd }: { item: MenuItem | null; gratis: boolean; onClose: () => void; onAdd: (l: CartLine) => void }) {
   const [qty, setQty] = useState(1);
   const [note, setNote] = useState("");
   // Uma variação só já vem marcada; com várias, o cliente escolhe (tamanho errado é prato voltando).
@@ -557,6 +611,11 @@ function ItemSheet({ item, onClose, onAdd }: { item: MenuItem | null; onClose: (
           <FotoPrato photo={item.photo} name={item.name} sizes="(min-width: 640px) 576px, 100vw" tamanho="grande" />
         </div>
       }>
+      {gratis && (
+        <p className="mb-3 flex items-center gap-2 rounded-[12px] bg-manga px-4 py-2.5 font-display text-base font-bold text-sobre-manga">
+          <Acento className="w-5" /> Incluso no seu rodízio
+        </p>
+      )}
       {item.description && <p className="text-lg text-tinta-2">{item.description}</p>}
 
       {item.variants.length > 0 && (
@@ -573,7 +632,7 @@ function ItemSheet({ item, onClose, onAdd }: { item: MenuItem | null; onClose: (
                   {variantId === v.id && <Check className="size-4" strokeWidth={3} />}
                 </span>
                 <span className="flex-1 font-semibold">{v.name}{!v.available && " · acabou"}</span>
-                <span className="preco font-bold">{brl(v.priceCents)}</span>
+                {!gratis && <span className="preco font-bold">{brl(v.priceCents)}</span>}
               </button>
             ))}
           </div>
@@ -600,7 +659,7 @@ function ItemSheet({ item, onClose, onAdd }: { item: MenuItem | null; onClose: (
                 const q = qtdDe(g.id, o.id);
                 const cheio = n >= lim.max && q === 0 && !unico;
                 const off = !o.available || cheio;
-                const preco = o.priceCents > 0 && <span className="preco font-bold">+ {brl(o.priceCents)}</span>;
+                const preco = !gratis && o.priceCents > 0 && <span className="preco font-bold">+ {brl(o.priceCents)}</span>;
                 if (g.repetir) {
                   return (
                     <div key={o.id} className={`${opcaoCls(q > 0, !o.available)} cursor-default`}>
@@ -642,9 +701,9 @@ function ItemSheet({ item, onClose, onAdd }: { item: MenuItem | null; onClose: (
           if (!res.ok) return setTentou(true);
           onAdd({ itemId: item.id, qty, note: note.trim(), ...(temOpcoes(item) ? { variantId, choices } : {}) });
         }}
-          className={`flex flex-1 items-center justify-between gap-3 rounded-[12px] px-5 py-3.5 font-display text-lg font-bold transition active:scale-[0.98] ${res.ok ? "bg-manga text-sobre-manga hover:bg-manga-hover" : "bg-loucca-3 text-sobre-manga"}`}>
+          className={`flex flex-1 items-center justify-between gap-3 rounded-[12px] px-5 py-3.5 font-display text-lg font-bold transition active:scale-[0.98] ${res.ok ? "bg-manga text-sobre-manga hover:bg-manga-hover" : "bg-loucca-3 text-jabuticaba"}`}>
           <span className="truncate">{res.ok ? "Adicionar" : res.erro}</span>
-          {res.ok && <span className="preco shrink-0">{brl(res.unitCents * qty)}</span>}
+          {res.ok && <span className="preco shrink-0">{gratis ? "No rodízio" : brl(res.unitCents * qty)}</span>}
         </button>
       </div>
     </Sheet>
@@ -654,8 +713,9 @@ function ItemSheet({ item, onClose, onAdd }: { item: MenuItem | null; onClose: (
 type MesaStatus = { id: string; number: number; token: string; ocupada: boolean };
 
 /** Menu do garçom: senha da casa, depois trocar a mesa, fechar a conta ou abrir o painel. */
-function MenuGarcom({ token, mesa, demo, onClose, onLiberada, onTrocada }: {
-  token: string; mesa: number; demo: boolean; onClose: () => void; onLiberada: () => void; onTrocada: () => void;
+function MenuGarcom({ token, mesa, demo, tablet, onClose, onLiberada, onTrocada }: {
+  token: string; mesa: number; demo: boolean; tablet: ReturnType<typeof useTabletFixo>;
+  onClose: () => void; onLiberada: () => void; onTrocada: () => void;
 }) {
   const [pin, setPin] = useState("");
   const [erro, setErro] = useState<string | null>(null);
@@ -744,10 +804,78 @@ function MenuGarcom({ token, mesa, demo, onClose, onLiberada, onTrocada }: {
         <div className="space-y-2">
           <button onClick={() => setTela("trocar")} className={`${btn} bg-white`}>Trocar de mesa <span className="font-sans text-sm font-semibold text-tinta-2">leva os pedidos junto</span></button>
           <button onClick={() => setTela("fechar")} className={`${btn} bg-white`}>Fechar a conta <span className="font-sans text-sm font-semibold text-tinta-2">mesa zera pro próximo</span></button>
+          {tablet.fixo ? (
+            <button onClick={() => tablet.desligar()} className={`${btn} bg-white`}>Sair da tela cheia <span className="font-sans text-sm font-semibold text-tinta-2">pra usar o tablet em outra coisa</span></button>
+          ) : (
+            <button onClick={async () => { await tablet.ligar(); onClose(); }} className={`${btn} bg-jabuticaba text-white`}>
+              Deixar este tablet fixo na mesa <span className="font-sans text-sm font-semibold text-white/75">tela cheia, sem a barra do navegador</span>
+            </button>
+          )}
           <button onClick={() => router.push(`/painel/${menu.slug}`)} className={`${btn} bg-white`}>Abrir o painel da casa <span className="font-sans text-sm font-semibold text-tinta-2">pede o login</span></button>
           <button onClick={onClose} className={`${btn} justify-center bg-manga text-sobre-manga`}>Voltar pro cardápio</button>
         </div>
       )}
+    </Sheet>
+  );
+}
+
+/**
+ * Faixa no alto do cardápio. Antes: convite pro rodízio. Depois: quantas pessoas e o que vale.
+ * A folha pergunta quantas pessoas; o servidor lança "Rodízio × N" na conta.
+ */
+function FaixaRodizio({ rodizio, pessoas, onAbrir }: { rodizio: Rodizio; pessoas: number; onAbrir: () => void }) {
+  if (pessoas > 0) {
+    return (
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[16px] bg-jabuticaba px-5 py-4 text-white">
+        <Acento className="w-7 shrink-0 text-manga" />
+        <div className="min-w-0 flex-1">
+          <p className="font-display text-xl font-extrabold leading-tight">{rodizio.nome} · {pessoas} {pessoas > 1 ? "pessoas" : "pessoa"}</p>
+          <p className="text-base text-white/80">Peça à vontade o que estiver marcado “No rodízio”.{rodizio.limite > 0 && ` Até ${rodizio.limite} itens por rodada.`}</p>
+        </div>
+        <button onClick={onAbrir} className="shrink-0 rounded-[12px] bg-white/10 px-4 py-2.5 font-display font-bold transition hover:bg-white/20 active:scale-95">Chegou mais gente?</button>
+      </div>
+    );
+  }
+  return (
+    <button onClick={onAbrir} className="group flex w-full flex-wrap items-center gap-x-4 gap-y-3 rounded-[16px] bg-jabuticaba px-5 py-4 text-left text-white transition active:scale-[0.99]">
+      <Acento className="w-8 shrink-0 text-manga" />
+      <span className="min-w-0 flex-1">
+        <span className="block font-display text-xl font-extrabold leading-tight md:text-2xl">{rodizio.nome} à vontade</span>
+        <span className="block text-base text-white/80">{rodizio.detalhe || "Ou peça à la carte, item por item."}</span>
+      </span>
+      <span className="flex shrink-0 items-center gap-3">
+        <span className="preco text-right leading-none"><span className="block text-2xl font-extrabold">{brl(rodizio.precoCents)}</span><span className="text-sm text-white/70">por pessoa</span></span>
+        <span className="rounded-[12px] bg-manga px-4 py-3 font-display font-bold text-sobre-manga transition group-hover:bg-manga-hover">Quero rodízio</span>
+      </span>
+    </button>
+  );
+}
+
+function EntrarRodizio({ rodizio, jaSao, onClose, onConfirmar }: { rodizio: Rodizio; jaSao: number; onClose: () => void; onConfirmar: (n: number) => Promise<void> }) {
+  const [n, setN] = useState(jaSao ? 1 : 2);
+  const [indo, setIndo] = useState(false);
+  const max = 30 - jaSao;
+  return (
+    <Sheet open onClose={onClose} title={jaSao ? "Chegou mais gente?" : `${rodizio.nome} à vontade`}>
+      <p className="text-lg text-tinta-2">
+        {jaSao
+          ? `A mesa já tem ${jaSao} no ${rodizio.nome.toLowerCase()}. Quantas pessoas entram agora?`
+          : "Quantas pessoas vão comer no rodízio? O valor entra na conta e os pratos marcados “No rodízio” passam a sair sem custo."}
+      </p>
+      {rodizio.detalhe && !jaSao && <p className="mt-3 rounded-[12px] bg-white px-4 py-3 text-base">{rodizio.detalhe}</p>}
+      <div className="mt-6 flex items-center justify-between gap-4 rounded-[16px] bg-white p-4">
+        <span className="font-display text-xl font-bold">{n} {n > 1 ? "pessoas" : "pessoa"}</span>
+        <Stepper value={n} onChange={(v) => setN(Math.min(max, Math.max(1, v)))} />
+      </div>
+      <dl className="mt-4 flex items-baseline justify-between px-1 text-lg">
+        <dt>{n} × {brl(rodizio.precoCents)}</dt>
+        <dd className="preco text-2xl font-extrabold">{brl(n * rodizio.precoCents)}</dd>
+      </dl>
+      <p className="mt-1 px-1 text-sm text-tinta-2">Bebidas e o que não estiver marcado “No rodízio” são cobrados à parte. Quem não for no rodízio pede à la carte normalmente.</p>
+      <button disabled={indo || max < 1} onClick={async () => { setIndo(true); await onConfirmar(n); setIndo(false); }}
+        className="mt-6 flex w-full items-center justify-center gap-2 rounded-[12px] bg-manga px-5 py-4 font-display text-lg font-bold text-sobre-manga transition hover:bg-manga-hover active:scale-[0.99] disabled:opacity-60">
+        {indo ? "Abrindo o rodízio…" : jaSao ? `Pôr mais ${n} no rodízio` : `Começar o rodízio`}
+      </button>
     </Sheet>
   );
 }

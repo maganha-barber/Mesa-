@@ -1,4 +1,5 @@
 import type { Tema } from "./tema";
+import type { NoRodizio, Rodizio } from "./rodizio";
 import { descreverEscolhas, type ExtraLinha, type GrupoOpcoes, type Variacao } from "./opcoes";
 
 export type OrderStatus = "recebido" | "preparando" | "pronto" | "entregue" | "cancelado";
@@ -24,6 +25,8 @@ export interface Restaurant {
   couvertOn: boolean;
   /** cores da casa no cardápio da mesa; null = cores do Mesaí */
   tema: Tema | null;
+  /** rodízio da casa (preço por pessoa); null = a casa não tem */
+  rodizio: Rodizio | null;
 }
 
 export interface Table {
@@ -71,6 +74,7 @@ export interface MenuItem {
   variantLabel: string; // "Tamanho", "Sabor"… vazio = sem variação
   variants: Variacao[];
   groups: GrupoOpcoes[];
+  rodizio: NoRodizio; // se entra no rodízio da casa
 }
 
 export interface OrderLine {
@@ -81,6 +85,8 @@ export interface OrderLine {
   note: string;
   variant?: string; // nome da variação escolhida
   extras?: ExtraLinha[]; // escolhas e adicionais
+  /** "pessoa" = a cobrança do rodízio (qty = pessoas); "item" = prato que saiu de graça porque a mesa está no rodízio */
+  rodizio?: "pessoa" | "item";
 }
 
 export interface Order {

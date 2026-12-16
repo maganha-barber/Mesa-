@@ -4,6 +4,7 @@ import { Carregando } from "@/components/Carregando";
 import { CardapioEditor } from "@/components/painel/CardapioEditor";
 import { Financas } from "@/components/painel/Financas";
 import { CoresCardapio } from "@/components/painel/CoresCardapio";
+import { RODIZIO_PADRAO, type Rodizio } from "@/lib/rodizio";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -165,6 +166,11 @@ export default function PainelPage() {
               <Couvert key={`${data.restaurant.couvertCents}-${data.restaurant.couvertOn}`} cents={data.restaurant.couvertCents} on={data.restaurant.couvertOn}
                 onSalvar={(cents, on) => act({ action: "couvert", cents, on })} />
             </div>
+          )}
+          {!data.restaurant.isDemo && (
+            <RodizioCard key={JSON.stringify(data.restaurant.rodizio)} rodizio={data.restaurant.rodizio}
+              incluidos={data.items.filter((i) => i.rodizio !== "nao").length}
+              onSalvar={(rodizio) => act({ action: "rodizio", rodizio })} />
           )}
           <CardapioEditor data={data} slug={slug} refresh={refresh} onToggle={(itemId, available) => act({ action: "itemAvailable", itemId, available })} />
         </>}
@@ -342,7 +348,8 @@ function Comanda({ o, barra, onStatus }: { o: Order; barra: string; onStatus: (i
             <li key={i} className="flex gap-3">
               <span className="preco grid h-8 min-w-8 shrink-0 place-items-center rounded-[9px] bg-manga px-1.5 text-base font-extrabold text-jabuticaba">{l.qty}</span>
               <div className="min-w-0 pt-0.5">
-                <p className="text-lg font-bold leading-tight">{l.name}{l.variant && <span className="font-semibold text-jabuticaba-3"> · {l.variant}</span>}</p>
+                <p className="text-lg font-bold leading-tight">{l.name}{l.variant && <span className="font-semibold text-jabuticaba-3"> · {l.variant}</span>}
+                  {l.rodizio === "item" && <span className="ml-2 inline-block rounded-[6px] bg-jabuticaba px-1.5 py-0.5 align-middle text-xs font-bold text-white">rodízio</span>}</p>
                 {gruposDaLinha(l.extras).map(([g, ns]) => (
                   <p key={g} className="text-base leading-snug"><span className="text-tinta-2">{g}:</span> <b>{ns}</b></p>
                 ))}
@@ -391,6 +398,7 @@ function Mesas({ restaurant, tables, orders, act }: { restaurant: Restaurant; ta
           </div>
         ) : <SenhaTablet tem={restaurant.hasStaffPin} onSalvar={(pin) => act({ action: "staffPin", pin })} />}
       </div>
+      <TabletTravado />
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
         {pag.items.map((t) => (
           <Plaquinha key={t.id} restaurant={restaurant} table={t} conta={ocupadas.get(t.id)} livres={livres}
@@ -574,5 +582,105 @@ function Couvert({ cents, on, onSalvar }: { cents: number; on: boolean; onSalvar
         </button>
       )}
     </form>
+  );
+}
+
+/** Rodízio da casa: preço por pessoa, o que aparece pro cliente e limite por rodada. */
+function RodizioCard({ rodizio, incluidos, onSalvar }: { rodizio: Rodizio | null; incluidos: number; onSalvar: (r: Rodizio) => Promise<boolean> | void }) {
+  const r = rodizio ?? RODIZIO_PADRAO;
+  const [preco, setPreco] = useState(r.precoCents ? (r.precoCents / 100).toFixed(2).replace(".", ",") : "");
+  const [nome, setNome] = useState(r.nome);
+  const [detalhe, setDetalhe] = useState(r.detalhe);
+  const [limite, setLimite] = useState(r.limite);
+  const precoCents = Math.round(Number(preco.replace(/\./g, "").replace(",", ".") || 0) * 100);
+  const novo: Rodizio = { on: r.on && precoCents > 0, precoCents, nome: nome.trim() || "Rodízio", detalhe: detalhe.trim(), limite };
+  const mudou = JSON.stringify(novo) !== JSON.stringify({ ...r, on: r.on && r.precoCents > 0 });
+  const campo = "mt-1.5 w-full rounded-[12px] bg-loucca px-4 py-3 text-lg outline-none focus:ring-2 focus:ring-jabuticaba";
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); onSalvar(novo); }} className="mb-6 rounded-[20px] bg-white p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 flex-1 basis-72">
+          <h2 className="font-display text-2xl font-extrabold tracking-[-0.02em]">Rodízio</h2>
+          <p className="text-base text-tinta-2">
+            A mesa escolhe entre rodízio e à la carte. Quem entra no rodízio paga por pessoa e pede à vontade os pratos marcados “Entra” ou “Só no rodízio”.
+            {" "}{incluidos ? `${incluidos} prato${incluidos > 1 ? "s" : ""} no rodízio hoje.` : "Nenhum prato marcado ainda: marque em cada prato, logo abaixo."}
+          </p>
+        </div>
+        <button type="button" role="switch" aria-checked={r.on} disabled={!r.precoCents || mudou} onClick={() => onSalvar({ ...r, on: !r.on })}
+          title={mudou ? "Salve antes de ligar" : !r.precoCents ? "Coloque o preço por pessoa" : undefined}
+          className={`flex shrink-0 items-center gap-2.5 rounded-[12px] px-4 py-3 font-display text-base font-bold transition active:scale-95 disabled:opacity-40 ${r.on ? "bg-manga text-jabuticaba" : "bg-loucca-2"}`}>
+          <span className={`relative h-6 w-10 rounded-full transition ${r.on ? "bg-jabuticaba" : "bg-loucca-3"}`}>
+            <span className={`absolute top-1 size-4 rounded-full bg-white transition-all ${r.on ? "left-5" : "left-1"}`} />
+          </span>
+          {r.on ? "Rodízio ligado" : "Desligado"}
+        </button>
+      </div>
+      <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-[1fr_180px_180px]">
+        <label className="block font-display text-base font-bold">Nome que o cliente vê
+          <input value={nome} maxLength={40} onChange={(e) => setNome(e.target.value)} placeholder="Rodízio" className={`${campo} font-sans font-normal`} />
+        </label>
+        <label className="block font-display text-base font-bold">Preço por pessoa
+          <span className="mt-1.5 flex items-center rounded-[12px] bg-loucca px-4 focus-within:ring-2 focus-within:ring-jabuticaba">
+            <span className="preco text-lg text-tinta-2">R$</span>
+            <input inputMode="decimal" value={preco} placeholder="0,00" onChange={(e) => setPreco(e.target.value.replace(/[^0-9,.]/g, "").slice(0, 8))}
+              className="preco w-full bg-transparent px-2 py-3 text-lg font-bold outline-none" />
+          </span>
+        </label>
+        <label className="block font-display text-base font-bold">Itens por rodada
+          <select value={limite} onChange={(e) => setLimite(Number(e.target.value))} className={`${campo} font-sans font-normal`}>
+            <option value={0}>Sem limite</option>
+            {[4, 6, 8, 10, 12, 15, 20].map((n) => <option key={n} value={n}>Até {n}</option>)}
+          </select>
+        </label>
+        <label className="block font-display text-base font-bold sm:col-span-2 lg:col-span-3">O que vem no rodízio <span className="font-sans text-sm font-normal text-tinta-2">(aparece no convite)</span>
+          <input value={detalhe} maxLength={200} onChange={(e) => setDetalhe(e.target.value)} placeholder="Ex.: sushis, sashimis, temakis, pratos quentes e sobremesa" className={`${campo} font-sans font-normal`} />
+        </label>
+      </div>
+      {mudou && (
+        <button className="mt-4 rounded-[12px] bg-jabuticaba px-5 py-3 font-display text-lg font-bold text-white transition hover:bg-jabuticaba-2 active:scale-95">Salvar rodízio</button>
+      )}
+    </form>
+  );
+}
+
+/** Passo a passo pra deixar o tablet só no cardápio: app na tela de início + trava do próprio sistema. */
+function TabletTravado() {
+  const [sistema, setSistema] = useState<"ipad" | "android">("ipad");
+  const passos = sistema === "ipad" ? [
+    ["Abra a mesa no Safari", "Toque em “Abrir” na plaquinha da mesa, neste tablet."],
+    ["Ponha na tela de início", "Botão de compartilhar (quadrado com seta) → “Adicionar à Tela de Início”. O ícone abre o cardápio sem a barra do Safari."],
+    ["Ligue o Acesso Guiado uma vez", "Ajustes → Acessibilidade → Acesso Guiado → ligue e crie um código (pode ser a mesma senha do tablet)."],
+    ["Trave no cardápio", "Abra o ícone do cardápio e aperte 3 vezes o botão de cima (ou o Home) → Iniciar. Ninguém sai do app até digitar o código."],
+  ] : [
+    ["Abra a mesa no Chrome", "Toque em “Abrir” na plaquinha da mesa, neste tablet."],
+    ["Instale na tela inicial", "Menu ⋮ → “Adicionar à tela inicial” → Instalar. O ícone abre o cardápio em tela cheia, sem endereço."],
+    ["Ligue a fixação de apps uma vez", "Configurações → Segurança → Fixar app (ou “Fixação de tela”) → ligue e marque pedir PIN pra soltar."],
+    ["Trave no cardápio", "Abra o cardápio, toque no botão de apps recentes, no ícone do cardápio → Fixar. Só sai com o PIN do tablet."],
+  ];
+  return (
+    <section className="nao-imprime mb-6 rounded-[20px] bg-white p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-72">
+          <h2 className="font-display text-2xl font-extrabold tracking-[-0.02em]">Tablet travado no cardápio</h2>
+          <p className="text-base text-tinta-2">Sem barra do navegador e sem o cliente sair pra outro app. Faz uma vez em cada tablet. No próprio tablet, o garçom também pode tocar em “Garçom” → “Deixar este tablet fixo na mesa”.</p>
+        </div>
+        <div role="tablist" className="flex shrink-0 gap-1 rounded-[12px] bg-loucca-2 p-1">
+          {(["ipad", "android"] as const).map((v) => (
+            <button key={v} role="tab" aria-selected={sistema === v} onClick={() => setSistema(v)}
+              className={`rounded-[9px] px-4 py-2 font-display font-bold transition ${sistema === v ? "bg-jabuticaba text-white" : "hover:bg-loucca-3"}`}>
+              {v === "ipad" ? "iPad" : "Android"}
+            </button>
+          ))}
+        </div>
+      </div>
+      <ol className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {passos.map(([t, d], i) => (
+          <li key={t} className="flex gap-3 rounded-[14px] bg-loucca p-4">
+            <span className="preco grid size-8 shrink-0 place-items-center rounded-[9px] bg-manga font-extrabold text-jabuticaba">{i + 1}</span>
+            <span className="min-w-0"><b className="block font-display text-lg leading-tight">{t}</b><span className="text-base text-tinta-2">{d}</span></span>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }

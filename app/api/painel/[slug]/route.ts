@@ -1,14 +1,14 @@
 import { lerTema } from "@/lib/tema";
 import { requirePanelAccess } from "@/lib/auth";
 import { handle } from "@/lib/http";
-import { validCategoryName, validCouvert, validItemInput, validPessoas, validServiceFee, validPin } from "@/lib/regras";
+import { validCategoryName, validCouvert, validItemInput, validPessoas, validRodizio, validServiceFee, validPin } from "@/lib/regras";
 import {
   ApiError, createCategory, createItem, deleteCategory, deleteItem, getPanelView, moveCategory, renameCategory,
   resolveCall, setItemAvailable, setOrderStatus, setServiceFee, updateItem,
-  closeTable, moveTable, setStaffPin, setCouvert, setTablePeople, setTema,
+  closeTable, moveTable, setStaffPin, setCouvert, setTablePeople, setTema, setRodizio,
 } from "@/lib/store";
 
-const EDITA_CASA = new Set(["categoryCreate", "categoryRename", "categoryDelete", "categoryMove", "itemCreate", "itemUpdate", "itemDelete", "serviceFee", "staffPin", "couvert", "tema"]);
+const EDITA_CASA = new Set(["categoryCreate", "categoryRename", "categoryDelete", "categoryMove", "itemCreate", "itemUpdate", "itemDelete", "serviceFee", "staffPin", "couvert", "tema", "rodizio"]);
 
 type Ctx = { params: Promise<{ slug: string }> };
 
@@ -57,6 +57,8 @@ export async function POST(req: Request, { params }: Ctx) {
         return deleteItem(slug, id(body.id));
       case "serviceFee":
         return setServiceFee(slug, validServiceFee(body.value));
+      case "rodizio":
+        return setRodizio(acesso.id, validRodizio(body.rodizio));
       case "tema": {
         // null volta pras cores do Mesaí
         if (body.tema === null) return setTema(acesso.id, null);
