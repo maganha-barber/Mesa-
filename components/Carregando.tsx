@@ -14,3 +14,6 @@ export function Carregando({ texto = "Abrindo…", className = "" }: { texto?: s
     </div>
   );
 }
+
+/** Tempo mínimo da frigideira na tela: dá pra ver a panqueca virar inteira em vez de piscar. */
+export const TEMPO_MINIMO_MS = 1500;

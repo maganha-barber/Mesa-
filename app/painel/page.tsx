@@ -1,4 +1,5 @@
 "use client";
+import { useTempoMinimo } from "@/lib/useTempoMinimo";
 import { Carregando } from "@/components/Carregando";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -21,6 +22,7 @@ type Casas = { local: boolean; restaurants: MyRestaurant[] };
 export default function MinhasCasas() {
   const router = useRouter();
   const [casas, setCasas] = useState<Casas | null>(null);
+  const viuFrigideira = useTempoMinimo();
   const [erro, setErro] = useState<string | null>(null);
   const [nome, setNome] = useState("");
   const [mesas, setMesas] = useState(10);
@@ -141,14 +143,14 @@ export default function MinhasCasas() {
       <Grao suave />
       <header className="relative z-[2] mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-6 md:px-8">
         <Link href="/" aria-label="Início"><Logo className="text-3xl md:text-4xl" /></Link>
-        {casas && !casas.local && <button onClick={sair} className="link-linha font-display text-base font-bold hover:text-manga">Sair</button>}
+        {casas && viuFrigideira && !casas.local && <button onClick={sair} className="link-linha font-display text-base font-bold hover:text-manga">Sair</button>}
       </header>
 
       <div className="relative z-[2] mx-auto my-auto w-full max-w-6xl px-5 py-10 md:px-8 md:py-16">
-        {!casas && !erro && <Carregando texto="Abrindo as suas casas…" className="py-16" />}
+        {(!casas || !viuFrigideira) && !erro && <Carregando texto="Abrindo as suas casas…" className="py-16" />}
         {erro && !casas && <p role="alert" className="max-w-xl rounded-[12px] bg-goiabada px-4 py-3 text-lg font-semibold">{erro}</p>}
 
-        {casas && casas.restaurants.length > 0 && (
+        {casas && viuFrigideira && casas.restaurants.length > 0 && (
           <section className="max-w-xl">
             <h1 className="font-display text-[clamp(2.2rem,5vw,3.4rem)] font-extrabold leading-[1] tracking-[-0.035em]">{casas.restaurants.length > 1 ? "Qual casa?" : "Sua casa"}</h1>
             <ul className="mt-6 space-y-2">
@@ -163,7 +165,7 @@ export default function MinhasCasas() {
           </section>
         )}
 
-        {casas && (
+        {casas && viuFrigideira && (
           <div className={`grid items-start gap-10 lg:grid-cols-[1.05fr_1fr] lg:gap-16 ${casas.restaurants.length > 0 ? "mt-16" : ""}`}>
             <form onSubmit={avancar} className="rounded-[24px] bg-white p-6 text-jabuticaba sm:p-8">
               {/* As etapas: dá pra voltar em qualquer uma já feita */}

@@ -1,4 +1,5 @@
 "use client";
+import { useTempoMinimo } from "@/lib/useTempoMinimo";
 import { Carregando } from "@/components/Carregando";
 import { CardapioEditor } from "@/components/painel/CardapioEditor";
 import { Financas } from "@/components/painel/Financas";
@@ -26,6 +27,7 @@ type Tab = "pedidos" | "mesas" | "cardapio" | "financas";
 export default function PainelPage() {
   const { slug } = useParams<{ slug: string }>();
   const url = `/api/painel/${slug}`;
+  const viuFrigideira = useTempoMinimo();
   const router = useRouter();
   async function sair() {
     if (supabaseLigado) await supabaseBrowser().auth.signOut();
@@ -68,7 +70,7 @@ export default function PainelPage() {
     }
   }
 
-  if (!data) {
+  if (!data || (!viuFrigideira && !error)) {
     return (
       <main className="flex flex-1 flex-col items-center justify-center gap-5 bg-jabuticaba p-8 text-center text-white">
         {error && status !== 401 ? (

@@ -1,4 +1,5 @@
 "use client";
+import { useTempoMinimo } from "@/lib/useTempoMinimo";
 import { Carregando } from "@/components/Carregando";
 import Image from "next/image";
 import { FotoPrato } from "@/components/FotoPrato";
@@ -25,6 +26,7 @@ const ETAPAS = ["recebido", "preparando", "pronto", "entregue"] as const;
 export default function MesaPage() {
   const { token } = useParams<{ token: string }>();
   const { data, error, refresh } = usePolling<TableView>(`/api/mesa/${token}`, 4000);
+  const viuFrigideira = useTempoMinimo();
 
   const cartKey = `mesai:carrinho:${token}`;
   // O carrinho só aparece depois que o cardápio carrega, então ler o localStorage aqui não dá diferença de hidratação.
@@ -131,7 +133,7 @@ export default function MesaPage() {
     }
   }
 
-  if (!data) {
+  if (!data || (!viuFrigideira && !error)) {
     return (
       <main className="flex flex-1 items-center justify-center p-8 text-center text-lg">
         {error ? <p>{error}. Confira o QR code da mesa.</p> : <Carregando texto="Abrindo o cardápio…" className="text-jabuticaba" />}
