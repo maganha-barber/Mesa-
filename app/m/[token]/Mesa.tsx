@@ -13,7 +13,7 @@ import { Acento } from "@/components/Marca";
 import { api, usePolling } from "@/lib/client";
 import { calcular, descreverEscolhas, limiteDoGrupo, precoInicial, temOpcoes, variaPreco, type Escolha } from "@/lib/opcoes";
 import { useTabletFixo } from "@/lib/telaCheia";
-import { gratisNoRodizio, mesaNoRodizio, noCardapio, pessoasNoRodizio, type Cardapio, type Rodizio } from "@/lib/rodizio";
+import { gratisNoRodizio, origemDoPedido, mesaNoRodizio, noCardapio, pessoasNoRodizio, type Cardapio, type Rodizio } from "@/lib/rodizio";
 import { brl, contaDaMesa, couvertDaMesa, pct, STATUS_LABEL, type CallType, type MenuItem, type Order, type TableView } from "@/lib/types";
 
 /** rodizio: pedido pelo cardápio do rodízio (sai de graça); sem ele, à la carte. */
@@ -133,6 +133,10 @@ export default function MesaPage() {
   }
   const activeOrders = data?.orders.filter((o) => o.status !== "entregue" && o.status !== "cancelado") ?? [];
   const prontos = activeOrders.filter((o) => o.status === "pronto").length;
+  // pedidos só do rodízio numerados por rodada, do mais antigo pro mais novo
+  const rodadas = new Map<string, number>();
+  [...(data?.orders ?? [])].filter((o) => o.status !== "cancelado" && origemDoPedido(o.lines) === "rodizio")
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt)).forEach((o, i) => rodadas.set(o.id, i + 1));
 
   function addToCart(nova: CartLine) {
     const chave = (l: CartLine) => JSON.stringify([l.itemId, l.note, !!l.rodizio, l.variantId ?? null, [...(l.choices ?? [])].sort((a, b) => (a.groupId + a.optionId).localeCompare(b.groupId + b.optionId))]);
@@ -316,7 +320,9 @@ export default function MesaPage() {
                   <Acento className={`w-6 ${prontos ? "animate-aceno text-manga" : "text-manga-escura"}`} />
                   {prontos
                     ? `${prontos} pedido${prontos > 1 ? "s" : ""} pronto${prontos > 1 ? "s" : ""}, já vai pra mesa`
-                    : `${activeOrders.length} pedido${activeOrders.length > 1 ? "s" : ""} · ${STATUS_LABEL[activeOrders[0].status].toLowerCase()}`}
+                    : rodadas.has(activeOrders[0].id) && activeOrders.length === 1
+                      ? `Rodada ${rodadas.get(activeOrders[0].id)} · a cozinha já recebeu`
+                      : `${activeOrders.length} pedido${activeOrders.length > 1 ? "s" : ""} · ${STATUS_LABEL[activeOrders[0].status].toLowerCase()}`}
                 </span>
                 <span className="preco shrink-0 text-lg font-bold">{brl(tableTotal)}</span>
               </button>
@@ -534,7 +540,7 @@ export default function MesaPage() {
 
         <h3 className="mt-8 font-display text-xl font-extrabold">Pedidos da mesa</h3>
         <ul className="mt-3 space-y-3">
-          {data.orders.map((o) => <PedidoCard key={o.id} o={o} />)}
+          {data.orders.map((o) => <PedidoCard key={o.id} o={o} rodada={rodadas.get(o.id) ?? null} />)}
         </ul>
       </Sheet>
     </main>
@@ -543,7 +549,36 @@ export default function MesaPage() {
 
 const hora = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
-function PedidoCard({ o }: { o: Order }) {
+/**
+ * Pedido só do rodízio vira "Rodada N": sem as etapas (a cozinha só marca "saiu"), porque no rodízio sai tudo rápido.
+ * A entrada no rodízio (N pessoas) também não tem etapas.
+ */
+function PedidoCard({ o, rodada }: { o: Order; rodada: number | null }) {
+  const entrada = o.lines.some((l) => l.rodizio === "pessoa");
+  if ((rodada || entrada) && o.status !== "cancelado") {
+    const saiu = o.status === "entregue";
+    return (
+      <li className="rounded-[16px] bg-white p-4">
+        <div className="flex items-center justify-between gap-3">
+          <span className="font-display text-lg font-extrabold">{entrada ? "Entrada no rodízio" : `Rodada ${rodada}`}
+            <span className="ml-2 font-sans text-sm font-normal text-tinta-2">{hora(o.createdAt)}</span></span>
+          {!entrada && (
+            <span className={`flex items-center gap-1.5 rounded-[10px] px-2.5 py-1 font-display text-sm font-bold ${saiu ? "bg-loucca-2 text-jabuticaba" : "bg-manga text-sobre-manga"}`}>
+              {saiu ? <><Check className="size-4" strokeWidth={3} /> Saiu pra mesa</> : <><Acento className="w-4 text-jabuticaba" /> A cozinha já recebeu</>}
+            </span>
+          )}
+        </div>
+        <ul className="mt-2 text-base">
+          {o.lines.map((l, i) => (
+            <li key={i}>{l.qty}× {l.name}{l.note && <span className="text-tinta-2"> ({l.note})</span>}
+              {(l.variant || l.extras?.length) && <span className="block text-sm text-tinta-2">{descreverEscolhas(l.variant, l.extras)}</span>}
+            </li>
+          ))}
+        </ul>
+        {entrada && <div className="preco mt-2 text-right text-lg font-bold">{brl(o.totalCents)}</div>}
+      </li>
+    );
+  }
   const step = ETAPAS.indexOf(o.status as (typeof ETAPAS)[number]);
   const pronto = o.status === "pronto";
   return (

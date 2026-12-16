@@ -376,9 +376,15 @@ function Comanda({ o, barra, comRodizio, onStatus }: { o: Order; barra: string; 
           ))}
         </ul>
         <div className="mt-4 flex items-center gap-2 rounded-[14px] bg-loucca p-2 pl-3">
-          <span className="preco text-lg font-bold">{brl(o.totalCents)}</span>
+          <span className="preco text-lg font-bold">{origem === "rodizio" ? "Rodízio" : brl(o.totalCents)}</span>
           <Cancelar onCancelar={(motivo) => onStatus(o.id, "cancelado", motivo)} />
-          {NEXT_STATUS[o.status] && (
+          {/* rodízio: sai rápido e em volume, então é um toque só (direto pra entregue) */}
+          {origem === "rodizio" && o.status !== "entregue" && o.status !== "cancelado" ? (
+            <button onClick={() => onStatus(o.id, "entregue")}
+              className="flex items-center gap-2 rounded-[12px] bg-jabuticaba px-4 py-2.5 font-display text-base font-bold text-white transition hover:bg-jabuticaba-2 active:scale-95">
+              <UtensilsCrossed className="size-5" /> Saiu pra mesa
+            </button>
+          ) : NEXT_STATUS[o.status] && (
             <button onClick={() => onStatus(o.id, NEXT_STATUS[o.status]!)}
               className={`flex items-center gap-2 rounded-[12px] px-4 py-2.5 font-display text-base font-bold transition active:scale-95 ${o.status === "pronto" ? "bg-goiabada text-white hover:brightness-110" : "bg-jabuticaba text-white hover:bg-jabuticaba-2"}`}>
               {o.status === "recebido" && <><ChefHat className="size-5" /> Começar</>}
