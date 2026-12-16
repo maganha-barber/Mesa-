@@ -218,7 +218,7 @@ export default function MesaPage() {
         <ShoppingBag className="size-5" />
         {cartCount > 0 ? <>Meu pedido <span className="font-sans font-semibold">· {cartCount}</span></> : "Meu pedido"}
       </span>
-      {cartCount > 0 && <span className="preco text-lg md:text-xl">{brl(cartTotal)}</span>}
+      {cartCount > 0 && <span className="preco text-lg md:text-xl">{cartTotal === 0 && emRodizio ? "Rodízio" : brl(cartTotal)}</span>}
     </button>
   );
 
@@ -477,7 +477,7 @@ export default function MesaPage() {
         <button onClick={send} disabled={sending || cartValid.length === 0 || (!!rodizio && emRodizio && rodizio.limite > 0 && naRodada > rodizio.limite)}
           className="mt-5 flex w-full items-center justify-between rounded-[12px] bg-manga px-5 py-4 font-display text-lg font-bold text-sobre-manga transition hover:bg-manga-hover active:scale-[0.99] disabled:opacity-60">
           <span>{sending ? "Enviando…" : "Enviar pedido para a cozinha"}</span>
-          <span className="preco text-xl">{brl(cartTotal)}</span>
+          <span className="preco text-xl">{cartTotal === 0 && emRodizio ? "Rodízio" : brl(cartTotal)}</span>
         </button>
       </Sheet>
 
@@ -574,7 +574,7 @@ function PedidoCard({ o }: { o: Order }) {
           <b>Cancelado pela casa</b>{o.cancelReason ? `: ${o.cancelReason}` : ""}. Não entra na conta.
         </p>
       )}
-      <div className={`preco mt-2 text-right text-lg font-bold ${o.status === "cancelado" ? "text-tinta-2 line-through" : ""}`}>{brl(o.totalCents)}</div>
+      <div className={`preco mt-2 text-right text-lg font-bold ${o.status === "cancelado" ? "text-tinta-2 line-through" : ""}`}>{o.totalCents === 0 && o.lines.some((l) => l.rodizio) ? "Rodízio" : brl(o.totalCents)}</div>
     </li>
   );
 }
