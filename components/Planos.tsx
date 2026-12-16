@@ -24,8 +24,10 @@ export function EscolhaPeriodo({ periodo, onChange, escuro = false }: { periodo:
 }
 
 /** Os dois planos como cartões escolhíveis. */
-export function EscolhaPlano({ plano, periodo, onChange, escuro = false, cupom = null }: {
+export function EscolhaPlano({ plano, periodo, onChange, escuro = false, cupom = null, mesas = 0 }: {
   plano: PlanoId; periodo: Periodo; onChange: (p: PlanoId) => void; escuro?: boolean; cupom?: Cupom | null;
+  /** Mesas da casa: plano com limite menor fica bloqueado. */
+  mesas?: number;
 }) {
   return (
     <div role="radiogroup" aria-label="Plano" className="grid gap-3 sm:grid-cols-2">
@@ -33,9 +35,11 @@ export function EscolhaPlano({ plano, periodo, onChange, escuro = false, cupom =
         const p = PLANOS[id];
         const preco = precoPlano(id, periodo);
         const on = plano === id;
+        const bloqueado = mesas > p.limiteMesas;
         return (
-          <button key={id} type="button" role="radio" aria-checked={on} onClick={() => onChange(id)}
-            className={`relative flex flex-col rounded-[16px] p-4 text-left transition active:scale-[0.99] ${on ? "bg-manga text-jabuticaba ring-2 ring-manga" : escuro ? "bg-jabuticaba-2 text-white ring-2 ring-transparent hover:ring-white/30" : "bg-loucca text-jabuticaba ring-2 ring-loucca-3 hover:ring-jabuticaba/40"}`}>
+          <button key={id} type="button" role="radio" aria-checked={on} disabled={bloqueado} onClick={() => onChange(id)}
+            title={bloqueado ? `O ${p.nome} vai até ${p.limiteMesas} mesas` : undefined}
+            className={`relative flex flex-col rounded-[16px] p-4 text-left transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100 ${on ? "bg-manga text-jabuticaba ring-2 ring-manga" : escuro ? "bg-jabuticaba-2 text-white ring-2 ring-transparent hover:ring-white/30" : "bg-loucca text-jabuticaba ring-2 ring-loucca-3 hover:ring-jabuticaba/40"}`}>
             <span className="flex items-center justify-between">
               <span className="flex items-center gap-2 font-display text-xl font-extrabold">
                 {on && <Acento className="w-5 text-jabuticaba" />}{p.nome}
@@ -45,6 +49,7 @@ export function EscolhaPlano({ plano, periodo, onChange, escuro = false, cupom =
               </span>
             </span>
             <span className="mt-1 text-sm opacity-80">{p.resumo}</span>
+            {bloqueado && <span className="mt-2 rounded-[8px] bg-goiabada px-2 py-1 text-sm font-semibold text-white">Não dá pra {mesas} mesas (vai até {p.limiteMesas})</span>}
             {cupom && periodo === "mensal" ? (() => {
               const c = precoComCupom(id, cupom);
               return (

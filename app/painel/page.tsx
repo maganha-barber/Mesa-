@@ -54,6 +54,11 @@ export default function MinhasCasas() {
       });
   }, [router]);
 
+  /** Mudou o número de mesas: se passou do limite do Mesa, o plano vira Salão sozinho. */
+  function mudarMesas(n: number) {
+    setMesas(n);
+    if (Number.isFinite(n) && n > PLANOS.mesa.limiteMesas && escolha.plano === "mesa") escolher({ ...escolha, plano: "salao" });
+  }
   const [etapa, setEtapa] = useState(1);
   const [aceite, setAceite] = useState(false);
   const [dados, setDados] = useState<{ nome: string; documento: string; telefone: string; metodo: "pix" | "cartao" }>({ nome: "", documento: "", telefone: "", metodo: "pix" });
@@ -191,17 +196,17 @@ export default function MinhasCasas() {
                   <span id="qtd-mesas" className="mt-6 block font-display text-lg font-bold">Quantas mesas?</span>
                   <div className="mt-2 flex flex-wrap items-center gap-3" role="group" aria-labelledby="qtd-mesas">
                     <div className="flex items-center rounded-[12px] border-2 border-loucca-3 bg-loucca">
-                      <button type="button" aria-label="Menos uma mesa" onClick={() => setMesas(Math.max(1, qtd - 1))}
+                      <button type="button" aria-label="Menos uma mesa" onClick={() => mudarMesas(Math.max(1, qtd - 1))}
                         className="grid size-12 place-items-center rounded-[10px] transition hover:bg-loucca-2 active:scale-90"><Minus className="size-5" strokeWidth={3} /></button>
                       <input type="number" inputMode="numeric" required min={1} max={200} value={mesas} aria-label="Número de mesas"
-                        onChange={(e) => setMesas(Number(e.target.value))}
+                        onChange={(e) => mudarMesas(Number(e.target.value))}
                         className="preco w-16 bg-transparent text-center text-2xl font-bold outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
-                      <button type="button" aria-label="Mais uma mesa" onClick={() => setMesas(Math.min(200, qtd + 1))} disabled={qtd >= 200}
+                      <button type="button" aria-label="Mais uma mesa" onClick={() => mudarMesas(Math.min(200, qtd + 1))} disabled={qtd >= 200}
                         className="grid size-12 place-items-center rounded-[10px] transition hover:bg-loucca-2 active:scale-90 disabled:opacity-30"><Plus className="size-5" strokeWidth={3} /></button>
                     </div>
                     <div className="flex gap-1.5">
                       {[6, 10, 15, 25].map((n) => (
-                        <button key={n} type="button" onClick={() => setMesas(n)}
+                        <button key={n} type="button" onClick={() => mudarMesas(n)}
                           className={`preco rounded-[10px] px-3.5 py-2.5 text-lg font-bold transition active:scale-95 ${qtd === n ? "bg-jabuticaba text-white" : "bg-loucca-2 hover:bg-loucca-3"}`}>{n}</button>
                       ))}
                     </div>
@@ -217,7 +222,7 @@ export default function MinhasCasas() {
                     <EscolhaPeriodo periodo={escolha.periodo} onChange={(periodo) => escolher({ ...escolha, periodo })} />
                   </div>
                   <div className="mt-4">
-                    <EscolhaPlano plano={escolha.plano} periodo={escolha.periodo} cupom={cupomOk} onChange={(plano) => escolher({ ...escolha, plano })} />
+                    <EscolhaPlano plano={escolha.plano} periodo={escolha.periodo} cupom={cupomOk} mesas={qtd} onChange={(plano) => escolher({ ...escolha, plano })} />
                   </div>
                   {qtd > PLANOS.mesa.limiteMesas && (
                     <p className="mt-3 rounded-[12px] bg-[#fff3d6] px-4 py-3 text-base">
