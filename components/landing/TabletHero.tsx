@@ -15,7 +15,7 @@ const PRATOS = [
 
 export function TabletHero() {
   return (
-    <div className="relative mx-auto w-[640px] max-w-none max-sm:ml-[0px] max-sm:[zoom:0.7] sm:w-full sm:max-w-[640px]" role="img" aria-label="Cardápio do Mesaí aberto num tablet na mesa">
+    <div className="relative mx-auto w-[640px] max-w-none" role="img" aria-label="Cardápio do Mesaí aberto num tablet na mesa">
       {/* o tablet */}
       <div className="relative z-10 rounded-[28px] bg-[#140510] p-[11px] shadow-[0_50px_90px_-35px_rgba(0,0,0,0.75)] ring-1 ring-white/10">
         <div className="aspect-[16/10.5] overflow-hidden rounded-[18px] bg-loucca text-jabuticaba">
@@ -72,15 +72,15 @@ export function TabletHero() {
       <div aria-hidden className="mx-auto h-2.5 w-[52%] rounded-full bg-black/40 blur-[3px]" />
 
       {/* avisos que chegam na cozinha */}
-      <div className="aviso-hero aviso-1 absolute -left-3 top-[12%] z-20 flex items-center gap-3 rounded-[14px] bg-white py-2.5 pl-3 pr-4 text-jabuticaba shadow-[0_18px_40px_-18px_rgba(0,0,0,0.6)] sm:-left-12">
+      <div className="aviso-hero aviso-1 absolute -left-3 top-[12%] z-20 flex items-center gap-3 rounded-[14px] bg-white py-2.5 pl-3 pr-4 text-jabuticaba shadow-[0_18px_40px_-18px_rgba(0,0,0,0.6)] ">
         <span className="flex size-9 items-center justify-center rounded-[10px] bg-[#fff3d6]"><Acento className="w-5 text-manga-escura" /></span>
         <span className="leading-tight"><b className="font-display">Mesa 7</b><br /><span className="text-sm">pediu 2 chopes</span></span>
       </div>
-      <div className="aviso-hero aviso-2 absolute right-[36%] top-[44%] z-20 flex items-center gap-3 rounded-[14px] bg-goiabada py-2.5 pl-3 pr-4 text-white shadow-[0_18px_40px_-18px_rgba(0,0,0,0.6)] sm:-right-10">
+      <div className="aviso-hero aviso-2 absolute -right-6 top-[44%] z-20 flex items-center gap-3 rounded-[14px] bg-goiabada py-2.5 pl-3 pr-4 text-white shadow-[0_18px_40px_-18px_rgba(0,0,0,0.6)] ">
         <span className="flex size-9 items-center justify-center rounded-[10px] bg-white/15"><Acento className="w-5 animate-aceno text-manga" /></span>
         <span className="leading-tight"><b className="font-display">Mesa 3</b><br /><span className="text-sm">chamou o garçom</span></span>
       </div>
-      <div className="aviso-hero aviso-3 absolute -left-2 bottom-[10%] z-20 flex items-center gap-3 rounded-[14px] bg-manga py-2.5 pl-3 pr-4 text-jabuticaba shadow-[0_18px_40px_-18px_rgba(0,0,0,0.6)] sm:-left-8">
+      <div className="aviso-hero aviso-3 absolute -left-2 bottom-[10%] z-20 flex items-center gap-3 rounded-[14px] bg-manga py-2.5 pl-3 pr-4 text-jabuticaba shadow-[0_18px_40px_-18px_rgba(0,0,0,0.6)] ">
         <span className="flex size-9 items-center justify-center rounded-[10px] bg-jabuticaba font-display font-extrabold text-manga">✓</span>
         <span className="leading-tight"><b className="font-display">Lasanha pronta</b><br /><span className="text-sm">levar na mesa 12</span></span>
       </div>

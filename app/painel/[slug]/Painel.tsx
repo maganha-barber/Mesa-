@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { ArrowLeft, Check, ChefHat, Lock, LogOut, ExternalLink, Printer, Receipt, UtensilsCrossed, Volume2, VolumeX, X } from "lucide-react";
+import { Armchair, ArrowLeft, BellRing, Check, ChefHat, Clock, Flame, Lock, Trophy, LogOut, ExternalLink, Printer, Receipt, UtensilsCrossed, Volume2, VolumeX, X } from "lucide-react";
 import { api, beep, usePolling } from "@/lib/client";
 import type { ExtraLinha } from "@/lib/opcoes";
 
@@ -140,7 +140,7 @@ export default function PainelPage() {
           </section>
         )}
 
-        {tab === "pedidos" && <Pedidos orders={data.orders} onStatus={(orderId, status, reason) => act({ action: "orderStatus", orderId, status, reason })} />}
+        {tab === "pedidos" && <Pedidos orders={data.orders} tables={data.tables} onStatus={(orderId, status, reason) => act({ action: "orderStatus", orderId, status, reason })} />}
         {tab === "mesas" && <Mesas restaurant={data.restaurant} tables={data.tables} orders={data.orders} act={act} />}
         {tab === "cardapio" && <>
           {!data.restaurant.isDemo && <TaxaServico key={data.restaurant.serviceFeePct} atual={data.restaurant.serviceFeePct} onSalvar={(value) => act({ action: "serviceFee", value })} />}
@@ -159,97 +159,163 @@ function minutesAgo(iso: string) {
   return h >= 24 ? `há ${Math.floor(h / 24)} d` : resto && h < 3 ? `há ${h} h ${resto} min` : `há ${h} h`;
 }
 
-const COLUNAS: { status: OrderStatus; titulo: string; fundo: string; marca: string }[] = [
-  { status: "recebido", titulo: "Novos", fundo: "bg-[#fff3d6]", marca: "text-manga-escura" },
-  { status: "preparando", titulo: "No fogo", fundo: "bg-loucca-2", marca: "text-jabuticaba-3" },
-  { status: "pronto", titulo: "Prontos pra levar", fundo: "bg-[#f7dde4]", marca: "text-goiabada" },
+const COLUNAS: { status: OrderStatus; titulo: string; fundo: string; marca: string; barra: string; vazio: string; Icone: typeof ChefHat }[] = [
+  { status: "recebido", titulo: "Novos", fundo: "bg-[#fff3d6]", marca: "text-manga-escura", barra: "bg-manga", Icone: BellRing,
+    vazio: "Quando uma mesa pedir, o pedido cai aqui com um apito." },
+  { status: "preparando", titulo: "No fogo", fundo: "bg-loucca-2", marca: "text-jabuticaba-3", barra: "bg-jabuticaba", Icone: Flame,
+    vazio: "Aperte “Começar” num pedido novo e ele vem pra cá." },
+  { status: "pronto", titulo: "Prontos pra levar", fundo: "bg-[#f7dde4]", marca: "text-goiabada", barra: "bg-goiabada", Icone: UtensilsCrossed,
+    vazio: "Nenhum prato esperando garçom." },
 ];
 
-function Pedidos({ orders, onStatus }: { orders: Order[]; onStatus: (id: string, s: OrderStatus, reason?: string) => void }) {
+/** Depois disso o pedido parado na fila fica vermelho. */
+const MIN_ATRASO = 15;
+const minutosDesde = (iso: string) => Math.floor((Date.now() - Date.parse(iso)) / 60000);
+
+function Pedidos({ orders, tables, onStatus }: { orders: Order[]; tables: Table[]; onStatus: (id: string, s: OrderStatus, reason?: string) => void }) {
   const finalizados = orders.filter((o) => o.status === "entregue" || o.status === "cancelado");
   const pag = usePagination(finalizados);
-  const vendidoHoje = orders.filter((o) => o.status !== "cancelado").reduce((s, o) => s + o.totalCents, 0);
+  const validos = orders.filter((o) => o.status !== "cancelado");
+  const vendido = validos.reduce((s, o) => s + o.totalCents, 0);
+  const ocupadas = mesasOcupadas(tables, orders).size;
+  const naCozinha = orders.filter((o) => o.status === "recebido" || o.status === "preparando").reduce((s, o) => s + o.lines.reduce((n, l) => n + l.qty, 0), 0);
+  const contagem = new Map<string, number>();
+  for (const o of validos) for (const l of o.lines) contagem.set(l.name, (contagem.get(l.name) ?? 0) + l.qty);
+  const campeao = [...contagem].sort((a, b) => b[1] - a[1])[0];
+
   return (
     <>
+      {/* O dia num olhar */}
+      <section aria-label="Resumo do dia" className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="relative overflow-hidden rounded-[20px] bg-jabuticaba p-5 text-white">
+          <Acento className="absolute -right-4 -top-3 w-28 text-jabuticaba-2" />
+          <p className="relative text-base text-white/75">Vendido nas últimas 24h</p>
+          <p className="preco relative mt-1 text-4xl font-extrabold tracking-[-0.03em]">{brl(vendido)}</p>
+          <p className="relative mt-2 text-sm text-white/75">
+            {validos.length} {validos.length === 1 ? "pedido" : "pedidos"}{validos.length > 0 && <> · média {brl(Math.round(vendido / validos.length))}</>}
+          </p>
+        </div>
+        <Resumo icone={<Armchair className="size-5" />} titulo="Mesas com conta aberta" valor={`${ocupadas}`} detalhe={`de ${tables.length} mesas`} cor="bg-manga" />
+        <Resumo icone={<ChefHat className="size-5" />} titulo="Pratos na cozinha" valor={`${naCozinha}`} detalhe={naCozinha ? "entre novos e no fogo" : "cozinha tranquila"} cor="bg-[#f7dde4]" />
+        <Resumo icone={<Trophy className="size-5" />} titulo="Mais pedido" valor={campeao ? campeao[0] : "—"} detalhe={campeao ? `${campeao[1]} ${campeao[1] === 1 ? "vez" : "vezes"} hoje` : "ainda sem pedidos"} cor="bg-loucca-2" texto />
+      </section>
+
       <div className="grid gap-4 lg:grid-cols-3">
         {COLUNAS.map((col) => {
           const list = orders.filter((o) => o.status === col.status).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
           return (
-            <section key={col.status} className={`rounded-[20px] p-3 ${col.fundo}`}>
+            <section key={col.status} className={`rounded-[22px] p-3 ${col.fundo}`}>
               <h2 className="mb-3 flex items-center gap-2 px-2 pt-1 font-display text-2xl font-extrabold tracking-[-0.02em]">
                 <Acento className={`w-6 ${col.marca}`} /> {col.titulo}
-                <span className="preco ml-auto text-xl">{list.length}</span>
+                <span className={`preco ml-auto grid min-w-9 place-items-center rounded-[10px] px-2 py-0.5 text-lg ${list.length ? `${col.barra} ${col.status === "recebido" ? "text-jabuticaba" : "text-white"}` : "bg-white/60 text-tinta-2"}`}>{list.length}</span>
               </h2>
               <div className="space-y-3">
-                {list.length === 0 && <p className="px-2 py-8 text-center text-base text-tinta-2">Nada por aqui.</p>}
-                {list.map((o) => (
-                  <article key={o.id} className="animate-subir rounded-[16px] bg-white p-4">
-                    <div className="flex items-baseline justify-between">
-                      <span className="font-display text-3xl font-extrabold tracking-[-0.03em]">Mesa {o.tableNumber}</span>
-                      <span className="text-base text-tinta-2">{minutesAgo(o.createdAt)}</span>
-                    </div>
-                    <ul className="mt-2 space-y-1 text-lg">
-                      {o.lines.map((l, i) => (
-                        <li key={i}>
-                          <span className="font-bold">{l.qty}×</span> {l.name}{l.variant && <b> · {l.variant}</b>}
-                          {gruposDaLinha(l.extras).map(([g, ns]) => (
-                            <div key={g} className="ml-7 text-base"><span className="text-tinta-2">{g}:</span> <b>{ns}</b></div>
-                          ))}
-                          {l.note && <div className="ml-7 text-base font-bold text-goiabada">{l.note}</div>}
-                        </li>
-                      ))}
-                    </ul>
-                    <div className="mt-4 flex items-center gap-2">
-                      <span className="preco text-lg font-bold text-tinta-2">{brl(o.totalCents)}</span>
-                      <Cancelar onCancelar={(motivo) => onStatus(o.id, "cancelado", motivo)} />
-                      {NEXT_STATUS[o.status] && (
-                        <button onClick={() => onStatus(o.id, NEXT_STATUS[o.status]!)}
-                          className={`flex items-center gap-2 rounded-[12px] px-4 py-2.5 font-display text-base font-bold transition active:scale-95 ${o.status === "pronto" ? "bg-goiabada text-white hover:brightness-110" : "bg-jabuticaba text-white hover:bg-jabuticaba-2"}`}>
-                          {o.status === "recebido" && <><ChefHat className="size-5" /> Começar</>}
-                          {o.status === "preparando" && <><Check className="size-5" strokeWidth={3} /> Ficou pronto</>}
-                          {o.status === "pronto" && <><UtensilsCrossed className="size-5" /> Entregue</>}
-                        </button>
-                      )}
-                    </div>
-                  </article>
-                ))}
+                {list.length === 0 && (
+                  <div className="flex flex-col items-center gap-3 rounded-[16px] bg-white/55 px-6 py-10 text-center">
+                    <span className={`grid size-12 place-items-center rounded-full bg-white ${col.marca}`}><col.Icone className="size-6" /></span>
+                    <p className="max-w-56 text-base text-tinta-2">{col.vazio}</p>
+                  </div>
+                )}
+                {list.map((o) => <Comanda key={o.id} o={o} barra={col.barra} onStatus={onStatus} />)}
               </div>
             </section>
           );
         })}
       </div>
 
-      <section className="mt-10 grid gap-6 lg:grid-cols-[1fr_2fr]">
-        <div className="rounded-[20px] bg-jabuticaba p-6 text-white">
-          <p className="text-base text-white/75">Vendido nas últimas 24h</p>
-          <p className="preco mt-1 text-5xl font-extrabold tracking-[-0.03em]">{brl(vendidoHoje)}</p>
-          <p className="mt-3 text-base text-white/75">{orders.filter((o) => o.status !== "cancelado").length} pedidos, sem contar os cancelados</p>
-        </div>
-        <div>
-          <h2 className="font-display text-2xl font-extrabold tracking-[-0.02em]">Entregues e cancelados</h2>
-          {finalizados.length === 0 ? (
-            <p className="mt-2 text-base text-tinta-2">Nenhum ainda.</p>
-          ) : (
-            <>
-              <ul className="mt-3 space-y-1.5">
-                {pag.items.map((o) => (
-                  <li key={o.id} className="flex items-center gap-4 rounded-[12px] bg-white px-4 py-3 text-base">
-                    <span className="w-20 font-display font-bold">Mesa {o.tableNumber}</span>
-                    <span className="flex-1 truncate text-tinta-2">
-                      {o.lines.map((l) => `${l.qty}× ${l.name}${l.variant ? ` (${l.variant})` : ""}`).join(", ")}
+      <section className="mt-10">
+        <h2 className="flex items-center gap-2 font-display text-2xl font-extrabold tracking-[-0.02em]">
+          <Acento className="w-6 text-jabuticaba-3" /> Entregues e cancelados
+          {finalizados.length > 0 && <span className="preco ml-1 text-lg text-tinta-2">{finalizados.length}</span>}
+        </h2>
+        {finalizados.length === 0 ? (
+          <p className="mt-2 text-base text-tinta-2">Os pedidos entregues aparecem aqui, com o total de cada um.</p>
+        ) : (
+          <>
+            <ul className="mt-3 space-y-1.5">
+              {pag.items.map((o) => (
+                <li key={o.id} className="flex items-center gap-4 rounded-[14px] bg-white px-3 py-2.5 text-base">
+                  <span className={`grid size-10 shrink-0 place-items-center rounded-[10px] font-display text-lg font-extrabold ${o.status === "cancelado" ? "bg-loucca-2 text-tinta-2" : "bg-jabuticaba text-white"}`}>{o.tableNumber}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{o.lines.map((l) => `${l.qty}× ${l.name}${l.variant ? ` (${l.variant})` : ""}`).join(", ")}</span>
+                    <span className="block text-sm text-tinta-2">
+                      Mesa {o.tableNumber} · {minutesAgo(o.createdAt)}
                       {o.status === "cancelado" && o.cancelReason && <span className="font-semibold text-goiabada"> · {o.cancelReason}</span>}
                     </span>
-                    <span className={`preco font-bold ${o.status === "cancelado" ? "text-tinta-2 line-through" : ""}`}>{brl(o.totalCents)}</span>
-                    <span className="hidden w-24 text-right text-tinta-2 sm:block">{STATUS_LABEL[o.status]}</span>
-                  </li>
-                ))}
-              </ul>
-              <Pagination {...pag} />
-            </>
-          )}
-        </div>
+                  </span>
+                  <span className={`preco font-bold ${o.status === "cancelado" ? "text-tinta-2 line-through" : ""}`}>{brl(o.totalCents)}</span>
+                  <span className={`hidden w-24 rounded-[8px] px-2 py-1 text-center text-sm font-semibold sm:block ${o.status === "cancelado" ? "bg-[#f7dde4] text-goiabada" : "bg-loucca-2 text-jabuticaba"}`}>{STATUS_LABEL[o.status]}</span>
+                </li>
+              ))}
+            </ul>
+            <Pagination {...pag} />
+          </>
+        )}
       </section>
     </>
+  );
+}
+
+function Resumo({ icone, titulo, valor, detalhe, cor, texto = false }: { icone: React.ReactNode; titulo: string; valor: string; detalhe: string; cor: string; texto?: boolean }) {
+  return (
+    <div className="flex items-start gap-4 rounded-[20px] bg-white p-5">
+      <span className={`grid size-11 shrink-0 place-items-center rounded-[12px] text-jabuticaba ${cor}`}>{icone}</span>
+      <div className="min-w-0">
+        <p className="text-base text-tinta-2">{titulo}</p>
+        <p className={`mt-0.5 truncate font-display font-extrabold tracking-[-0.02em] ${texto ? "text-2xl" : "preco text-4xl"}`}>{valor}</p>
+        <p className="mt-1 text-sm text-tinta-2">{detalhe}</p>
+      </div>
+    </div>
+  );
+}
+
+/** A comanda: número da mesa grande, o tempo esperando e o que sai da cozinha. */
+function Comanda({ o, barra, onStatus }: { o: Order; barra: string; onStatus: (id: string, s: OrderStatus, reason?: string) => void }) {
+  const espera = minutosDesde(o.createdAt);
+  const atrasado = o.status !== "pronto" && espera >= MIN_ATRASO;
+  const itens = o.lines.reduce((n, l) => n + l.qty, 0);
+  return (
+    <article className="animate-subir overflow-hidden rounded-[18px] bg-white shadow-[0_10px_24px_-18px_rgba(58,18,48,0.5)]">
+      <div className={`h-2 ${atrasado ? "bg-goiabada" : barra}`} />
+      <div className="p-4">
+        <div className="flex items-center gap-3">
+          <span className="grid size-14 shrink-0 place-items-center rounded-[14px] bg-jabuticaba font-display text-[1.9rem] font-extrabold leading-none text-white">{o.tableNumber}</span>
+          <div className="min-w-0 flex-1">
+            <p className="font-display text-xl font-extrabold leading-tight">Mesa {o.tableNumber}</p>
+            <p className="text-sm text-tinta-2">{itens} {itens === 1 ? "item" : "itens"}</p>
+          </div>
+          <span className={`flex shrink-0 items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 text-sm font-bold ${atrasado ? "animate-pulso bg-goiabada text-white" : "bg-loucca-2 text-tinta-2"}`}>
+            <Clock className="size-4" /> {minutesAgo(o.createdAt).replace("há ", "")}
+          </span>
+        </div>
+        <ul className="mt-4 space-y-2.5">
+          {o.lines.map((l, i) => (
+            <li key={i} className="flex gap-3">
+              <span className="preco grid h-8 min-w-8 shrink-0 place-items-center rounded-[9px] bg-manga px-1.5 text-base font-extrabold text-jabuticaba">{l.qty}</span>
+              <div className="min-w-0 pt-0.5">
+                <p className="text-lg font-bold leading-tight">{l.name}{l.variant && <span className="font-semibold text-jabuticaba-3"> · {l.variant}</span>}</p>
+                {gruposDaLinha(l.extras).map(([g, ns]) => (
+                  <p key={g} className="text-base leading-snug"><span className="text-tinta-2">{g}:</span> <b>{ns}</b></p>
+                ))}
+                {l.note && <p className="mt-1 rounded-[8px] bg-[#f7dde4] px-2 py-1 text-base font-bold text-goiabada">“{l.note}”</p>}
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-4 flex items-center gap-2 rounded-[14px] bg-loucca p-2 pl-3">
+          <span className="preco text-lg font-bold">{brl(o.totalCents)}</span>
+          <Cancelar onCancelar={(motivo) => onStatus(o.id, "cancelado", motivo)} />
+          {NEXT_STATUS[o.status] && (
+            <button onClick={() => onStatus(o.id, NEXT_STATUS[o.status]!)}
+              className={`flex items-center gap-2 rounded-[12px] px-4 py-2.5 font-display text-base font-bold transition active:scale-95 ${o.status === "pronto" ? "bg-goiabada text-white hover:brightness-110" : "bg-jabuticaba text-white hover:bg-jabuticaba-2"}`}>
+              {o.status === "recebido" && <><ChefHat className="size-5" /> Começar</>}
+              {o.status === "preparando" && <><Check className="size-5" strokeWidth={3} /> Ficou pronto</>}
+              {o.status === "pronto" && <><UtensilsCrossed className="size-5" /> Entregue</>}
+            </button>
+          )}
+        </div>
+      </div>
+    </article>
   );
 }
 
@@ -384,7 +450,7 @@ function Cancelar({ onCancelar }: { onCancelar: (motivo: string) => void }) {
   return (
     <div className="relative ml-auto">
       <button onClick={() => setAberto((v) => !v)} aria-expanded={aberto} aria-label="Cancelar pedido"
-        className="rounded-[12px] p-2.5 text-tinta-2 transition hover:bg-loucca hover:text-goiabada active:scale-90">
+        className="rounded-[12px] p-2.5 text-tinta-2 transition hover:bg-white hover:text-goiabada active:scale-90">
         <X className="size-5" />
       </button>
       {aberto && (

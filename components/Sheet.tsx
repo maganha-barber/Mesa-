@@ -4,8 +4,10 @@ import { useEffect } from "react";
 import { createPortal } from "react-dom";
 
 /** Gaveta que sobe de baixo no celular e vira janela no tablet/PC. */
-export function Sheet({ open, onClose, title, children, cover }: {
+export function Sheet({ open, onClose, title, children, cover, largo = false, rodape }: {
   open: boolean; onClose: () => void; title: string; children: React.ReactNode; cover?: React.ReactNode;
+  /** janela larga (editor com prévia ao lado) */ largo?: boolean;
+  /** barra fixa embaixo (o botão de salvar fica sempre à vista) */ rodape?: React.ReactNode;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -19,7 +21,7 @@ export function Sheet({ open, onClose, title, children, cover }: {
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label={title}>
       <button aria-label="Fechar" className="absolute inset-0 bg-jabuticaba/60" onClick={onClose} />
-      <div className="animate-subir relative flex max-h-[92svh] w-full max-w-xl flex-col overflow-hidden rounded-t-[24px] bg-loucca text-tinta shadow-2xl sm:rounded-[24px]">
+      <div className={`animate-subir relative flex max-h-[92svh] w-full ${largo ? "max-w-5xl" : "max-w-xl"} flex-col overflow-hidden rounded-t-[24px] bg-loucca text-tinta shadow-2xl sm:rounded-[24px]`}>
         {cover}
         <div className="flex items-center justify-between gap-4 px-6 pb-2 pt-5">
           <h2 className="font-display text-[1.75rem] font-bold leading-tight tracking-[-0.02em]">{title}</h2>
@@ -28,6 +30,7 @@ export function Sheet({ open, onClose, title, children, cover }: {
           </button>
         </div>
         <div className="overflow-y-auto px-6 pb-6 pt-3">{children}</div>
+        {rodape && <div className="border-t-2 border-loucca-2 bg-loucca px-6 py-3">{rodape}</div>}
       </div>
     </div>,
     document.body,

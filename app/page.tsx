@@ -6,6 +6,8 @@ import { TabletHero } from "@/components/landing/TabletHero";
 import { Navbar } from "@/components/landing/Navbar";
 import { SmoothScroll } from "@/components/landing/SmoothScroll";
 import { ScrollFx } from "@/components/landing/ScrollFx";
+import { Encaixe } from "@/components/landing/Encaixe";
+import { ArrowUpRight, ChefHat, Smartphone } from "lucide-react";
 import { Botao } from "@/components/landing/Botao";
 import { Precos } from "@/components/landing/Precos";
 import { AcentoReticula, Cruzes, Grao, Manchas } from "@/components/landing/Decor";
@@ -41,8 +43,8 @@ export default async function Home() {
         <AcentoReticula className="-right-[8vw] bottom-[4%] hidden h-[64vh] w-[52vw] opacity-60 lg:block" />
         <Grao />
         <Cruzes />
-        <div className="relative z-[2] mx-auto grid min-h-[calc(100svh-72px)] max-w-7xl items-center gap-14 px-5 pb-20 pt-10 md:px-8 lg:grid-cols-[1fr_1.05fr] lg:pb-24">
-          <div>
+        <div className="relative z-[2] mx-auto grid min-h-[calc(100svh-72px)] max-w-7xl grid-cols-[minmax(0,1fr)] items-center gap-14 px-5 pb-20 pt-10 md:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:pb-24">
+          <div className="min-w-0">
             <h1 data-entra className="font-display text-[clamp(3.3rem,8vw,7.2rem)] font-extrabold leading-[0.88] tracking-[-0.05em]">
               A água acabou? Pede daí.
             </h1>
@@ -54,8 +56,9 @@ export default async function Home() {
               <a href="#preco" className="link-linha font-display text-lg font-bold text-white/90 hover:text-manga">A partir de R$ 149 por mês</a>
             </div>
           </div>
-          <ScrollFx forca={0.6}>
-            <TabletHero />
+          <ScrollFx forca={0.6} className="min-w-0 max-sm:-mx-3">
+            {/* 640 do tablet + as bordas dos avisos que saem pros lados */}
+            <Encaixe base={680}><div className="px-5 pb-2"><TabletHero /></div></Encaixe>
           </ScrollFx>
         </div>
       </section>
@@ -83,24 +86,54 @@ export default async function Home() {
           <div className="grid gap-6 md:grid-cols-2 md:items-end">
             <h2 data-entra className={titulo}>Peça aqui. Veja chegar ali.</h2>
             <p data-entra style={atraso(80)} className="text-lg text-white/90 md:text-xl">
-              É o sistema funcionando, não um vídeo. Escolha um prato no tablet da mesa 7 e mande: em até 3 segundos ele aparece na cozinha, logo abaixo. Aperte “Chamar garçom” e o painel avisa.
+              É o sistema funcionando, não um vídeo. Escolha um prato na mesa 7 e mande: em até 3 segundos ele aparece na cozinha<span className="max-md:hidden">, logo abaixo</span>. Aperte “Chamar garçom” e o painel avisa.
             </p>
           </div>
 
-          <div data-entra className="mt-14">
-            {/* No celular a moldura vira celular em pé: o cardápio aparece do tamanho que o cliente vê pelo QR. */}
-            <div className="mx-auto rounded-[30px] bg-[#140510] p-2.5 ring-1 ring-white/10 max-md:max-w-[430px] md:p-3">
-              <iframe src="/m/demo-7" title="Cardápio da mesa 7 (exemplo)" loading="lazy" data-lenis-prevent
-                className="h-[78svh] max-h-[760px] w-full rounded-[22px] bg-loucca md:aspect-[16/10] md:h-auto md:rounded-[20px]" />
+          {/* Computador e tablet: as duas telas de verdade, lado a lado na página. */}
+          <div data-entra className="mt-14 max-md:hidden">
+            <div className="rounded-[30px] bg-[#140510] p-3 ring-1 ring-white/10">
+              <iframe src="/m/demo-7" title="Cardápio da mesa 7 no tablet (exemplo)" loading="lazy" data-lenis-prevent
+                className="aspect-[16/10] max-h-[760px] w-full rounded-[20px] bg-loucca" />
             </div>
-            <p className="mt-3 text-center text-base text-white/70"><span className="md:hidden">A mesa 7 pelo QR, no celular</span><span className="max-md:hidden">O tablet da mesa 7</span></p>
+            <p className="mt-3 text-center text-base text-white/70">O tablet da mesa 7</p>
           </div>
-          <div data-entra style={atraso(100)} className="mt-12">
-            <div className="mx-auto rounded-[26px] bg-white/10 p-2.5 ring-1 ring-white/10 max-md:max-w-[430px] md:p-3">
+          <div data-entra style={atraso(100)} className="mt-12 max-md:hidden">
+            <div className="rounded-[26px] bg-white/10 p-3 ring-1 ring-white/10">
               <iframe src="/painel/demo" title="Painel da cozinha (exemplo)" loading="lazy" data-lenis-prevent
-                className="h-[78svh] max-h-[640px] w-full rounded-[18px] bg-loucca md:h-[640px]" />
+                className="h-[640px] w-full rounded-[18px] bg-loucca" />
             </div>
             <p className="mt-3 text-center text-base text-white/70">A tela da cozinha, no computador do caixa ou num tablet na parede</p>
+          </div>
+
+          {/* Celular: janela dentro da página não rola direito no iPhone. Cada tela abre inteira, numa aba nova,
+              e dá pra ir e voltar entre as duas. */}
+          <div className="mt-12 grid gap-4 md:hidden">
+            <a href="/m/demo-7" target="_blank" rel="noopener" className="group block rounded-[24px] bg-manga p-5 text-jabuticaba transition active:scale-[0.98]">
+              <span className="flex items-center gap-4">
+                <span className="grid size-14 shrink-0 place-items-center rounded-[14px] bg-jabuticaba text-manga"><Smartphone className="size-7" /></span>
+                <span>
+                  <span className="block font-display text-2xl font-extrabold leading-tight tracking-[-0.02em]">Abrir a mesa 7</span>
+                  <span className="block text-base">Escolha um prato e mande pra cozinha.</span>
+                </span>
+              </span>
+              <span className="mt-4 flex items-center justify-between rounded-[14px] bg-jabuticaba px-4 py-3 font-display text-lg font-bold text-white">
+                Fazer o pedido <ArrowUpRight className="size-5 transition group-active:translate-x-1" />
+              </span>
+            </a>
+            <a href="/painel/demo" target="_blank" rel="noopener" className="group block rounded-[24px] bg-white p-5 text-jabuticaba transition active:scale-[0.98]">
+              <span className="flex items-center gap-4">
+                <span className="grid size-14 shrink-0 place-items-center rounded-[14px] bg-goiabada text-white"><ChefHat className="size-7" /></span>
+                <span>
+                  <span className="block font-display text-2xl font-extrabold leading-tight tracking-[-0.02em]">Abrir a cozinha</span>
+                  <span className="block text-base">Veja o pedido chegar e mande pro fogo.</span>
+                </span>
+              </span>
+              <span className="mt-4 flex items-center justify-between rounded-[14px] bg-loucca-2 px-4 py-3 font-display text-lg font-bold">
+                Ver os pedidos <ArrowUpRight className="size-5 transition group-active:translate-x-1" />
+              </span>
+            </a>
+            <p className="text-center text-base text-white/70">Cada um abre numa aba. Peça numa, troque de aba e veja chegar na outra.</p>
           </div>
         </div>
       </section>
