@@ -1,6 +1,6 @@
 import "server-only";
 import { ApiError } from "./erros";
-import { CALL_TYPES, ORDER_STATUSES, slugify, tableToken, validateOrderLines, type ItemInput, type RawLine } from "./regras";
+import { type DadosCobranca, CALL_TYPES, ORDER_STATUSES, slugify, tableToken, validateOrderLines, type ItemInput, type RawLine } from "./regras";
 import { hashPin, PIN_DEMO, pinConfere } from "./regras";
 import { supabaseAdmin } from "./supabaseAdmin";
 import { lerOpcoes, type OpcoesPrato } from "./opcoes";
@@ -213,15 +213,17 @@ export async function listMyRestaurants(userId: string): Promise<MyRestaurant[]>
   return (rows as any[]).map((m) => ({ slug: m.restaurants.slug, name: m.restaurants.name, role: m.role }));
 }
 
-export async function createRestaurant(userId: string, name: string, tableCount: number, plan: PlanoId = "mesa", billing: Periodo = "mensal", cupom: Cupom | null = null): Promise<{ slug: string }> {
+export async function createRestaurant(userId: string, name: string, tableCount: number, plan: PlanoId = "mesa", billing: Periodo = "mensal", cupom: Cupom | null = null, dados: DadosCobranca | null = null): Promise<{ slug: string }> {
+  // quem paga e como; a cobrança (Pix ou cartão) começa com payment_status "pendente"
+  const cobranca = dados ? { billing_name: dados.nome, billing_doc: dados.documento, billing_phone: dados.telefone, billing_method: dados.metodo, payment_status: "pendente" } : {};
   const comCupom = cupom ? { coupon_code: cupom.codigo, coupon_discount_cents: cupom.descontoCents, coupon_until: cupomAte(cupom)!.ate } : {};
   // Tenta o slug do nome; se já existe, põe um número no fim.
   let created: any = null;
   for (let n = 1; n <= 20 && !created; n++) {
     const slug = n === 1 ? slugify(name) : `${slugify(name)}-${n}`;
-    let res = await db().from("restaurants").insert({ slug, name, plan, billing, ...comCupom }).select().single();
+    let res = await db().from("restaurants").insert({ slug, name, plan, billing, ...comCupom, ...cobranca }).select().single();
     // cupom não pode sumir calado: sem as colunas, pede a migração
-    if (cupom && semColuna(res.error)) throw new ApiError("Falta rodar supabase/migracao-03-cupom.sql no Supabase pra guardar o cupom", 503);
+    if ((cupom || dados) && semColuna(res.error)) throw new ApiError("Falta rodar no Supabase as migrações 03 (cupom) e 05 (assinatura)", 503);
     // banco sem a coluna do período ainda: grava sem ela
     if (semColuna(res.error)) res = await db().from("restaurants").insert({ slug, name, plan }).select().single();
     if (res.error?.code === "23505") continue;

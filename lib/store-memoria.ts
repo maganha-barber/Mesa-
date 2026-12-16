@@ -3,7 +3,7 @@ import { ApiError } from "./erros";
 import { SEM_OPCOES } from "./opcoes";
 import { OPCOES_DEMO } from "./opcoes-demo";
 import { cupomAte, type Cupom, type Periodo, type PlanoId } from "./planos";
-import { hashPin, PIN_DEMO, pinConfere, slugify, tableToken, validateOrderLines, type ItemInput, type RawLine } from "./regras";
+import { type DadosCobranca, hashPin, PIN_DEMO, pinConfere, slugify, tableToken, validateOrderLines, type ItemInput, type RawLine } from "./regras";
 import type {
   Call, CallType, Category, MenuItem, MyRestaurant, Order, OrderStatus,
   PanelView, Restaurant, Table, TableView,
@@ -215,12 +215,16 @@ export async function listMyRestaurants(userId: string): Promise<MyRestaurant[]>
     });
 }
 
-export async function createRestaurant(userId: string, name: string, tableCount: number, plan: PlanoId = "mesa", billing: Periodo = "mensal", cupom: Cupom | null = null): Promise<{ slug: string }> {
+/** Quem paga cada casa (no modo local fica só na memória). */
+const cobrancas = new Map<string, DadosCobranca & { status: string }>();
+
+export async function createRestaurant(userId: string, name: string, tableCount: number, plan: PlanoId = "mesa", billing: Periodo = "mensal", cupom: Cupom | null = null, dados: DadosCobranca | null = null): Promise<{ slug: string }> {
   let slug = slugify(name);
   for (let n = 2; db.restaurants.some((r) => r.slug === slug); n++) slug = `${slugify(name)}-${n}`;
   const r: Restaurant = { id: uid(), slug, name, tagline: "", coverPhoto: "", address: "", hours: "", isDemo: false, serviceFeePct: 10, plan, billing, hasStaffPin: false, coupon: cupomAte(cupom), couvertCents: 0, couvertOn: false };
   db.restaurants.push(r);
   db.members.push({ restaurantId: r.id, userId, role: "dono" });
+  if (dados) cobrancas.set(r.id, { ...dados, status: "pendente" });
   for (let i = 1; i <= tableCount; i++) db.tables.push({ id: uid(), restaurantId: r.id, number: i, token: tableToken(), openedAt: null, people: null });
   ["Entradas", "Pratos", "Bebidas", "Sobremesas"].forEach((name, i) => db.categories.push({ id: uid(), restaurantId: r.id, name, position: i + 1 }));
   return { slug };

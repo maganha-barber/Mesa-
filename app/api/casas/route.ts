@@ -1,7 +1,7 @@
 import { requireUser } from "@/lib/auth";
 import { ApiError } from "@/lib/erros";
 import { handle } from "@/lib/http";
-import { validRestaurantInput } from "@/lib/regras";
+import { validDadosCobranca, validRestaurantInput } from "@/lib/regras";
 import { createRestaurant, listMyRestaurants } from "@/lib/store";
 import { hasSupabase } from "@/lib/supabaseAdmin";
 
@@ -19,7 +19,8 @@ export async function POST(req: Request) {
     const userId = await requireUser();
     const body = await req.json().catch(() => ({}));
     const { name, tables, plan, billing, cupom } = validRestaurantInput(body.name, body.tables, body.plan, body.billing, body.cupom);
+    const dados = validDadosCobranca(body.dados);
     if ((await listMyRestaurants(userId)).length >= 5) throw new ApiError("Uma conta pode ter até 5 restaurantes");
-    return createRestaurant(userId, name, tables, plan, billing, cupom);
+    return createRestaurant(userId, name, tables, plan, billing, cupom, dados);
   });
 }

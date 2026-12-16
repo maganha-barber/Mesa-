@@ -2,11 +2,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Minus, Plus } from "lucide-react";
+import { ArrowLeft, Check, CreditCard, Minus, Plus, QrCode } from "lucide-react";
+import { documentoValido, formatarDocumento, formatarTelefone, telefoneValido } from "@/lib/documento";
+
+const ETAPAS = ["Sua casa", "Plano", "Seus dados", "Pagamento"];
 import { Acento, Logo } from "@/components/Marca";
 import { Grao, Manchas } from "@/components/landing/Decor";
 import { CampoCupom, EscolhaPeriodo, EscolhaPlano } from "@/components/Planos";
-import { CHAVE_PLANO, lerCupomSalvo, lerPlanoSalvo, salvarCupom, type Cupom, PLANOS, type Periodo, type PlanoId } from "@/lib/planos";
+import { CHAVE_PLANO, lerCupomSalvo, lerPlanoSalvo, precoComCupom, precoPlano, reais, salvarCupom, type Cupom, PLANOS, type Periodo, type PlanoId } from "@/lib/planos";
 import { api } from "@/lib/client";
 import { supabaseBrowser, supabaseLigado } from "@/lib/supabaseBrowser";
 import type { MyRestaurant } from "@/lib/types";
@@ -21,7 +24,6 @@ export default function MinhasCasas() {
   const [mesas, setMesas] = useState(10);
   const [escolha, setEscolha] = useState<{ plano: PlanoId; periodo: Periodo }>(() =>
     typeof window === "undefined" ? { plano: "mesa", periodo: "mensal" } : lerPlanoSalvo());
-  const limite = PLANOS[escolha.plano].limiteMesas;
   const [cupom, setCupomEstado] = useState<Cupom | null>(() => (typeof window === "undefined" ? null : lerCupomSalvo()));
   function setCupom(c: Cupom | null) {
     setCupomEstado(c);
@@ -32,7 +34,6 @@ export default function MinhasCasas() {
   function escolher(novo: { plano: PlanoId; periodo: Periodo }) {
     setEscolha(novo);
     localStorage.setItem(CHAVE_PLANO, JSON.stringify(novo));
-    if (mesas > PLANOS[novo.plano].limiteMesas) setMesas(PLANOS[novo.plano].limiteMesas);
   }
   const [criando, setCriando] = useState(false);
   const trava = useRef(false);
@@ -51,14 +52,39 @@ export default function MinhasCasas() {
       });
   }, [router]);
 
-  async function criar(e: React.FormEvent) {
+  const [etapa, setEtapa] = useState(1);
+  const [dados, setDados] = useState<{ nome: string; documento: string; telefone: string; metodo: "pix" | "cartao" }>({ nome: "", documento: "", telefone: "", metodo: "pix" });
+
+  /** Confere a etapa e segue; na última, cria a casa. */
+  function avancar(e: React.FormEvent) {
     e.preventDefault();
+    setErro(null);
+    if (etapa === 1) {
+      if (nome.trim().length < 2) return setErro("Dê um nome pro restaurante");
+      if (qtd > PLANOS.mesa.limiteMesas && escolha.plano === "mesa") escolher({ ...escolha, plano: "salao" });
+      return setEtapa(2);
+    }
+    if (etapa === 2) {
+      if (qtd > PLANOS[escolha.plano].limiteMesas) return setErro(`O plano ${PLANOS[escolha.plano].nome} vai até ${PLANOS[escolha.plano].limiteMesas} mesas. Escolha o Salão.`);
+      return setEtapa(3);
+    }
+    if (etapa === 3) {
+      const n = dados.nome.trim();
+      if (n.length < 5 || !n.includes(" ")) return setErro("Escreva o nome completo de quem paga");
+      if (!documentoValido(dados.documento)) return setErro("CPF ou CNPJ inválido. Confira os números.");
+      if (!telefoneValido(dados.telefone)) return setErro("Celular com DDD, ex.: (11) 98765-4321");
+      return setEtapa(4);
+    }
+    void criar();
+  }
+
+  async function criar() {
     if (trava.current) return;
     trava.current = true;
     setCriando(true);
     setErro(null);
     try {
-      const { slug } = await api<{ slug: string }>("/api/casas", { name: nome, tables: mesas, plan: escolha.plano, billing: escolha.periodo, cupom: cupomOk?.codigo ?? "" });
+      const { slug } = await api<{ slug: string }>("/api/casas", { name: nome, tables: mesas, plan: escolha.plano, billing: escolha.periodo, cupom: cupomOk?.codigo ?? "", dados });
       salvarCupom(null);
       router.replace(`/painel/${slug}`);
     } catch (err) {
@@ -73,7 +99,32 @@ export default function MinhasCasas() {
     router.replace("/entrar");
   }
 
-  const qtd = Math.min(limite, Math.max(1, Number.isFinite(mesas) ? mesas : 1));
+  const qtd = Math.min(200, Math.max(1, Number.isFinite(mesas) ? mesas : 1));
+  const campo = "mt-2 w-full rounded-[12px] border-2 border-loucca-3 bg-loucca px-4 py-3.5 font-sans text-lg font-normal outline-none placeholder:text-tinta-2/70 focus:border-jabuticaba";
+
+  // Resumo da assinatura: o que vai ser cobrado hoje e depois
+  const preco = precoPlano(escolha.plano, escolha.periodo);
+  const comCupom = cupomOk ? precoComCupom(escolha.plano, cupomOk) : null;
+  const resumo = (
+    <div className="rounded-[24px] bg-jabuticaba-2 p-6 text-white">
+      <p className="font-display text-2xl font-extrabold tracking-[-0.02em]">Sua assinatura</p>
+      <dl className="mt-5 space-y-3 text-base">
+        <div className="flex justify-between gap-4"><dt className="text-white/70">Casa</dt><dd className="truncate font-semibold">{nome || "—"}</dd></div>
+        <div className="flex justify-between gap-4"><dt className="text-white/70">Mesas</dt><dd className="preco font-semibold">{qtd}</dd></div>
+        <div className="flex justify-between gap-4"><dt className="text-white/70">Plano</dt><dd className="font-semibold">{PLANOS[escolha.plano].nome} · {escolha.periodo}</dd></div>
+        {cupomOk && <div className="flex justify-between gap-4"><dt className="text-white/70">Cupom</dt><dd className="font-semibold text-manga">{cupomOk.codigo}</dd></div>}
+        {etapa >= 4 && <div className="flex justify-between gap-4"><dt className="text-white/70">Pagamento</dt><dd className="font-semibold">{dados.metodo === "pix" ? "Pix" : "Cartão de crédito"}</dd></div>}
+      </dl>
+      <div className="mt-6 rounded-[16px] bg-manga p-4 text-jabuticaba">
+        <p className="text-base">{escolha.periodo === "anual" ? "Hoje, pelo ano todo" : "Por mês"}</p>
+        <p className="preco text-4xl font-extrabold tracking-[-0.03em]">{reais(comCupom ? comCupom.comCupomCents : preco.cobradoCents)}</p>
+        <p className="mt-1 text-sm">
+          {comCupom ? `nos ${comCupom.meses} primeiros meses, depois ${reais(comCupom.normalCents)} por mês`
+            : escolha.periodo === "anual" ? `sai ${reais(preco.porMesCents)} por mês · economia de ${reais(preco.economiaCents)}` : "cobrado todo mês, cancela quando quiser"}
+        </p>
+      </div>
+    </div>
+  );
   const amostra = Math.min(qtd, 11);
 
   return (
@@ -105,74 +156,158 @@ export default function MinhasCasas() {
         )}
 
         {casas && (
-          <div className={`grid items-center gap-10 lg:grid-cols-[1.05fr_1fr] lg:gap-16 ${casas.restaurants.length > 0 ? "mt-16" : ""}`}>
-            <form onSubmit={criar} className="rounded-[24px] bg-white p-6 text-jabuticaba sm:p-8">
-              <h1 className="font-display text-[clamp(2.1rem,4.6vw,3.2rem)] font-extrabold leading-[1] tracking-[-0.035em]">
-                {casas.restaurants.length ? "Cadastrar outra casa" : "Vamos montar a sua casa"}
-              </h1>
-              <p className="mt-3 text-lg text-tinta-2">Com o nome e o número de mesas a gente já gera o QR de cada uma. O cardápio você monta depois.</p>
+          <div className={`grid items-start gap-10 lg:grid-cols-[1.05fr_1fr] lg:gap-16 ${casas.restaurants.length > 0 ? "mt-16" : ""}`}>
+            <form onSubmit={avancar} className="rounded-[24px] bg-white p-6 text-jabuticaba sm:p-8">
+              {/* As etapas: dá pra voltar em qualquer uma já feita */}
+              <ol className="flex gap-1.5" aria-label="Etapas">
+                {ETAPAS.map((nomeEtapa, k) => {
+                  const n = k + 1, feita = n < etapa, atual = n === etapa;
+                  return (
+                    <li key={nomeEtapa} className="min-w-0 flex-1">
+                      <button type="button" disabled={!feita} onClick={() => setEtapa(n)} aria-current={atual ? "step" : undefined}
+                        className="w-full text-left disabled:cursor-default">
+                        <span className={`block h-1.5 rounded-full ${atual ? "bg-manga" : feita ? "bg-jabuticaba" : "bg-loucca-2"}`} />
+                        <span className={`mt-1.5 block truncate text-sm ${atual ? "font-bold" : feita ? "font-semibold text-jabuticaba underline-offset-2 hover:underline" : "text-tinta-2"}`}>{nomeEtapa}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
 
-              <label htmlFor="nome-casa" className="mt-8 block font-display text-lg font-bold">Nome do restaurante</label>
-              <input id="nome-casa" required minLength={2} maxLength={80} value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Bar do Zé"
-                className="mt-2 w-full rounded-[12px] border-2 border-loucca-3 bg-loucca px-4 py-3.5 text-lg outline-none placeholder:text-tinta-2/70 focus:border-jabuticaba" />
+              {etapa === 1 && (
+                <>
+                  <h1 className="mt-7 font-display text-[clamp(2.1rem,4.6vw,3.2rem)] font-extrabold leading-[1] tracking-[-0.035em]">
+                    {casas.restaurants.length ? "Cadastrar outra casa" : "Vamos montar a sua casa"}
+                  </h1>
+                  <p className="mt-3 text-lg text-tinta-2">Com o nome e o número de mesas a gente já gera o QR de cada uma. O cardápio você monta depois.</p>
 
-              <span id="qtd-mesas" className="mt-6 block font-display text-lg font-bold">Quantas mesas?</span>
-              <div className="mt-2 flex flex-wrap items-center gap-3" role="group" aria-labelledby="qtd-mesas">
-                <div className="flex items-center rounded-[12px] border-2 border-loucca-3 bg-loucca">
-                  <button type="button" aria-label="Menos uma mesa" onClick={() => setMesas(Math.max(1, qtd - 1))}
-                    className="grid size-12 place-items-center rounded-[10px] transition hover:bg-loucca-2 active:scale-90"><Minus className="size-5" strokeWidth={3} /></button>
-                  <input type="number" inputMode="numeric" required min={1} max={limite} value={mesas} aria-label="Número de mesas"
-                    onChange={(e) => setMesas(Number(e.target.value))}
-                    className="preco w-16 bg-transparent text-center text-2xl font-bold outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
-                  <button type="button" aria-label="Mais uma mesa" onClick={() => setMesas(Math.min(limite, qtd + 1))} disabled={qtd >= limite}
-                    className="grid size-12 place-items-center rounded-[10px] transition hover:bg-loucca-2 active:scale-90 disabled:opacity-30"><Plus className="size-5" strokeWidth={3} /></button>
-                </div>
-                <div className="flex gap-1.5">
-                  {[6, 10, 15, 25].filter((n) => n <= limite).map((n) => (
-                    <button key={n} type="button" onClick={() => setMesas(n)}
-                      className={`preco rounded-[10px] px-3.5 py-2.5 text-lg font-bold transition active:scale-95 ${qtd === n ? "bg-jabuticaba text-white" : "bg-loucca-2 hover:bg-loucca-3"}`}>{n}</button>
-                  ))}
-                </div>
-              </div>
+                  <label htmlFor="nome-casa" className="mt-8 block font-display text-lg font-bold">Nome do restaurante</label>
+                  <input id="nome-casa" required minLength={2} maxLength={80} value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex.: Bar do Zé"
+                    className={campo} />
 
-              {escolha.plano === "mesa" && <p className="mt-2 text-sm text-tinta-2">O plano Mesa vai até 15 mesas. Pra mais, escolha o Salão.</p>}
+                  <span id="qtd-mesas" className="mt-6 block font-display text-lg font-bold">Quantas mesas?</span>
+                  <div className="mt-2 flex flex-wrap items-center gap-3" role="group" aria-labelledby="qtd-mesas">
+                    <div className="flex items-center rounded-[12px] border-2 border-loucca-3 bg-loucca">
+                      <button type="button" aria-label="Menos uma mesa" onClick={() => setMesas(Math.max(1, qtd - 1))}
+                        className="grid size-12 place-items-center rounded-[10px] transition hover:bg-loucca-2 active:scale-90"><Minus className="size-5" strokeWidth={3} /></button>
+                      <input type="number" inputMode="numeric" required min={1} max={200} value={mesas} aria-label="Número de mesas"
+                        onChange={(e) => setMesas(Number(e.target.value))}
+                        className="preco w-16 bg-transparent text-center text-2xl font-bold outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
+                      <button type="button" aria-label="Mais uma mesa" onClick={() => setMesas(Math.min(200, qtd + 1))} disabled={qtd >= 200}
+                        className="grid size-12 place-items-center rounded-[10px] transition hover:bg-loucca-2 active:scale-90 disabled:opacity-30"><Plus className="size-5" strokeWidth={3} /></button>
+                    </div>
+                    <div className="flex gap-1.5">
+                      {[6, 10, 15, 25].map((n) => (
+                        <button key={n} type="button" onClick={() => setMesas(n)}
+                          className={`preco rounded-[10px] px-3.5 py-2.5 text-lg font-bold transition active:scale-95 ${qtd === n ? "bg-jabuticaba text-white" : "bg-loucca-2 hover:bg-loucca-3"}`}>{n}</button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
 
-              <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
-                <span className="font-display text-lg font-bold">Plano</span>
-                <EscolhaPeriodo periodo={escolha.periodo} onChange={(periodo) => escolher({ ...escolha, periodo })} />
-              </div>
-              <div className="mt-3">
-                <EscolhaPlano plano={escolha.plano} periodo={escolha.periodo} cupom={cupomOk} onChange={(plano) => escolher({ ...escolha, plano })} />
-              </div>
-              <div className="mt-4">
-                <CampoCupom cupom={cupom} periodo={escolha.periodo} onChange={setCupom} />
-              </div>
+              {etapa === 2 && (
+                <>
+                  <h1 className="mt-7 font-display text-[clamp(2.1rem,4.6vw,3.2rem)] font-extrabold leading-[1] tracking-[-0.035em]">Escolha o plano</h1>
+                  <p className="mt-3 text-lg text-tinta-2">Sem taxa por pedido. Dá pra trocar de plano depois.</p>
+                  <div className="mt-6">
+                    <EscolhaPeriodo periodo={escolha.periodo} onChange={(periodo) => escolher({ ...escolha, periodo })} />
+                  </div>
+                  <div className="mt-4">
+                    <EscolhaPlano plano={escolha.plano} periodo={escolha.periodo} cupom={cupomOk} onChange={(plano) => escolher({ ...escolha, plano })} />
+                  </div>
+                  {qtd > PLANOS.mesa.limiteMesas && (
+                    <p className="mt-3 rounded-[12px] bg-[#fff3d6] px-4 py-3 text-base">
+                      Com {qtd} mesas, só o Salão (o Mesa vai até {PLANOS.mesa.limiteMesas}).
+                    </p>
+                  )}
+                  <div className="mt-5">
+                    <CampoCupom cupom={cupom} periodo={escolha.periodo} onChange={setCupom} />
+                  </div>
+                </>
+              )}
+
+              {etapa === 3 && (
+                <>
+                  <h1 className="mt-7 font-display text-[clamp(2.1rem,4.6vw,3.2rem)] font-extrabold leading-[1] tracking-[-0.035em]">Seus dados</h1>
+                  <p className="mt-3 text-lg text-tinta-2">De quem paga a assinatura. Vão na nota fiscal e na cobrança.</p>
+                  <label className="mt-7 block font-display text-lg font-bold">Nome completo
+                    <input required autoComplete="name" maxLength={120} value={dados.nome} onChange={(e) => setDados({ ...dados, nome: e.target.value })}
+                      placeholder="Como está no documento" className={campo} />
+                  </label>
+                  <label className="mt-5 block font-display text-lg font-bold">CPF ou CNPJ
+                    <input required inputMode="numeric" value={dados.documento} onChange={(e) => setDados({ ...dados, documento: formatarDocumento(e.target.value) })}
+                      placeholder="000.000.000-00" className={`${campo} preco`} />
+                  </label>
+                  <label className="mt-5 block font-display text-lg font-bold">Celular com WhatsApp
+                    <input required inputMode="tel" autoComplete="tel-national" value={dados.telefone} onChange={(e) => setDados({ ...dados, telefone: formatarTelefone(e.target.value) })}
+                      placeholder="(11) 98765-4321" className={`${campo} preco`} />
+                  </label>
+                </>
+              )}
+
+              {etapa === 4 && (
+                <>
+                  <h1 className="mt-7 font-display text-[clamp(2.1rem,4.6vw,3.2rem)] font-extrabold leading-[1] tracking-[-0.035em]">Pagamento</h1>
+                  <p className="mt-3 text-lg text-tinta-2">Como prefere pagar a mensalidade?</p>
+                  <div role="radiogroup" aria-label="Forma de pagamento" className="mt-6 grid gap-3 sm:grid-cols-2">
+                    {([["pix", "Pix", "Todo mês chega o Pix no WhatsApp e no e-mail.", QrCode], ["cartao", "Cartão de crédito", "Cobrado sozinho todo mês, sem se preocupar.", CreditCard]] as const).map(([id, titulo, texto, Icone]) => {
+                      const on = dados.metodo === id;
+                      return (
+                        <button key={id} type="button" role="radio" aria-checked={on} onClick={() => setDados({ ...dados, metodo: id })}
+                          className={`flex flex-col gap-2 rounded-[16px] p-4 text-left ring-2 transition active:scale-[0.99] ${on ? "bg-manga ring-manga" : "bg-loucca ring-loucca-3 hover:ring-jabuticaba/40"}`}>
+                          <span className="flex items-center justify-between">
+                            <span className={`grid size-10 place-items-center rounded-[10px] ${on ? "bg-jabuticaba text-manga" : "bg-white"}`}><Icone className="size-5" /></span>
+                            <span className={`grid size-6 place-items-center rounded-full ${on ? "bg-jabuticaba text-manga" : "ring-2 ring-loucca-3"}`}>{on && <Check className="size-4" strokeWidth={3} />}</span>
+                          </span>
+                          <span className="font-display text-xl font-extrabold">{titulo}</span>
+                          <span className="text-sm text-tinta-2">{texto}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-5 lg:hidden">{resumo}</div>
+                </>
+              )}
 
               {erro && <p role="alert" className="mt-5 rounded-[12px] bg-goiabada px-4 py-3 text-base font-semibold text-white">{erro}</p>}
-              <button disabled={criando}
-                className="mt-8 flex w-full items-center justify-center gap-2.5 rounded-[12px] bg-manga px-6 py-4 font-display text-lg font-bold text-jabuticaba transition hover:bg-[#ffbd26] active:scale-[0.98] disabled:opacity-60">
-                <Acento className="w-5 text-jabuticaba" /> {criando ? "Montando…" : "Criar e abrir o painel"}
-              </button>
+              <div className="mt-8 flex gap-3">
+                {etapa > 1 && (
+                  <button type="button" onClick={() => { setErro(null); setEtapa(etapa - 1); }}
+                    className="flex items-center gap-2 rounded-[12px] bg-loucca-2 px-5 py-4 font-display text-lg font-bold transition hover:bg-loucca-3 active:scale-[0.98]">
+                    <ArrowLeft className="size-5" /> Voltar
+                  </button>
+                )}
+                <button disabled={criando}
+                  className="flex flex-1 items-center justify-center gap-2.5 rounded-[12px] bg-manga px-6 py-4 font-display text-lg font-bold text-jabuticaba transition hover:bg-[#ffbd26] active:scale-[0.98] disabled:opacity-60">
+                  <Acento className="w-5 text-jabuticaba" />
+                  {etapa < 4 ? "Continuar" : criando ? "Montando…" : `Assinar com ${dados.metodo === "pix" ? "Pix" : "cartão"}`}
+                </button>
+              </div>
             </form>
 
-            {/* Prévia: as plaquinhas que vão sair */}
-            <div aria-hidden className="hidden lg:block">
-              <p className="font-display text-3xl font-extrabold leading-[1.05] tracking-[-0.03em]">
-                {qtd} {qtd === 1 ? "plaquinha" : "plaquinhas"} com QR,<br />prontas pra imprimir.
-              </p>
-              <div className="mt-6 grid grid-cols-4 gap-3">
-                {Array.from({ length: amostra }, (_, i) => (
-                  <div key={i} className={`flex aspect-[3/4] flex-col items-center justify-center gap-2 rounded-[14px] bg-white p-3 text-jabuticaba transition ${i % 2 ? "rotate-[2deg]" : "-rotate-[2deg]"}`}>
-                    <div className="grid size-12 grid-cols-3 gap-0.5">
-                      {[1, 0, 1, 0, 1, 1, 1, 1, 0].map((b, k) => <span key={k} className={b ? "bg-jabuticaba" : ""} />)}
-                    </div>
-                    <span className="font-display text-lg font-extrabold">Mesa {i + 1}</span>
+            {/* Do lado: as plaquinhas na primeira etapa, o resumo da assinatura depois */}
+            <div aria-hidden={etapa === 1} className="hidden lg:block">
+              {etapa === 1 ? (
+                <>
+                  <p className="font-display text-3xl font-extrabold leading-[1.05] tracking-[-0.03em]">
+                    {qtd} {qtd === 1 ? "plaquinha" : "plaquinhas"} com QR,<br />prontas pra imprimir.
+                  </p>
+                  <div className="mt-6 grid grid-cols-4 gap-3">
+                    {Array.from({ length: amostra }, (_, i) => (
+                      <div key={i} className={`flex aspect-[3/4] flex-col items-center justify-center gap-2 rounded-[14px] bg-white p-3 text-jabuticaba transition ${i % 2 ? "rotate-[2deg]" : "-rotate-[2deg]"}`}>
+                        <div className="grid size-12 grid-cols-3 gap-0.5">
+                          {[1, 0, 1, 0, 1, 1, 1, 1, 0].map((b, k) => <span key={k} className={b ? "bg-jabuticaba" : ""} />)}
+                        </div>
+                        <span className="font-display text-lg font-extrabold">Mesa {i + 1}</span>
+                      </div>
+                    ))}
+                    {qtd > amostra && (
+                      <div className="flex aspect-[3/4] items-center justify-center rounded-[14px] bg-manga font-display text-2xl font-extrabold text-jabuticaba">+{qtd - amostra}</div>
+                    )}
                   </div>
-                ))}
-                {qtd > amostra && (
-                  <div className="flex aspect-[3/4] items-center justify-center rounded-[14px] bg-manga font-display text-2xl font-extrabold text-jabuticaba">+{qtd - amostra}</div>
-                )}
-              </div>
+                </>
+              ) : resumo}
             </div>
           </div>
         )}

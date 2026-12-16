@@ -3,6 +3,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { ApiError } from "./erros";
 import { type Cupom, PLANOS, type Periodo, type PlanoId } from "./planos";
 import { conferirCupom } from "./cupons";
+import { documentoValido, soNumeros, telefoneValido } from "./documento";
 import { calcular, type Escolha, type GrupoOpcoes, type OpcoesPrato, type Variacao } from "./opcoes";
 import type { CallType, MenuItem, OrderLine, OrderStatus } from "./types";
 
@@ -155,6 +156,22 @@ export function slugify(name: string) {
 /** Token do QR da mesa: curto, mas impossível de adivinhar (ninguém pede pela mesa do vizinho). */
 export function tableToken() {
   return randomBytes(9).toString("base64url");
+}
+
+export type MetodoPagamento = "pix" | "cartao";
+export interface DadosCobranca { nome: string; documento: string; telefone: string; metodo: MetodoPagamento }
+
+/** Quem paga a assinatura: nome, CPF ou CNPJ válido, celular com DDD e Pix ou cartão. */
+export function validDadosCobranca(raw: unknown): DadosCobranca {
+  const d = (raw ?? {}) as Record<string, unknown>;
+  const nome = String(d.nome ?? "").trim().replace(/\s+/g, " ");
+  if (nome.length < 5 || !nome.includes(" ") || nome.length > 120) throw new ApiError("Escreva o nome completo de quem paga");
+  const documento = soNumeros(String(d.documento ?? ""));
+  if (!documentoValido(documento)) throw new ApiError("CPF ou CNPJ inválido. Confira os números.");
+  const telefone = soNumeros(String(d.telefone ?? ""));
+  if (!telefoneValido(telefone)) throw new ApiError("Celular com DDD, ex.: (11) 98765-4321");
+  const metodo: MetodoPagamento = d.metodo === "cartao" ? "cartao" : "pix";
+  return { nome, documento, telefone, metodo };
 }
 
 export function validRestaurantInput(name: unknown, tables: unknown, plan: unknown, billing: unknown, cupom: unknown = "") {

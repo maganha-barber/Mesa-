@@ -2,13 +2,12 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Acento, Logo } from "@/components/Marca";
 import { TabletHero } from "@/components/landing/TabletHero";
 import { AcentoReticula, Grao, Manchas } from "@/components/landing/Decor";
 import { supabaseBrowser, supabaseLigado } from "@/lib/supabaseBrowser";
-import { CampoCupom, EscolhaPeriodo, EscolhaPlano } from "@/components/Planos";
-import { CHAVE_PLANO, lerCupomSalvo, lerPlanoSalvo, salvarCupom, type Cupom, type Periodo, type PlanoId } from "@/lib/planos";
+import { CHAVE_PLANO, lerPlanoSalvo } from "@/lib/planos";
 
 type Modo = "entrar" | "criar" | "esqueci";
 
@@ -29,24 +28,16 @@ export default function Entrar() {
   })();
 
   const [modo, setModo] = useState<Modo>(params.get("modo") === "criar" ? "criar" : "entrar");
-  // Plano: vem do link da landing (?plano=salao&periodo=anual) ou do que já foi escolhido neste aparelho.
-  const [escolha, setEscolha] = useState(() => {
-    const salvo = typeof window === "undefined" ? { plano: "mesa" as PlanoId, periodo: "mensal" as Periodo } : lerPlanoSalvo();
+  // Plano que veio do botão da landing (?plano=salao&periodo=anual): fica guardado e já aparece marcado na etapa do plano.
+  useEffect(() => {
     const pl = params.get("plano"), pe = params.get("periodo");
-    return { plano: pl === "salao" || pl === "mesa" ? pl : salvo.plano, periodo: pe === "anual" || pe === "mensal" ? pe : salvo.periodo };
-  });
-  function escolher(novo: { plano: PlanoId; periodo: Periodo }) {
-    setEscolha(novo);
-    localStorage.setItem(CHAVE_PLANO, JSON.stringify(novo));
-  }
-  // Cupom: fica guardado neste aparelho e vai junto quando a casa for cadastrada.
-  const [cupom, setCupomEstado] = useState<Cupom | null>(() => (typeof window === "undefined" ? null : lerCupomSalvo()));
-  function setCupom(c: Cupom | null) {
-    setCupomEstado(c);
-    salvarCupom(c);
-  }
-  // o cupom só vale no mensal; no anual fica guardado mas não entra
-  const cupomOk = cupom && escolha.periodo === "mensal" ? cupom : null;
+    if (!pl && !pe) return;
+    const salvo = lerPlanoSalvo();
+    localStorage.setItem(CHAVE_PLANO, JSON.stringify({
+      plano: pl === "salao" || pl === "mesa" ? pl : salvo.plano,
+      periodo: pe === "anual" || pe === "mensal" ? pe : salvo.periodo,
+    }));
+  }, [params]);
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [erro, setErro] = useState<string | null>(params.get("erro") === "link" ? "Esse link expirou. Peça outro." : null);
@@ -129,17 +120,6 @@ export default function Entrar() {
             </div>
           ) : (
             <form onSubmit={enviar} className="mt-8 space-y-4">
-              {modo === "criar" && (
-                <fieldset className="mb-6">
-                  <legend className="mb-3 flex w-full flex-wrap items-center justify-between gap-3 text-base font-semibold">
-                    Escolha o plano
-                    <EscolhaPeriodo escuro periodo={escolha.periodo} onChange={(periodo) => escolher({ ...escolha, periodo })} />
-                  </legend>
-                  <EscolhaPlano escuro plano={escolha.plano} periodo={escolha.periodo} cupom={cupomOk} onChange={(plano) => escolher({ ...escolha, plano })} />
-                  <div className="mt-3"><CampoCupom escuro cupom={cupom} periodo={escolha.periodo} onChange={setCupom} /></div>
-                  <p className="mt-2 text-sm text-white/70">Dá pra trocar depois. A cobrança só começa quando a casa estiver no ar.</p>
-                </fieldset>
-              )}
               <label className="block text-base font-semibold">
                 E-mail
                 <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)}
