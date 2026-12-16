@@ -16,6 +16,8 @@ export interface Restaurant {
   plan: "mesa" | "salao";
   billing: "mensal" | "anual";
   hasStaffPin: boolean; // a senha dos garçons nunca sai do servidor, só se existe
+  /** cupom da assinatura: desconto por mês até a data `ate` */
+  coupon?: { codigo: string; descontoCents: number; ate: string } | null;
 }
 
 export interface Table {

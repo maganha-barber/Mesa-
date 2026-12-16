@@ -4,7 +4,7 @@ import { CALL_TYPES, ORDER_STATUSES, slugify, tableToken, validateOrderLines, ty
 import { hashPin, PIN_DEMO, pinConfere } from "./regras";
 import { supabaseAdmin } from "./supabaseAdmin";
 import { lerOpcoes, type OpcoesPrato } from "./opcoes";
-import type { Periodo, PlanoId } from "./planos";
+import { cupomAte, type Cupom, type Periodo, type PlanoId } from "./planos";
 import type {
   Call, CallType, Category, MenuItem, MyRestaurant, Order, OrderStatus, PanelView, Restaurant, Table, TableView,
 } from "./types";
@@ -27,6 +27,7 @@ const toRestaurant = (r: any): Restaurant => ({
   address: r.address, hours: r.hours, isDemo: r.is_demo, serviceFeePct: Number(r.service_fee_pct ?? 0),
   plan: r.plan === "salao" ? "salao" : "mesa", billing: r.billing === "anual" ? "anual" : "mensal",
   hasStaffPin: !!r.staff_pin_hash,
+  coupon: r.coupon_code ? { codigo: r.coupon_code, descontoCents: r.coupon_discount_cents ?? 0, ate: r.coupon_until } : null,
 });
 const toTable = (t: any): Table => ({ id: t.id, restaurantId: t.restaurant_id, number: t.number, token: t.token, openedAt: t.opened_at ?? null });
 const toCategory = (c: any): Category => ({ id: c.id, restaurantId: c.restaurant_id, name: c.name, position: c.position });
@@ -174,12 +175,15 @@ export async function listMyRestaurants(userId: string): Promise<MyRestaurant[]>
   return (rows as any[]).map((m) => ({ slug: m.restaurants.slug, name: m.restaurants.name, role: m.role }));
 }
 
-export async function createRestaurant(userId: string, name: string, tableCount: number, plan: PlanoId = "mesa", billing: Periodo = "mensal"): Promise<{ slug: string }> {
+export async function createRestaurant(userId: string, name: string, tableCount: number, plan: PlanoId = "mesa", billing: Periodo = "mensal", cupom: Cupom | null = null): Promise<{ slug: string }> {
+  const comCupom = cupom ? { coupon_code: cupom.codigo, coupon_discount_cents: cupom.descontoCents, coupon_until: cupomAte(cupom)!.ate } : {};
   // Tenta o slug do nome; se já existe, põe um número no fim.
   let created: any = null;
   for (let n = 1; n <= 20 && !created; n++) {
     const slug = n === 1 ? slugify(name) : `${slugify(name)}-${n}`;
-    let res = await db().from("restaurants").insert({ slug, name, plan, billing }).select().single();
+    let res = await db().from("restaurants").insert({ slug, name, plan, billing, ...comCupom }).select().single();
+    // cupom não pode sumir calado: sem as colunas, pede a migração
+    if (cupom && semColuna(res.error)) throw new ApiError("Falta rodar supabase/migracao-03-cupom.sql no Supabase pra guardar o cupom", 503);
     // banco sem a coluna do período ainda: grava sem ela
     if (semColuna(res.error)) res = await db().from("restaurants").insert({ slug, name, plan }).select().single();
     if (res.error?.code === "23505") continue;

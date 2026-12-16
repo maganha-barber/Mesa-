@@ -7,6 +7,7 @@ import { Navbar } from "@/components/landing/Navbar";
 import { SmoothScroll } from "@/components/landing/SmoothScroll";
 import { ScrollFx } from "@/components/landing/ScrollFx";
 import { Encaixe } from "@/components/landing/Encaixe";
+import { PLANOS, reais } from "@/lib/planos";
 import { ArrowUpRight, ChefHat, Smartphone } from "lucide-react";
 import { Botao } from "@/components/landing/Botao";
 import { Precos } from "@/components/landing/Precos";
@@ -53,7 +54,7 @@ export default async function Home() {
             </p>
             <div data-entra style={atraso(180)} className="mt-10 flex flex-wrap items-center gap-5">
               <Botao href="#ao-vivo">Fazer um pedido de teste</Botao>
-              <a href="#preco" className="link-linha font-display text-lg font-bold text-white/90 hover:text-manga">A partir de R$ 149 por mês</a>
+              <a href="#preco" className="link-linha font-display text-lg font-bold text-white/90 hover:text-manga">A partir de {reais(PLANOS.mesa.mensalCents)} por mês</a>
             </div>
           </div>
           <ScrollFx forca={0.6} className="min-w-0 max-sm:-mx-3">

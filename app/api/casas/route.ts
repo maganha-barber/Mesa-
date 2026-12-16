@@ -18,8 +18,8 @@ export async function POST(req: Request) {
   return handle(async () => {
     const userId = await requireUser();
     const body = await req.json().catch(() => ({}));
-    const { name, tables, plan, billing } = validRestaurantInput(body.name, body.tables, body.plan, body.billing);
+    const { name, tables, plan, billing, cupom } = validRestaurantInput(body.name, body.tables, body.plan, body.billing, body.cupom);
     if ((await listMyRestaurants(userId)).length >= 5) throw new ApiError("Uma conta pode ter até 5 restaurantes");
-    return createRestaurant(userId, name, tables, plan, billing);
+    return createRestaurant(userId, name, tables, plan, billing, cupom);
   });
 }

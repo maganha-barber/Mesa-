@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { ApiError } from "./erros";
-import { PLANOS, type Periodo, type PlanoId } from "./planos";
+import { conferirCupom, type Cupom, PLANOS, type Periodo, type PlanoId } from "./planos";
 import { calcular, type Escolha, type GrupoOpcoes, type OpcoesPrato, type Variacao } from "./opcoes";
 import type { CallType, MenuItem, OrderLine, OrderStatus } from "./types";
 
@@ -143,7 +143,7 @@ export function tableToken() {
   return randomBytes(9).toString("base64url");
 }
 
-export function validRestaurantInput(name: unknown, tables: unknown, plan: unknown, billing: unknown) {
+export function validRestaurantInput(name: unknown, tables: unknown, plan: unknown, billing: unknown, cupom: unknown = "") {
   const n = String(name ?? "").trim();
   if (n.length < 2 || n.length > 80) throw new ApiError("Nome do restaurante: de 2 a 80 letras");
   const p: PlanoId = plan === "salao" ? "salao" : "mesa";
@@ -151,5 +151,12 @@ export function validRestaurantInput(name: unknown, tables: unknown, plan: unkno
   const t = Math.floor(Number(tables));
   const max = PLANOS[p].limiteMesas;
   if (!(t >= 1 && t <= max)) throw new ApiError(p === "mesa" ? `O plano Mesa vai até ${max} mesas. Pra mais, escolha o Salão.` : `Número de mesas: de 1 a ${max}`);
-  return { name: n, tables: t, plan: p, billing: b };
+  // Cupom conferido de novo aqui: o navegador só mostra o desconto.
+  let c: Cupom | null = null;
+  if (String(cupom ?? "").trim()) {
+    const r = conferirCupom(String(cupom).slice(0, 30), b);
+    if (!r.ok) throw new ApiError(r.erro);
+    c = r.cupom;
+  }
+  return { name: n, tables: t, plan: p, billing: b, cupom: c };
 }

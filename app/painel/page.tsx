@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { Acento, Logo } from "@/components/Marca";
 import { Grao, Manchas } from "@/components/landing/Decor";
-import { EscolhaPeriodo, EscolhaPlano } from "@/components/Planos";
-import { CHAVE_PLANO, lerPlanoSalvo, PLANOS, type Periodo, type PlanoId } from "@/lib/planos";
+import { CampoCupom, EscolhaPeriodo, EscolhaPlano } from "@/components/Planos";
+import { CHAVE_CUPOM, CHAVE_PLANO, conferirCupom, lerPlanoSalvo, PLANOS, type Periodo, type PlanoId } from "@/lib/planos";
 import { api } from "@/lib/client";
 import { supabaseBrowser, supabaseLigado } from "@/lib/supabaseBrowser";
 import type { MyRestaurant } from "@/lib/types";
@@ -22,6 +22,12 @@ export default function MinhasCasas() {
   const [escolha, setEscolha] = useState<{ plano: PlanoId; periodo: Periodo }>(() =>
     typeof window === "undefined" ? { plano: "mesa", periodo: "mensal" } : lerPlanoSalvo());
   const limite = PLANOS[escolha.plano].limiteMesas;
+  const [cupom, setCupomEstado] = useState(() => (typeof window === "undefined" ? "" : localStorage.getItem(CHAVE_CUPOM) ?? ""));
+  function setCupom(c: string) {
+    setCupomEstado(c);
+    if (c) localStorage.setItem(CHAVE_CUPOM, c); else localStorage.removeItem(CHAVE_CUPOM);
+  }
+  const cupomOk = cupom ? conferirCupom(cupom, escolha.periodo) : null;
   function escolher(novo: { plano: PlanoId; periodo: Periodo }) {
     setEscolha(novo);
     localStorage.setItem(CHAVE_PLANO, JSON.stringify(novo));
@@ -51,7 +57,8 @@ export default function MinhasCasas() {
     setCriando(true);
     setErro(null);
     try {
-      const { slug } = await api<{ slug: string }>("/api/casas", { name: nome, tables: mesas, plan: escolha.plano, billing: escolha.periodo });
+      const { slug } = await api<{ slug: string }>("/api/casas", { name: nome, tables: mesas, plan: escolha.plano, billing: escolha.periodo, cupom: cupomOk?.ok ? cupom : "" });
+      localStorage.removeItem(CHAVE_CUPOM);
       router.replace(`/painel/${slug}`);
     } catch (err) {
       setErro((err as Error).message);
@@ -134,7 +141,10 @@ export default function MinhasCasas() {
                 <EscolhaPeriodo periodo={escolha.periodo} onChange={(periodo) => escolher({ ...escolha, periodo })} />
               </div>
               <div className="mt-3">
-                <EscolhaPlano plano={escolha.plano} periodo={escolha.periodo} onChange={(plano) => escolher({ ...escolha, plano })} />
+                <EscolhaPlano plano={escolha.plano} periodo={escolha.periodo} cupom={cupomOk?.ok ? cupomOk.cupom : null} onChange={(plano) => escolher({ ...escolha, plano })} />
+              </div>
+              <div className="mt-4">
+                <CampoCupom codigo={cupom} periodo={escolha.periodo} onChange={setCupom} />
               </div>
 
               {erro && <p role="alert" className="mt-5 rounded-[12px] bg-goiabada px-4 py-3 text-base font-semibold text-white">{erro}</p>}

@@ -7,8 +7,8 @@ import { Acento, Logo } from "@/components/Marca";
 import { TabletHero } from "@/components/landing/TabletHero";
 import { AcentoReticula, Grao, Manchas } from "@/components/landing/Decor";
 import { supabaseBrowser, supabaseLigado } from "@/lib/supabaseBrowser";
-import { EscolhaPeriodo, EscolhaPlano } from "@/components/Planos";
-import { CHAVE_PLANO, lerPlanoSalvo, type Periodo, type PlanoId } from "@/lib/planos";
+import { CampoCupom, EscolhaPeriodo, EscolhaPlano } from "@/components/Planos";
+import { CHAVE_CUPOM, CHAVE_PLANO, conferirCupom, lerPlanoSalvo, type Periodo, type PlanoId } from "@/lib/planos";
 
 type Modo = "entrar" | "criar" | "esqueci";
 
@@ -39,6 +39,13 @@ export default function Entrar() {
     setEscolha(novo);
     localStorage.setItem(CHAVE_PLANO, JSON.stringify(novo));
   }
+  // Cupom: fica guardado neste aparelho e vai junto quando a casa for cadastrada.
+  const [cupom, setCupomEstado] = useState(() => (typeof window === "undefined" ? "" : localStorage.getItem(CHAVE_CUPOM) ?? ""));
+  function setCupom(c: string) {
+    setCupomEstado(c);
+    if (c) localStorage.setItem(CHAVE_CUPOM, c); else localStorage.removeItem(CHAVE_CUPOM);
+  }
+  const cupomOk = cupom ? conferirCupom(cupom, escolha.periodo) : null;
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [erro, setErro] = useState<string | null>(params.get("erro") === "link" ? "Esse link expirou. Peça outro." : null);
@@ -127,7 +134,8 @@ export default function Entrar() {
                     Escolha o plano
                     <EscolhaPeriodo escuro periodo={escolha.periodo} onChange={(periodo) => escolher({ ...escolha, periodo })} />
                   </legend>
-                  <EscolhaPlano escuro plano={escolha.plano} periodo={escolha.periodo} onChange={(plano) => escolher({ ...escolha, plano })} />
+                  <EscolhaPlano escuro plano={escolha.plano} periodo={escolha.periodo} cupom={cupomOk?.ok ? cupomOk.cupom : null} onChange={(plano) => escolher({ ...escolha, plano })} />
+                  <div className="mt-3"><CampoCupom escuro codigo={cupom} periodo={escolha.periodo} onChange={setCupom} /></div>
                   <p className="mt-2 text-sm text-white/70">Dá pra trocar depois. A cobrança só começa quando a casa estiver no ar.</p>
                 </fieldset>
               )}

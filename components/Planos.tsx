@@ -1,7 +1,8 @@
 "use client";
-import { Check } from "lucide-react";
+import { useState } from "react";
+import { Check, Ticket, X } from "lucide-react";
 import { Acento } from "@/components/Marca";
-import { DESCONTO_ANUAL_PCT, PLANOS, precoPlano, reais, type Periodo, type PlanoId } from "@/lib/planos";
+import { conferirCupom, DESCONTO_ANUAL_PCT, PLANOS, precoComCupom, precoPlano, reais, type Cupom, type Periodo, type PlanoId } from "@/lib/planos";
 
 /** Mensal ou anual: o anual mostra o desconto. */
 export function EscolhaPeriodo({ periodo, onChange, escuro = false }: { periodo: Periodo; onChange: (p: Periodo) => void; escuro?: boolean }) {
@@ -22,8 +23,8 @@ export function EscolhaPeriodo({ periodo, onChange, escuro = false }: { periodo:
 }
 
 /** Os dois planos como cartões escolhíveis. */
-export function EscolhaPlano({ plano, periodo, onChange, escuro = false }: {
-  plano: PlanoId; periodo: Periodo; onChange: (p: PlanoId) => void; escuro?: boolean;
+export function EscolhaPlano({ plano, periodo, onChange, escuro = false, cupom = null }: {
+  plano: PlanoId; periodo: Periodo; onChange: (p: PlanoId) => void; escuro?: boolean; cupom?: Cupom | null;
 }) {
   return (
     <div role="radiogroup" aria-label="Plano" className="grid gap-3 sm:grid-cols-2">
@@ -43,16 +44,90 @@ export function EscolhaPlano({ plano, periodo, onChange, escuro = false }: {
               </span>
             </span>
             <span className="mt-1 text-sm opacity-80">{p.resumo}</span>
-            <span className="mt-3 flex items-baseline gap-1">
-              <span className="preco text-3xl font-extrabold tracking-[-0.03em]">{reais(preco.porMesCents)}</span>
-              <span className="text-sm">/mês</span>
-            </span>
-            <span className="mt-0.5 text-sm opacity-80">
-              {periodo === "anual" ? `${reais(preco.cobradoCents)} por ano · economiza ${reais(preco.economiaCents)}` : "cobrado todo mês"}
-            </span>
+            {cupom && periodo === "mensal" ? (() => {
+              const c = precoComCupom(id, cupom);
+              return (
+                <>
+                  <span className="mt-3 flex flex-wrap items-baseline gap-x-2">
+                    <span className="preco text-3xl font-extrabold tracking-[-0.03em]">{reais(c.comCupomCents)}</span>
+                    <span className="text-sm">/mês</span>
+                    <span className="preco text-base line-through opacity-60">{reais(c.normalCents)}</span>
+                  </span>
+                  <span className="mt-0.5 text-sm opacity-80">nos {c.meses} primeiros meses, depois {reais(c.normalCents)}</span>
+                </>
+              );
+            })() : (
+              <>
+                <span className="mt-3 flex items-baseline gap-1">
+                  <span className="preco text-3xl font-extrabold tracking-[-0.03em]">{reais(preco.porMesCents)}</span>
+                  <span className="text-sm">/mês</span>
+                </span>
+                <span className="mt-0.5 text-sm opacity-80">
+                  {periodo === "anual" ? `${reais(preco.cobradoCents)} por ano · economiza ${reais(preco.economiaCents)}` : "cobrado todo mês"}
+                </span>
+              </>
+            )}
           </button>
         );
       })}
+    </div>
+  );
+}
+
+/** "Tem cupom?" → campo → aplicado. Quem guarda o código é a página (vai junto no cadastro da casa). */
+export function CampoCupom({ codigo, periodo, onChange, escuro = false }: {
+  codigo: string; periodo: Periodo; onChange: (codigo: string) => void; escuro?: boolean;
+}) {
+  const [aberto, setAberto] = useState(false);
+  const [txt, setTxt] = useState("");
+  const [erro, setErro] = useState<string | null>(null);
+  const aplicado = codigo ? conferirCupom(codigo, periodo) : null;
+
+  if (aplicado?.ok) {
+    return (
+      <div className={`flex items-center gap-3 rounded-[14px] px-4 py-3 ${escuro ? "bg-jabuticaba-2 text-white" : "bg-[#fff3d6] text-jabuticaba"}`}>
+        <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-manga text-jabuticaba"><Ticket className="size-5" /></span>
+        <span className="min-w-0 flex-1 text-base leading-snug">
+          <b className="font-display">{aplicado.cupom.codigo}</b> aplicado: {reais(aplicado.cupom.descontoCents)} a menos por mês nos {aplicado.cupom.meses} primeiros meses.
+        </span>
+        <button type="button" aria-label="Tirar o cupom" onClick={() => onChange("")} className="rounded-[8px] p-1.5 opacity-70 transition hover:opacity-100"><X className="size-4" /></button>
+      </div>
+    );
+  }
+  if (aplicado && !aplicado.ok) {
+    // tinha cupom, mas trocou pro anual
+    return (
+      <div className={`flex items-center gap-3 rounded-[14px] px-4 py-3 text-base ${escuro ? "bg-jabuticaba-2 text-white" : "bg-loucca-2"}`}>
+        <Ticket className="size-5 shrink-0" />
+        <span className="flex-1">{aplicado.erro}.</span>
+        <button type="button" onClick={() => onChange("")} className="font-semibold underline underline-offset-4">Tirar</button>
+      </div>
+    );
+  }
+  if (!aberto) {
+    return (
+      <button type="button" onClick={() => setAberto(true)}
+        className={`flex items-center gap-2 text-base font-semibold underline-offset-4 hover:underline ${escuro ? "text-white/85" : "text-jabuticaba"}`}>
+        <Ticket className="size-5" /> Tenho um cupom
+      </button>
+    );
+  }
+  function aplicar() {
+    const r = conferirCupom(txt, periodo);
+    if (!r.ok) return setErro(r.erro);
+    setErro(null);
+    onChange(r.cupom.codigo);
+  }
+  return (
+    <div>
+      <div className="flex gap-2">
+        <input value={txt} autoFocus maxLength={30} aria-label="Cupom" placeholder="Ex.: MESAÍ100"
+          onChange={(e) => { setTxt(e.target.value.toUpperCase()); setErro(null); }}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); aplicar(); } }}
+          className={`min-w-0 flex-1 rounded-[12px] border-2 px-4 py-3 font-display text-lg font-bold uppercase tracking-wide outline-none ${escuro ? "border-white/20 bg-jabuticaba-2 text-white placeholder:text-white/40 focus:border-manga" : "border-loucca-3 bg-white placeholder:text-tinta-2/60 focus:border-jabuticaba"}`} />
+        <button type="button" onClick={aplicar} className="rounded-[12px] bg-jabuticaba px-5 font-display font-bold text-white transition hover:bg-jabuticaba-2 active:scale-95">Aplicar</button>
+      </div>
+      {erro && <p role="alert" className={`mt-2 text-base font-semibold ${escuro ? "text-manga" : "text-goiabada"}`}>{erro}</p>}
     </div>
   );
 }
