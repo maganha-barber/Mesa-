@@ -276,7 +276,7 @@ export default async function Home() {
               <a href="#preco" className="link-linha hover:text-manga">Preço</a>
               <a href="/entrar" className="link-linha hover:text-manga">Entrar</a>
             </span>
-            <span className="text-white/80 md:text-right">© 2026 Mesaí · <a href="/creditos" className="link-linha hover:text-white">Créditos das fotos</a></span>
+            <span className="flex flex-wrap gap-x-3 text-white/80 md:justify-end">© 2026 Mesaí · <a href="/termos" className="link-linha hover:text-white">Termos</a> · <a href="/privacidade" className="link-linha hover:text-white">Privacidade</a> · <a href="/creditos" className="link-linha hover:text-white">Créditos das fotos</a></span>
           </div>
         </div>
       </footer>

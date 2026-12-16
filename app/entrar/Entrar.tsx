@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Acento, Logo } from "@/components/Marca";
+import { VERSAO_TERMOS } from "@/lib/legal";
 import { TabletHero } from "@/components/landing/TabletHero";
 import { AcentoReticula, Grao, Manchas } from "@/components/landing/Decor";
 import { supabaseBrowser, supabaseLigado } from "@/lib/supabaseBrowser";
@@ -39,6 +40,7 @@ export default function Entrar() {
     }));
   }, [params]);
   const [email, setEmail] = useState("");
+  const [aceite, setAceite] = useState(false);
   const [senha, setSenha] = useState("");
   const [erro, setErro] = useState<string | null>(params.get("erro") === "link" ? "Esse link expirou. Peça outro." : null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -61,7 +63,7 @@ export default function Entrar() {
         router.replace(volta);
         router.refresh();
       } else if (modo === "criar") {
-        const { data, error } = await sb.auth.signUp({ email, password: senha, options: { emailRedirectTo: callback } });
+        const { data, error } = await sb.auth.signUp({ email, password: senha, options: { emailRedirectTo: callback, data: { termos_versao: VERSAO_TERMOS, termos_aceitos_em: new Date().toISOString() } } });
         if (error) throw error;
         if (data.session) { router.replace(volta); router.refresh(); }
         else setAviso(`Mandamos um link pra ${email}. Abra pra confirmar e já cai no painel.`);
@@ -134,6 +136,13 @@ export default function Entrar() {
                 </label>
               )}
 
+              {modo === "criar" && (
+                <label className="flex items-start gap-3 text-base">
+                  <input type="checkbox" required checked={aceite} onChange={(e) => setAceite(e.target.checked)} className="mt-1 size-5 shrink-0 accent-manga" />
+                  <span>Li e aceito os <Link href="/termos" target="_blank" className="font-semibold underline underline-offset-4 hover:text-manga">Termos de uso</Link> e a <Link href="/privacidade" target="_blank" className="font-semibold underline underline-offset-4 hover:text-manga">Política de privacidade</Link>.</span>
+                </label>
+              )}
+
               {erro && <p role="alert" className="rounded-[12px] bg-goiabada px-4 py-3 text-base font-semibold">{erro}</p>}
               {aviso && <p role="status" className="flex gap-3 rounded-[12px] bg-jabuticaba-2 px-4 py-3 text-base"><Acento className="mt-1 w-5 shrink-0 text-manga" />{aviso}</p>}
 
@@ -153,7 +162,10 @@ export default function Entrar() {
           )}
         </div>
 
-        <Link href="/painel/demo" className="text-base text-white/75 hover:text-manga">Só quero ver o painel de exemplo →</Link>
+        <div className="flex flex-wrap items-center justify-between gap-4 text-base text-white/75">
+          <Link href="/painel/demo" className="hover:text-manga">Só quero ver o painel de exemplo →</Link>
+          <span className="flex gap-4"><Link href="/termos" className="hover:text-manga">Termos</Link><Link href="/privacidade" className="hover:text-manga">Privacidade</Link></span>
+        </div>
       </div>
     </main>
   );

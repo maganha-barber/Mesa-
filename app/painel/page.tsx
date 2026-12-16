@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Check, CreditCard, Minus, Plus, QrCode } from "lucide-react";
+import { VERSAO_TERMOS } from "@/lib/legal";
 import { documentoValido, formatarDocumento, formatarTelefone, telefoneValido } from "@/lib/documento";
 
 const ETAPAS = ["Sua casa", "Plano", "Seus dados", "Pagamento"];
@@ -53,6 +54,7 @@ export default function MinhasCasas() {
   }, [router]);
 
   const [etapa, setEtapa] = useState(1);
+  const [aceite, setAceite] = useState(false);
   const [dados, setDados] = useState<{ nome: string; documento: string; telefone: string; metodo: "pix" | "cartao" }>({ nome: "", documento: "", telefone: "", metodo: "pix" });
 
   /** Confere a etapa e segue; na última, cria a casa. */
@@ -84,7 +86,7 @@ export default function MinhasCasas() {
     setCriando(true);
     setErro(null);
     try {
-      const { slug } = await api<{ slug: string }>("/api/casas", { name: nome, tables: mesas, plan: escolha.plano, billing: escolha.periodo, cupom: cupomOk?.codigo ?? "", dados });
+      const { slug } = await api<{ slug: string }>("/api/casas", { name: nome, tables: mesas, plan: escolha.plano, billing: escolha.periodo, cupom: cupomOk?.codigo ?? "", dados, termos: aceite ? VERSAO_TERMOS : "" });
       salvarCupom(null);
       router.replace(`/painel/${slug}`);
     } catch (err) {
@@ -267,6 +269,10 @@ export default function MinhasCasas() {
                     })}
                   </div>
                   <div className="mt-5 lg:hidden">{resumo}</div>
+                  <label className="flex items-start gap-3 text-base mt-6">
+                  <input type="checkbox" required checked={aceite} onChange={(e) => setAceite(e.target.checked)} className="mt-1 size-5 shrink-0 accent-manga" />
+                  <span>Li e aceito os <Link href="/termos" target="_blank" className="font-semibold underline underline-offset-4 hover:text-goiabada">Termos de uso</Link> e a <Link href="/privacidade" target="_blank" className="font-semibold underline underline-offset-4 hover:text-goiabada">Política de privacidade</Link>.</span>
+                </label>
                 </>
               )}
 

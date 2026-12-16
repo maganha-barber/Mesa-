@@ -3,7 +3,18 @@ import { ApiError } from "@/lib/erros";
 import { handle } from "@/lib/http";
 import { validDadosCobranca, validRestaurantInput } from "@/lib/regras";
 import { createRestaurant, listMyRestaurants } from "@/lib/store";
-import { hasSupabase } from "@/lib/supabaseAdmin";
+import { hasSupabase, supabaseAdmin } from "@/lib/supabaseAdmin";
+import { VERSAO_TERMOS } from "@/lib/legal";
+
+/** Guarda na própria conta a versão dos termos aceita na assinatura (sem precisar de coluna nova no banco). */
+async function registrarAceite(userId: string) {
+  if (!hasSupabase()) return;
+  const admin = supabaseAdmin().auth.admin;
+  const { data } = await admin.getUserById(userId);
+  const antes = data.user?.app_metadata ?? {};
+  await admin.updateUserById(userId, { app_metadata: { ...antes, termos_versao: VERSAO_TERMOS, termos_aceitos_em: new Date().toISOString() } })
+    .catch(() => { /* o aceite não pode travar a criação da casa */ });
+}
 
 /** As casas da conta logada. */
 export async function GET() {
@@ -20,7 +31,10 @@ export async function POST(req: Request) {
     const body = await req.json().catch(() => ({}));
     const { name, tables, plan, billing, cupom } = validRestaurantInput(body.name, body.tables, body.plan, body.billing, body.cupom);
     const dados = validDadosCobranca(body.dados);
+    if (body.termos !== VERSAO_TERMOS) throw new ApiError("Marque que leu e aceita os Termos de uso e a Política de privacidade");
     if ((await listMyRestaurants(userId)).length >= 5) throw new ApiError("Uma conta pode ter até 5 restaurantes");
-    return createRestaurant(userId, name, tables, plan, billing, cupom, dados);
+    const casa = await createRestaurant(userId, name, tables, plan, billing, cupom, dados);
+    await registrarAceite(userId);
+    return casa;
   });
 }
