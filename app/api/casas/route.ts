@@ -1,5 +1,5 @@
 import { requireUser } from "@/lib/auth";
-import { ipDe } from "@/lib/cupomUso";
+import { ipDe, limitar } from "@/lib/limite";
 import { ApiError } from "@/lib/erros";
 import { handle } from "@/lib/http";
 import { validDadosCobranca, validRestaurantInput } from "@/lib/regras";
@@ -30,6 +30,8 @@ export async function GET() {
 export async function POST(req: Request) {
   return handle(async () => {
     const userId = await requireUser();
+    await limitar(`casa:${userId}`, 5, 3600, "Muitas casas criadas seguidas. Tente de novo daqui a uma hora.");
+    await limitar(`casa-ip:${ipDe(req)}`, 10, 3600, "Muitas casas criadas seguidas. Tente de novo daqui a uma hora.");
     const body = await req.json().catch(() => ({}));
     const { name, tables, plan, billing, cupom } = validRestaurantInput(body.name, body.tables, body.plan, body.billing, body.cupom);
     const dados = validDadosCobranca(body.dados);

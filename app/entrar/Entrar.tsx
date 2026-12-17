@@ -1,4 +1,5 @@
 "use client";
+import { CaixaRobo, type CaixaRoboRef } from "@/components/CaixaRobo";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -8,6 +9,8 @@ import { VERSAO_TERMOS } from "@/lib/legal";
 import { TabletHero } from "@/components/landing/TabletHero";
 import { AcentoReticula, Grao, Manchas } from "@/components/landing/Decor";
 import { supabaseBrowser, supabaseLigado } from "@/lib/supabaseBrowser";
+import { api } from "@/lib/client";
+import { RECAPTCHA_SITE_KEY } from "@/lib/recaptcha";
 import { CHAVE_PLANO, lerPlanoSalvo } from "@/lib/planos";
 
 type Modo = "entrar" | "criar" | "esqueci";
@@ -46,6 +49,8 @@ export default function Entrar() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const trava = useRef(false);
+  const [robo, setRobo] = useState("");
+  const caixa = useRef<CaixaRoboRef>(null);
 
   async function enviar(e: React.FormEvent) {
     e.preventDefault();
@@ -55,6 +60,10 @@ export default function Entrar() {
     setErro(null);
     setAviso(null);
     try {
+      const acao = modo === "entrar" ? "entrar" : modo === "criar" ? "criar" : "senha";
+      if (RECAPTCHA_SITE_KEY && !robo) throw new Error("Marque a caixinha \"Não sou um robô\".");
+      try { await api("/api/portao", { acao, email, recaptcha: robo }); }
+      finally { caixa.current?.limpar(); } // cada confirmação vale uma vez só
       const sb = supabaseBrowser();
       const callback = `${window.location.origin}/auth/callback?next=${encodeURIComponent(volta)}`;
       if (modo === "entrar") {
@@ -146,6 +155,7 @@ export default function Entrar() {
               {erro && <p role="alert" className="rounded-[12px] bg-goiabada px-4 py-3 text-base font-semibold">{erro}</p>}
               {aviso && <p role="status" className="flex gap-3 rounded-[12px] bg-jabuticaba-2 px-4 py-3 text-base"><Acento className="mt-1 w-5 shrink-0 text-manga" />{aviso}</p>}
 
+              <CaixaRobo ref={caixa} onToken={setRobo} />
               <button disabled={enviando}
                 className="flex w-full items-center justify-center gap-2 rounded-[12px] bg-manga px-5 py-4 font-display text-lg font-bold text-jabuticaba transition hover:bg-[#ffbd26] active:scale-[0.98] disabled:opacity-60">
                 {enviando ? "Um instante…" : modo === "entrar" ? "Entrar" : modo === "criar" ? "Criar conta" : "Mandar o link"}

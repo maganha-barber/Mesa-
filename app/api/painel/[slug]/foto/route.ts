@@ -1,5 +1,6 @@
 import { requirePanelAccess } from "@/lib/auth";
 import { handle } from "@/lib/http";
+import { limitar } from "@/lib/limite";
 import { ApiError, uploadPhoto } from "@/lib/store";
 
 type Ctx = { params: Promise<{ slug: string }> };
@@ -20,6 +21,7 @@ export async function POST(req: Request, { params }: Ctx) {
   return handle(async () => {
     const acesso = await requirePanelAccess(slug);
     if (acesso?.isDemo) throw new ApiError("No restaurante de exemplo não dá pra subir foto", 403);
+    await limitar(`foto:${slug}`, 150, 3600, "Muitas fotos enviadas nesta hora. Espere um pouco.");
     const form = await req.formData().catch(() => null);
     const file = form?.get("foto");
     if (!(file instanceof File)) throw new ApiError("Mande uma foto");

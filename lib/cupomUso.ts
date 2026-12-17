@@ -14,8 +14,3 @@ export const hashIp = (ip: string) => createHash("sha256").update(`mesai-cupom|i
 export function chaveNome(nome: string) {
   return nome.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "").replace(/[0-9]+$/, "");
 }
-
-/** IP de quem chamou (a Vercel põe no x-forwarded-for). */
-export function ipDe(req: Request) {
-  return (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || req.headers.get("x-real-ip") || "";
-}
