@@ -7,6 +7,7 @@ import { hashPin, PIN_DEMO, pinConfere } from "./regras";
 import { supabaseAdmin } from "./supabaseAdmin";
 import { lerOpcoes, type OpcoesPrato } from "./opcoes";
 import { cupomAte, type Cupom, type Periodo, type PlanoId } from "./planos";
+import { novoPagoAte, type Cobranca } from "./assinatura";
 import type {
   Call, CallType, Category, MenuItem, MyRestaurant, Order, OrderStatus, PanelView, Restaurant, Table, TableView,
 } from "./types";
@@ -34,6 +35,7 @@ const toRestaurant = (r: any): Restaurant => ({
   couvertCents: Number(r.couvert_cents ?? 0), couvertOn: !!r.couvert_on, tema: lerTema(r.tema), rodizio: lerRodizio(r.rodizio),
   boasVindas: r.boas_vindas ? lerBoasVindas(r.boas_vindas) : null,
   coupon: r.coupon_code ? { codigo: r.coupon_code, descontoCents: r.coupon_discount_cents ?? 0, ate: r.coupon_until } : null,
+  paidUntil: r.paid_until ?? null,
 });
 const toTable = (t: any): Table => ({ id: t.id, restaurantId: t.restaurant_id, number: t.number, token: t.token, openedAt: t.opened_at ?? null, people: t.people ?? null });
 const toCategory = (c: any): Category => ({ id: c.id, restaurantId: c.restaurant_id, name: c.name, position: c.position });
@@ -475,4 +477,57 @@ export async function setInfoCasa(restaurantId: string, info: InfoCasa) {
   const res = await db().from("restaurants").update({ boas_vindas: info.boasVindas }).eq("id", restaurantId);
   if (semColuna(res.error)) throw new ApiError("Foto, frase, endereço e horário salvos. Pros outros textos, falta rodar a migração 09 no Supabase.", 503);
   check(res, "textos das boas-vindas");
+}
+
+/* ───── Mensalidade (migração 10) ───── */
+
+const toCobranca = (p: any): Cobranca => ({
+  orderNsu: p.order_nsu, description: p.description, amountCents: p.amount_cents, months: p.months, url: p.url,
+  status: p.status === "paga" ? "paga" : "aberta", captureMethod: p.capture_method ?? null,
+  paidAmountCents: p.paid_amount_cents ?? null, receiptUrl: p.receipt_url ?? null, createdAt: p.created_at, paidAt: p.paid_at ?? null,
+});
+const semTabelaPagamentos = (e: { code?: string; message?: string } | null) =>
+  !!e && (e.code === "42P01" || e.code === "PGRST205" || semColuna(e) || /payments|paid_until/.test(e.message ?? ""));
+const FALTA_10 = "Falta rodar a migração 10 (pagamentos) no Supabase.";
+
+/** Dados de quem paga, pra já vir preenchido no checkout. */
+export async function dadosDoPagador(restaurantId: string) {
+  const res = await db().from("restaurants").select("billing_name, billing_phone").eq("id", restaurantId).maybeSingle();
+  const r: any = res.data ?? {};
+  return { nome: (r.billing_name as string) ?? "", telefone: (r.billing_phone as string) ?? "" };
+}
+
+export async function listarCobrancas(restaurantId: string): Promise<Cobranca[]> {
+  const res = await db().from("payments").select("*").eq("restaurant_id", restaurantId).order("created_at", { ascending: false }).limit(24);
+  if (semTabelaPagamentos(res.error)) return [];
+  return check(res, "cobranças").map(toCobranca);
+}
+
+export async function salvarCobranca(restaurantId: string, c: Pick<Cobranca, "orderNsu" | "description" | "amountCents" | "months" | "url">) {
+  const res = await db().from("payments").insert({
+    restaurant_id: restaurantId, order_nsu: c.orderNsu, description: c.description, amount_cents: c.amountCents, months: c.months, url: c.url,
+  });
+  if (semTabelaPagamentos(res.error)) throw new ApiError(FALTA_10, 503);
+  check(res, "salvar cobrança");
+}
+
+export async function cobrancaPorNsu(orderNsu: string) {
+  const res = await db().from("payments").select("*").eq("order_nsu", orderNsu).maybeSingle();
+  if (semTabelaPagamentos(res.error)) throw new ApiError(FALTA_10, 503);
+  const p: any = check(res, "cobrança");
+  return p ? { restaurantId: p.restaurant_id as string, ...toCobranca(p) } : null;
+}
+
+/** Marca paga e soma os meses na casa. Só quem muda de "aberta" pra "paga" soma (webhook e volta do checkout podem chegar juntos). */
+export async function marcarCobrancaPaga(orderNsu: string, info: { invoiceSlug: string; transactionNsu: string; metodo: string | null; paidAmountCents: number; receiptUrl: string | null }) {
+  const res = await db().from("payments").update({
+    status: "paga", paid_at: new Date().toISOString(), invoice_slug: info.invoiceSlug, transaction_nsu: info.transactionNsu,
+    capture_method: info.metodo, paid_amount_cents: info.paidAmountCents, receipt_url: info.receiptUrl,
+  }).eq("order_nsu", orderNsu).eq("status", "aberta").select("restaurant_id, months");
+  const linhas = check(res, "marcar paga") as any[];
+  if (!linhas.length) return false;
+  const { restaurant_id, months } = linhas[0];
+  const casa: any = check(await db().from("restaurants").select("paid_until").eq("id", restaurant_id).maybeSingle(), "casa paga");
+  check(await db().from("restaurants").update({ paid_until: novoPagoAte(casa?.paid_until, months), payment_status: "ativo" }).eq("id", restaurant_id), "liberar casa");
+  return true;
 }

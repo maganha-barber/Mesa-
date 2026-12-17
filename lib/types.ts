@@ -21,6 +21,8 @@ export interface Restaurant {
   hasStaffPin: boolean; // a senha dos garçons nunca sai do servidor, só se existe
   /** cupom da assinatura: desconto por mês até a data `ate` */
   coupon?: { codigo: string; descontoCents: number; ate: string } | null;
+  /** mensalidade paga até essa data (null = ainda não pagou nenhuma) */
+  paidUntil?: string | null;
   /** couvert artístico por pessoa; só entra na conta com `couvertOn` (noite de música) */
   couvertCents: number;
   couvertOn: boolean;
@@ -120,7 +122,7 @@ export interface Call {
  * O que o cliente da mesa pode ver da casa: tira o que é da assinatura (plano, período, cupom) e o endereço do painel.
  * Tudo que vai pra mesa passa por aqui.
  */
-export const casaPraMesa = (r: Restaurant): Restaurant => ({ ...r, slug: "", plan: "mesa", billing: "mensal", coupon: null });
+export const casaPraMesa = (r: Restaurant): Restaurant => ({ ...r, slug: "", plan: "mesa", billing: "mensal", coupon: null, paidUntil: null });
 
 /** Pedidos seguidos que uma mesa pode mandar por minuto (evita alguém inundar a cozinha). */
 export const PEDIDOS_POR_MINUTO = 6;

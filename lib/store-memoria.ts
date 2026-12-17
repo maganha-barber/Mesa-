@@ -3,6 +3,7 @@ import type { InfoCasa } from "./regras";
 import { ApiError } from "./erros";
 import { lerOpcoes, SEM_OPCOES } from "./opcoes";
 import { OPCOES_DEMO } from "./opcoes-demo";
+import { novoPagoAte, type Cobranca } from "./assinatura";
 import { cupomAte, type Cupom, type Periodo, type PlanoId } from "./planos";
 import { type DadosCobranca, hashPin, PIN_DEMO, pinConfere, slugify, tableToken, validateOrderLines, type ItemInput, type RawLine } from "./regras";
 import type {
@@ -386,4 +387,33 @@ export async function tablesWithStatus(restaurantId: string) {
 export async function setInfoCasa(restaurantId: string, info: InfoCasa) {
   const r = db.restaurants.find((x) => x.id === restaurantId);
   if (r) Object.assign(r, info);
+}
+
+/* ───── Mensalidade (só pra desenvolver: some quando o servidor reinicia) ───── */
+const pagamentos: (Cobranca & { restaurantId: string })[] = [];
+
+export async function dadosDoPagador(restaurantId: string) {
+  const c = cobrancas.get(restaurantId);
+  return { nome: c?.nome ?? "", telefone: c?.telefone ?? "" };
+}
+
+export async function listarCobrancas(restaurantId: string): Promise<Cobranca[]> {
+  return pagamentos.filter((p) => p.restaurantId === restaurantId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 24);
+}
+
+export async function salvarCobranca(restaurantId: string, c: Pick<Cobranca, "orderNsu" | "description" | "amountCents" | "months" | "url">) {
+  pagamentos.push({ ...c, restaurantId, status: "aberta", captureMethod: null, paidAmountCents: null, receiptUrl: null, createdAt: new Date().toISOString(), paidAt: null });
+}
+
+export async function cobrancaPorNsu(orderNsu: string) {
+  return pagamentos.find((p) => p.orderNsu === orderNsu) ?? null;
+}
+
+export async function marcarCobrancaPaga(orderNsu: string, info: { invoiceSlug: string; transactionNsu: string; metodo: string | null; paidAmountCents: number; receiptUrl: string | null }) {
+  const p = pagamentos.find((x) => x.orderNsu === orderNsu && x.status === "aberta");
+  if (!p) return false;
+  Object.assign(p, { status: "paga", paidAt: new Date().toISOString(), captureMethod: info.metodo, paidAmountCents: info.paidAmountCents, receiptUrl: info.receiptUrl });
+  const r = db.restaurants.find((x) => x.id === p.restaurantId);
+  if (r) r.paidUntil = novoPagoAte(r.paidUntil, p.months);
+  return true;
 }

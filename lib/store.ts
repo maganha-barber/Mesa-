@@ -42,3 +42,8 @@ export const setTema: typeof memoria.setTema = (...a) => impl().setTema(...a);
 export const entrarNoRodizio: typeof memoria.entrarNoRodizio = (...a) => impl().entrarNoRodizio(...a);
 export const setRodizio: typeof memoria.setRodizio = (...a) => impl().setRodizio(...a);
 export const setInfoCasa: typeof memoria.setInfoCasa = (...a) => impl().setInfoCasa(...a);
+export const dadosDoPagador: typeof memoria.dadosDoPagador = (...a) => impl().dadosDoPagador(...a);
+export const listarCobrancas: typeof memoria.listarCobrancas = (...a) => impl().listarCobrancas(...a);
+export const salvarCobranca: typeof memoria.salvarCobranca = (...a) => impl().salvarCobranca(...a);
+export const cobrancaPorNsu: typeof memoria.cobrancaPorNsu = (...a) => impl().cobrancaPorNsu(...a);
+export const marcarCobrancaPaga: typeof memoria.marcarCobrancaPaga = (...a) => impl().marcarCobrancaPaga(...a);

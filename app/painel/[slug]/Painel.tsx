@@ -4,6 +4,7 @@ import { useTemaDaCasa } from "@/lib/useTema";
 import { Carregando } from "@/components/Carregando";
 import { CardapioEditor, comprimir } from "@/components/painel/CardapioEditor";
 import { Financas } from "@/components/painel/Financas";
+import { CartaoAssinatura, FaixaAssinatura } from "@/components/painel/Assinatura";
 import { CoresCardapio } from "@/components/painel/CoresCardapio";
 import { BoasVindas } from "@/components/BoasVindas";
 import { BOAS_VINDAS_PADRAO, type TextosBoasVindas } from "@/lib/boasVindas";
@@ -136,6 +137,7 @@ export default function PainelPage() {
         </div>
       </header>
 
+      <FaixaAssinatura slug={slug} restaurant={data.restaurant} onPago={refresh} />
       {err && <div className="bg-goiabada px-5 py-2.5 text-center font-semibold text-white">{err}</div>}
 
       <div className="mx-auto w-full max-w-7xl flex-1 px-5 py-6">
@@ -162,7 +164,7 @@ export default function PainelPage() {
         )}
 
         {tab === "pedidos" && <Pedidos slug={slug} orders={data.orders} tables={data.tables} comRodizio={!!data.restaurant.rodizio?.on} onStatus={(orderId, status, reason) => act({ action: "orderStatus", orderId, status, reason })} />}
-        {tab === "financas" && <Financas slug={slug} irPara={setTab} />}
+        {tab === "financas" && <><CartaoAssinatura slug={slug} restaurant={data.restaurant} /><Financas slug={slug} irPara={setTab} /></>}
         {tab === "mesas" && <Mesas restaurant={data.restaurant} tables={data.tables} orders={data.orders} act={act} />}
         {tab === "visual" && <>
           {/* boas-vindas primeiro: é a primeira coisa que o cliente vê ao sentar */}

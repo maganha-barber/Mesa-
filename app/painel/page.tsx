@@ -96,7 +96,14 @@ export default function MinhasCasas() {
     try {
       const { slug } = await api<{ slug: string }>("/api/casas", { name: nome, tables: mesas, plan: escolha.plano, billing: escolha.periodo, cupom: cupomOk?.codigo ?? "", dados, termos: aceite ? VERSAO_TERMOS : "" });
       salvarCupom(null);
-      router.replace(`/painel/${slug}`);
+      // casa criada: vai direto pagar a primeira mensalidade. Se o pagamento não abrir, entra no painel (lá tem o botão de pagar).
+      try {
+        const { url } = await api<{ url: string }>(`/api/painel/${slug}/assinatura`, { action: "pagar" });
+        window.location.href = url;
+        return;
+      } catch {
+        router.replace(`/painel/${slug}`);
+      }
     } catch (err) {
       setErro((err as Error).message);
       trava.current = false;
