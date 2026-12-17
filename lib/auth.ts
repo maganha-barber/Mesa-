@@ -37,6 +37,10 @@ export async function requirePanelAccess(slug: string) {
   const access = await getRestaurantAccess(slug);
   if (access.isDemo) return access;
   const userId = await requireUser();
-  if (!(await isMember(access.id, userId))) throw new ApiError("Esse painel não é da sua conta", 403);
+  if (!(await isMember(access.id, userId))) {
+    // os donos do Mesaí entram em qualquer painel pra testar e dar suporte
+    const { adminLogado } = await import("./admin");
+    if (!(await adminLogado())) throw new ApiError("Esse painel não é da sua conta", 403);
+  }
   return access;
 }

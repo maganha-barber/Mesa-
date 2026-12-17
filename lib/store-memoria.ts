@@ -4,6 +4,7 @@ import { ApiError } from "./erros";
 import { lerOpcoes, SEM_OPCOES } from "./opcoes";
 import { OPCOES_DEMO } from "./opcoes-demo";
 import { novoPagoAte, type Cobranca } from "./assinatura";
+import type { AdminDados } from "./adminStats";
 import { cupomAte, type Cupom, type Periodo, type PlanoId } from "./planos";
 import { type DadosCobranca, hashPin, PIN_DEMO, pinConfere, slugify, tableToken, validateOrderLines, type ItemInput, type RawLine } from "./regras";
 import type {
@@ -416,4 +417,23 @@ export async function marcarCobrancaPaga(orderNsu: string, info: { invoiceSlug: 
   const r = db.restaurants.find((x) => x.id === p.restaurantId);
   if (r) r.paidUntil = novoPagoAte(r.paidUntil, p.months);
   return true;
+}
+
+/* ───── Admin do Mesaí ───── */
+export async function dadosDoAdmin(desde: string): Promise<AdminDados> {
+  return {
+    restaurants: db.restaurants.map((r) => ({ id: r.id, slug: r.slug, name: r.name, isDemo: r.isDemo, plan: r.plan, billing: r.billing, createdAt: null, paidUntil: r.paidUntil ?? null, billingName: cobrancas.get(r.id)?.nome ?? "", billingPhone: cobrancas.get(r.id)?.telefone ?? "" })),
+    tables: db.tables.map((t) => ({ id: t.id, restaurantId: t.restaurantId, number: t.number, token: t.token })),
+    orders: db.orders.filter((o) => o.createdAt >= desde).map((o) => ({ restaurantId: o.restaurantId, tableId: o.tableId, status: o.status, totalCents: o.totalCents, createdAt: o.createdAt })),
+    members: db.members.map((m) => ({ restaurantId: m.restaurantId, userId: m.userId, role: m.role })),
+    emails: { local: "local@mesai" },
+    payments: pagamentos.map((p) => ({ restaurantId: p.restaurantId, amountCents: p.amountCents, paidAmountCents: p.paidAmountCents, status: p.status, paidAt: p.paidAt, createdAt: p.createdAt, captureMethod: p.captureMethod })),
+  };
+}
+
+export async function liberarCasa(restaurantId: string, meses: number) {
+  const r = db.restaurants.find((x) => x.id === restaurantId);
+  if (!r) throw new ApiError("Casa não encontrada", 404);
+  r.paidUntil = meses > 0 ? novoPagoAte(r.paidUntil, meses) : null;
+  return { paidUntil: r.paidUntil };
 }

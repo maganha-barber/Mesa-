@@ -1,0 +1,29 @@
+import { requireAdmin } from "@/lib/admin";
+import { calcularAdmin } from "@/lib/adminStats";
+import { handle } from "@/lib/http";
+import { ApiError, dadosDoAdmin, liberarCasa } from "@/lib/store";
+
+const PERIODOS = [1, 7, 30, 90, 365];
+
+export async function GET(req: Request) {
+  return handle(async () => {
+    const email = await requireAdmin();
+    const pedido = Number(new URL(req.url).searchParams.get("dias"));
+    const dias = PERIODOS.includes(pedido) ? pedido : 30;
+    const desde = new Date(Date.now() - dias * 86_400_000).toISOString();
+    return { email, dias, ...calcularAdmin(await dadosDoAdmin(desde)) };
+  });
+}
+
+export async function POST(req: Request) {
+  return handle(async () => {
+    await requireAdmin();
+    const body = await req.json().catch(() => ({}));
+    if (body.action !== "liberar") throw new ApiError("Ação desconhecida");
+    const id = String(body.restaurantId ?? "");
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ApiError("Casa não encontrada", 404);
+    const meses = Number(body.meses);
+    if (![0, 1, 12].includes(meses)) throw new ApiError("Escolha 1 mês, 12 meses ou tirar");
+    return liberarCasa(id, meses);
+  });
+}

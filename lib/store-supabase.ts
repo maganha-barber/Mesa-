@@ -8,6 +8,7 @@ import { supabaseAdmin } from "./supabaseAdmin";
 import { lerOpcoes, type OpcoesPrato } from "./opcoes";
 import { cupomAte, type Cupom, type Periodo, type PlanoId } from "./planos";
 import { novoPagoAte, type Cobranca } from "./assinatura";
+import type { AdminDados } from "./adminStats";
 import type {
   Call, CallType, Category, MenuItem, MyRestaurant, Order, OrderStatus, PanelView, Restaurant, Table, TableView,
 } from "./types";
@@ -530,4 +531,57 @@ export async function marcarCobrancaPaga(orderNsu: string, info: { invoiceSlug: 
   const casa: any = check(await db().from("restaurants").select("paid_until").eq("id", restaurant_id).maybeSingle(), "casa paga");
   check(await db().from("restaurants").update({ paid_until: novoPagoAte(casa?.paid_until, months), payment_status: "ativo" }).eq("id", restaurant_id), "liberar casa");
   return true;
+}
+
+/* ───── Admin do Mesaí ───── */
+
+/** Lê tudo em lotes de 1000 (limite do Supabase por consulta). */
+async function todasAsLinhas(monta: (de: number, ate: number) => PromiseLike<{ data: any[] | null; error: any }>, what: string) {
+  const out: any[] = [];
+  for (let de = 0; ; de += 1000) {
+    const res = await monta(de, de + 999);
+    if (semTabelaPagamentos(res.error) && what === "pagamentos") return out;
+    const linhas = check(res, what) ?? [];
+    out.push(...linhas);
+    if (linhas.length < 1000) return out;
+  }
+}
+
+export async function dadosDoAdmin(desde: string): Promise<AdminDados> {
+  const [restaurants, tables, orders, members, payments] = await Promise.all([
+    todasAsLinhas((a, b) => db().from("restaurants").select("*").range(a, b), "casas"),
+    todasAsLinhas((a, b) => db().from("tables").select("id, restaurant_id, number, token").range(a, b), "mesas"),
+    todasAsLinhas((a, b) => db().from("orders").select("restaurant_id, table_id, status, total_cents, created_at").gte("created_at", desde).order("created_at").range(a, b), "pedidos"),
+    todasAsLinhas((a, b) => db().from("restaurant_members").select("restaurant_id, user_id, role").range(a, b), "donos"),
+    todasAsLinhas((a, b) => db().from("payments").select("restaurant_id, amount_cents, paid_amount_cents, status, paid_at, created_at, capture_method").range(a, b), "pagamentos"),
+  ]);
+  const emails: Record<string, string> = {};
+  for (let page = 1; page <= 20; page++) {
+    const { data, error } = await db().auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) { console.error("[admin] usuários", error); break; }
+    for (const u of data.users) if (u.email) emails[u.id] = u.email;
+    if (data.users.length < 1000) break;
+  }
+  return {
+    restaurants: restaurants.map((r) => ({
+      id: r.id, slug: r.slug, name: r.name, isDemo: !!r.is_demo, plan: r.plan === "salao" ? "salao" : "mesa", billing: r.billing === "anual" ? "anual" : "mensal",
+      createdAt: r.created_at ?? null, paidUntil: r.paid_until ?? null, billingName: r.billing_name ?? "", billingPhone: r.billing_phone ?? "",
+    })),
+    tables: tables.map((t) => ({ id: t.id, restaurantId: t.restaurant_id, number: t.number, token: t.token })),
+    orders: orders.map((o) => ({ restaurantId: o.restaurant_id, tableId: o.table_id, status: o.status, totalCents: o.total_cents, createdAt: o.created_at })),
+    members: members.map((m) => ({ restaurantId: m.restaurant_id, userId: m.user_id, role: m.role })),
+    emails,
+    payments: payments.map((p) => ({ restaurantId: p.restaurant_id, amountCents: p.amount_cents, paidAmountCents: p.paid_amount_cents, status: p.status, paidAt: p.paid_at, createdAt: p.created_at, captureMethod: p.capture_method })),
+  };
+}
+
+/** Cortesia do admin: soma meses na casa sem cobrança. */
+export async function liberarCasa(restaurantId: string, meses: number) {
+  const res = await db().from("restaurants").select("paid_until").eq("id", restaurantId).maybeSingle();
+  if (semTabelaPagamentos(res.error)) throw new ApiError(FALTA_10, 503);
+  const casa: any = check(res, "casa");
+  if (!casa) throw new ApiError("Casa não encontrada", 404);
+  const ate = meses > 0 ? novoPagoAte(casa.paid_until, meses) : null;
+  check(await db().from("restaurants").update({ paid_until: ate, payment_status: ate ? "ativo" : "pendente" }).eq("id", restaurantId), "liberar");
+  return { paidUntil: ate };
 }

@@ -20,7 +20,8 @@ async function registrarAceite(userId: string) {
 export async function GET() {
   return handle(async () => {
     const userId = await requireUser();
-    return { local: !hasSupabase(), restaurants: await listMyRestaurants(userId) };
+    const { adminLogado } = await import("@/lib/admin");
+    return { local: !hasSupabase(), admin: !!(await adminLogado()), restaurants: await listMyRestaurants(userId) };
   });
 }
 
