@@ -18,7 +18,7 @@ export interface MoldeEmail {
   passos?: string[];
   /** caixa de aviso abaixo do botão (HTML já escapado) */
   aviso?: string;
-  /** mostra o link por extenso caso o botão não abra */
+  /** link curto de reserva caso o botão não abra (sem a URL enorme por extenso) */
   linkReserva?: boolean;
   /** por que a pessoa recebeu (HTML já escapado) */
   motivo: string;
@@ -49,8 +49,7 @@ export function moldeEmail(m: MoldeEmail) {
 
   const reserva = m.linkReserva ? `
           <tr><td style="padding:22px 0 0;font-family:${TEXTO};font-size:13px;line-height:1.5;color:${C.tinta2};">
-            Se o botão não abrir, copie este link no navegador:<br>
-            <a href="${m.botao.url}" style="color:${C.goiabada};word-break:break-all;">${m.botao.url}</a>
+            O botão não abriu? <a href="${m.botao.url}" style="color:${C.goiabada};font-weight:700;">Toque aqui</a>.
           </td></tr>` : "";
 
   return `<!DOCTYPE html>

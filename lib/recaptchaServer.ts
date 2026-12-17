@@ -1,4 +1,6 @@
 import "server-only";
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { cookies } from "next/headers";
 import { ApiError } from "./erros";
 
 // Confere no Google a caixinha "Não sou um robô" (reCAPTCHA v2). Sem RECAPTCHA_SECRET_KEY fica desligado.
@@ -28,4 +30,27 @@ export async function conferirRecaptcha(token: unknown) {
   }
   // o código do Google vai junto (não é segredo) pra dar pra saber o que houve sem abrir os logs
   if (!ok) throw new ApiError(`A confirmação de robô não passou. Marque a caixinha de novo. (Google: ${codigos.join(", ") || "sem código"})`, 403);
+}
+
+/* ───── Aparelho confiável: passou na caixinha, fica 30 dias sem ela ───── */
+
+const COOKIE = "mesai_humano";
+const DIAS = 30;
+const assinar = (exp: string) => createHmac("sha256", `mesai-humano|${process.env.RECAPTCHA_SECRET_KEY ?? ""}`).update(exp).digest("base64url");
+
+/** O aparelho já passou na caixinha nos últimos 30 dias? (Sem reCAPTCHA configurado, todo mundo passa.) */
+export async function aparelhoConfiavel() {
+  if (!process.env.RECAPTCHA_SECRET_KEY) return true;
+  const v = (await cookies()).get(COOKIE)?.value ?? "";
+  const [exp, sig] = v.split(".");
+  if (!exp || !sig || !(Number(exp) > Date.now())) return false;
+  const certo = Buffer.from(assinar(exp)), veio = Buffer.from(sig);
+  return certo.length === veio.length && timingSafeEqual(certo, veio);
+}
+
+/** Marca o aparelho como confiável (cookie assinado, só o servidor lê). */
+export async function lembrarAparelho() {
+  if (!process.env.RECAPTCHA_SECRET_KEY) return;
+  const exp = String(Date.now() + DIAS * 86400_000);
+  (await cookies()).set(COOKIE, `${exp}.${assinar(exp)}`, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: DIAS * 86400 });
 }

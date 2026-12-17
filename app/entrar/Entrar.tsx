@@ -50,6 +50,12 @@ export default function Entrar() {
   const [enviando, setEnviando] = useState(false);
   const trava = useRef(false);
   const [robo, setRobo] = useState("");
+  // aparelho que já passou na caixinha nos últimos 30 dias não vê ela de novo
+  const [pedeCaixa, setPedeCaixa] = useState(!!RECAPTCHA_SITE_KEY);
+  useEffect(() => {
+    if (!RECAPTCHA_SITE_KEY) return;
+    api<{ caixa: boolean }>("/api/portao").then((r) => setPedeCaixa(r.caixa)).catch(() => {});
+  }, []);
   const caixa = useRef<CaixaRoboRef>(null);
 
   async function enviar(e: React.FormEvent) {
@@ -61,8 +67,9 @@ export default function Entrar() {
     setAviso(null);
     try {
       const acao = modo === "entrar" ? "entrar" : modo === "criar" ? "criar" : "senha";
-      if (RECAPTCHA_SITE_KEY && !robo) throw new Error("Marque a caixinha \"Não sou um robô\".");
-      try { await api("/api/portao", { acao, email, recaptcha: robo }); }
+      if (pedeCaixa && !robo) throw new Error("Marque a caixinha \"Não sou um robô\".");
+      try { await api("/api/portao", { acao, email, recaptcha: robo }); setPedeCaixa(false); } // passou: o aparelho fica confiável e a caixinha some
+      catch (e) { if ((e as { status?: number }).status === 403) setPedeCaixa(true); throw e; } // os 30 dias venceram
       finally { caixa.current?.limpar(); } // cada confirmação vale uma vez só
       const sb = supabaseBrowser();
       const callback = `${window.location.origin}/auth/callback?next=${encodeURIComponent(volta)}`;
@@ -155,7 +162,7 @@ export default function Entrar() {
               {erro && <p role="alert" className="rounded-[12px] bg-goiabada px-4 py-3 text-base font-semibold">{erro}</p>}
               {aviso && <p role="status" className="flex gap-3 rounded-[12px] bg-jabuticaba-2 px-4 py-3 text-base"><Acento className="mt-1 w-5 shrink-0 text-manga" />{aviso}</p>}
 
-              <CaixaRobo ref={caixa} onToken={setRobo} />
+              {pedeCaixa && <CaixaRobo ref={caixa} onToken={setRobo} />}
               <button disabled={enviando}
                 className="flex w-full items-center justify-center gap-2 rounded-[12px] bg-manga px-5 py-4 font-display text-lg font-bold text-jabuticaba transition hover:bg-[#ffbd26] active:scale-[0.98] disabled:opacity-60">
                 {enviando ? "Um instante…" : modo === "entrar" ? "Entrar" : modo === "criar" ? "Criar conta" : "Mandar o link"}

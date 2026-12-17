@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { ApiError } from "@/lib/erros";
 import { handle } from "@/lib/http";
 import { ipDe, limitar } from "@/lib/limite";
-import { conferirRecaptcha } from "@/lib/recaptchaServer";
+import { aparelhoConfiavel, conferirRecaptcha, lembrarAparelho } from "@/lib/recaptchaServer";
 
 /*
  * Portão antes de entrar, criar conta e pedir senha nova: confere o reCAPTCHA e segura quem tenta demais.
@@ -24,7 +24,16 @@ export async function POST(req: Request) {
     const msg = acao === "entrar" ? "Muitas tentativas de entrar. Espere 10 minutos." : "Muitos pedidos seguidos. Espere uma hora e tente de novo.";
     await limitar(`portao-${acao}-ip:${ipDe(req)}`, regra.ip[0], regra.ip[1], msg);
     if (email) await limitar(`portao-${acao}-email:${createHash("sha256").update(email).digest("hex")}`, regra.email[0], regra.email[1], msg);
-    await conferirRecaptcha(body.recaptcha);
+    // aparelho que já passou na caixinha nos últimos 30 dias não precisa marcar de novo
+    if (!(await aparelhoConfiavel())) {
+      await conferirRecaptcha(body.recaptcha);
+      await lembrarAparelho();
+    }
     return { ok: true };
   });
+}
+
+/** A tela de entrar pergunta se precisa mostrar a caixinha. */
+export async function GET() {
+  return handle(async () => ({ caixa: !(await aparelhoConfiavel()) }));
 }
