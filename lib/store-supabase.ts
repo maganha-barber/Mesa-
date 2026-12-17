@@ -616,6 +616,43 @@ export async function tirarCupom(restaurantId: string) {
   return { ok: true };
 }
 
+/**
+ * Admin apaga uma conta de vez: o login, as casas em que ela é a única dona (com mesas, cardápio,
+ * pedidos e pagamentos, que o banco apaga junto) e as fotos dessas casas.
+ * Casa que tem outro dono fica; só sai o acesso desta conta. O registro do cupom fica (sem a casa),
+ * pra a mesma pessoa não ganhar o desconto de novo.
+ */
+export async function excluirConta(email: string) {
+  let user: { id: string; email?: string } | undefined;
+  for (let page = 1; page <= 20 && !user; page++) {
+    const { data, error } = await db().auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw new ApiError("Não deu pra ler as contas", 500);
+    user = data.users.find((u) => u.email?.toLowerCase() === email);
+    if (data.users.length < 1000) break;
+  }
+  if (!user) throw new ApiError("Nenhuma conta com esse e-mail", 404);
+
+  const minhas: any[] = check(await db().from("restaurant_members").select("restaurant_id").eq("user_id", user.id), "casas da conta") ?? [];
+  const ids = minhas.map((m) => m.restaurant_id);
+  const todos: any[] = ids.length ? check(await db().from("restaurant_members").select("restaurant_id, user_id").in("restaurant_id", ids), "donos") ?? [] : [];
+  const casas: any[] = ids.length ? check(await db().from("restaurants").select("id, name, is_demo").in("id", ids), "casas") ?? [] : [];
+  const apagar = casas.filter((c) => !c.is_demo && !todos.some((m) => m.restaurant_id === c.id && m.user_id !== user!.id));
+
+  for (const c of apagar) {
+    // fotos da pasta da casa (em lotes de 100)
+    for (let i = 0; i < 50; i++) {
+      const { data: arquivos } = await db().storage.from("cardapio").list(c.id, { limit: 100 });
+      if (!arquivos?.length) break;
+      await db().storage.from("cardapio").remove(arquivos.map((a) => `${c.id}/${a.name}`));
+      if (arquivos.length < 100) break;
+    }
+    check(await db().from("restaurants").delete().eq("id", c.id), "apagar casa");
+  }
+  const { error } = await db().auth.admin.deleteUser(user.id);
+  if (error) throw new ApiError("Apaguei as casas, mas não deu pra apagar o login: " + error.message, 500);
+  return { casasApagadas: apagar.map((c) => c.name), casasMantidas: casas.filter((c) => !apagar.includes(c)).map((c) => c.name) };
+}
+
 /** Cortesia do admin: soma meses na casa sem cobrança. */
 export async function liberarCasa(restaurantId: string, meses: number) {
   const res = await db().from("restaurants").select("paid_until").eq("id", restaurantId).maybeSingle();

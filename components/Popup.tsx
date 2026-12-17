@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, Info } from "lucide-react";
 
-type Pedido = { titulo: string; texto?: string; ok: string; cancelar?: string; perigo?: boolean; resolver: (v: boolean) => void };
+type Pedido = { titulo: string; texto?: string; ok: string; cancelar?: string; perigo?: boolean; digitar?: string; resolver: (v: boolean) => void };
 
 /**
  * Popup do Mesaí no lugar de confirm()/alert() do navegador.
@@ -15,8 +15,9 @@ type Pedido = { titulo: string; texto?: string; ok: string; cancelar?: string; p
 export function usePopup() {
   const [pedido, setPedido] = useState<Pedido | null>(null);
 
-  const confirmar = useCallback((titulo: string, o: { texto?: string; ok?: string; cancelar?: string; perigo?: boolean } = {}) =>
-    new Promise<boolean>((resolver) => setPedido({ titulo, texto: o.texto, ok: o.ok ?? "Confirmar", cancelar: o.cancelar ?? "Cancelar", perigo: o.perigo, resolver })), []);
+  /** `digitar`: o botão só libera depois de a pessoa escrever exatamente esse texto (pra ações sem volta). */
+  const confirmar = useCallback((titulo: string, o: { texto?: string; ok?: string; cancelar?: string; perigo?: boolean; digitar?: string } = {}) =>
+    new Promise<boolean>((resolver) => setPedido({ titulo, texto: o.texto, ok: o.ok ?? "Confirmar", cancelar: o.cancelar ?? "Cancelar", perigo: o.perigo, digitar: o.digitar, resolver })), []);
 
   const avisar = useCallback((titulo: string, texto?: string) =>
     new Promise<void>((r) => setPedido({ titulo, texto, ok: "Entendi", resolver: () => r() })), []);
@@ -28,12 +29,14 @@ export function usePopup() {
 
 function Janela({ p, fechar }: { p: Pedido; fechar: (v: boolean) => void }) {
   const botao = useRef<HTMLButtonElement>(null);
+  const [escrito, setEscrito] = useState("");
+  const liberado = !p.digitar || escrito.trim().toLowerCase() === p.digitar.toLowerCase();
   useEffect(() => {
-    botao.current?.focus();
+    if (!p.digitar) botao.current?.focus();
     const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") fechar(false); };
     window.addEventListener("keydown", tecla);
     return () => window.removeEventListener("keydown", tecla);
-  }, [fechar]);
+  }, [fechar, p.digitar]);
   const Icone = p.perigo ? AlertTriangle : Info;
 
   return createPortal(
@@ -45,10 +48,18 @@ function Janela({ p, fechar }: { p: Pedido; fechar: (v: boolean) => void }) {
         </div>
         <h2 id="popup-titulo" className="font-display text-xl font-bold leading-tight">{p.titulo}</h2>
         {p.texto && <p className="mt-2 text-base leading-relaxed text-tinta-2">{p.texto}</p>}
+        {p.digitar && (
+          <label className="mt-4 block text-sm font-semibold">
+            Pra confirmar, digite <span className="select-all font-bold text-goiabada">{p.digitar}</span>
+            <input autoFocus value={escrito} onChange={(e) => setEscrito(e.target.value)} autoComplete="off" spellCheck={false}
+              onKeyDown={(e) => { if (e.key === "Enter" && liberado) fechar(true); }}
+              className="mt-2 w-full rounded-[12px] border-2 border-loucca-3 bg-loucca px-3 py-2.5 text-base font-normal outline-none focus:border-goiabada" />
+          </label>
+        )}
         <div className="mt-6 flex flex-wrap justify-end gap-2">
           {p.cancelar && <button onClick={() => fechar(false)} className="rounded-[12px] px-4 py-2.5 font-semibold hover:bg-loucca active:scale-95">{p.cancelar}</button>}
-          <button ref={botao} onClick={() => fechar(true)}
-            className={`rounded-[12px] px-5 py-2.5 font-bold active:scale-95 ${p.perigo ? "bg-goiabada text-white" : "bg-manga text-jabuticaba"}`}>{p.ok}</button>
+          <button ref={botao} onClick={() => fechar(true)} disabled={!liberado}
+            className={`rounded-[12px] px-5 py-2.5 font-bold active:scale-95 disabled:opacity-40 ${p.perigo ? "bg-goiabada text-white" : "bg-manga text-jabuticaba"}`}>{p.ok}</button>
         </div>
       </div>
     </div>,

@@ -157,6 +157,24 @@ function LinhaCasa({ c, dias, onMudou }: { c: CasaStats; dias: number; onMudou: 
     catch (e) { void popup.avisar("Não deu pra abrir a cobrança", (e as Error).message); setMudando(false); }
   }
 
+  async function excluir(email: string) {
+    const ok = await popup.confirmar(`Excluir a conta ${email} de vez?`, {
+      texto: "Apaga o login e as casas em que ela é a única dona, com mesas, cardápio, fotos, pedidos e pagamentos. Não tem como desfazer.",
+      ok: "Excluir de vez", perigo: true, digitar: email,
+    });
+    if (!ok) return;
+    setMudando(true);
+    try {
+      const r = await api<{ casasApagadas: string[]; casasMantidas: string[] }>("/api/admin", { action: "excluirConta", email, confirmacao: email });
+      await popup.avisar("Conta excluída", [
+        r.casasApagadas.length ? `Casas apagadas: ${r.casasApagadas.join(", ")}.` : "Nenhuma casa foi apagada.",
+        r.casasMantidas.length ? `Ficaram (têm outro dono): ${r.casasMantidas.join(", ")}.` : "",
+      ].join(" ").trim());
+      onMudou();
+    } catch (e) { void popup.avisar("Não deu pra excluir", (e as Error).message); }
+    finally { setMudando(false); }
+  }
+
   async function semCupom() {
     if (!(await popup.confirmar(`Tirar o cupom de ${c.name}?`, { texto: `As próximas cobranças saem com o preço cheio (${brl(c.mensalCents)} por mês).`, ok: "Tirar cupom", perigo: true }))) return;
     setMudando(true);
@@ -210,6 +228,16 @@ function LinhaCasa({ c, dias, onMudou }: { c: CasaStats; dias: number; onMudou: 
           </div>
           {c.suspeita && <p className="mt-3 rounded-[10px] bg-goiabada/10 px-3 py-2 text-sm font-semibold text-goiabada">{c.suspeita}. Confira se é a mesma casa e, se for, use “Tirar cupom”.</p>}
           {c.cupomAte && <p className="mt-3 text-sm text-tinta-2">Desconto de {brl(c.cupomDescontoCents)} por mês até {data(c.cupomAte)}.</p>}
+          {!c.isDemo && c.donos.some((d) => d.includes("@")) && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              {c.donos.filter((d) => d.includes("@")).map((d) => (
+                <button key={d} disabled={mudando} onClick={() => excluir(d)}
+                  className="rounded-[10px] border-2 border-goiabada/30 px-3 py-1.5 text-sm font-semibold text-goiabada hover:bg-goiabada hover:text-white disabled:opacity-50">
+                  Excluir conta {d}
+                </button>
+              ))}
+            </div>
+          )}
           <p className="mt-3 text-sm text-tinta-2">
             Pagador: {c.pagador || "—"}{c.telefone ? ` · ${c.telefone}` : ""} · mensalidade {brl(c.mensalCents)} · recebido {brl(c.recebidoCents)}
             {c.cancelados > 0 && ` · ${c.cancelados} pedidos cancelados`} · último pedido {quando(c.ultimoPedido)}

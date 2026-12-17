@@ -1,8 +1,8 @@
-import { requireAdmin } from "@/lib/admin";
+import { emailsAdmin, requireAdmin } from "@/lib/admin";
 import { calcularAdmin } from "@/lib/adminStats";
 import { handle } from "@/lib/http";
 import { linkDePagamento } from "@/lib/cobranca";
-import { ApiError, dadosDoAdmin, getPanelView, liberarCasa, tirarCupom } from "@/lib/store";
+import { ApiError, dadosDoAdmin, excluirConta, getPanelView, liberarCasa, tirarCupom } from "@/lib/store";
 
 const PERIODOS = [1, 7, 30, 90, 365];
 
@@ -25,6 +25,13 @@ export async function POST(req: Request) {
       if (!/^[a-z0-9-]{2,40}$/.test(slug)) throw new ApiError("Casa não encontrada", 404);
       const { restaurant } = await getPanelView(slug);
       return { url: await linkDePagamento(restaurant, true) };
+    }
+    if (body.action === "excluirConta") {
+      const email = String(body.email ?? "").trim().toLowerCase();
+      if (!email.includes("@")) throw new ApiError("E-mail inválido");
+      if (emailsAdmin().has(email)) throw new ApiError("Conta de admin não se exclui por aqui", 403);
+      if (String(body.confirmacao ?? "").trim().toLowerCase() !== email) throw new ApiError("Digite o e-mail certinho pra confirmar");
+      return excluirConta(email);
     }
     const id = String(body.restaurantId ?? "");
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ApiError("Casa não encontrada", 404);

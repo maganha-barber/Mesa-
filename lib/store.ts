@@ -25,6 +25,7 @@ export const setTablePeople: typeof memoria.setTablePeople = (...a) => impl().se
 export const setTablePeopleByToken: typeof memoria.setTablePeopleByToken = (...a) => impl().setTablePeopleByToken(...a);
 export const createRestaurant: typeof memoria.createRestaurant = (...a) => impl().createRestaurant(...a);
 export const tirarCupom: typeof memoria.tirarCupom = (...a) => impl().tirarCupom(...a);
+export const excluirConta: typeof memoria.excluirConta = (...a) => impl().excluirConta(...a);
 export const createCategory: typeof memoria.createCategory = (...a) => impl().createCategory(...a);
 export const renameCategory: typeof memoria.renameCategory = (...a) => impl().renameCategory(...a);
 export const deleteCategory: typeof memoria.deleteCategory = (...a) => impl().deleteCategory(...a);

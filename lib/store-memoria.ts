@@ -443,6 +443,19 @@ export async function dadosDoAdmin(desde: string): Promise<AdminDados> {
   };
 }
 
+export async function excluirConta(email: string) {
+  if (email !== "local@mesai") throw new ApiError("Nenhuma conta com esse e-mail", 404);
+  const ids = db.members.filter((m) => m.userId === "local").map((m) => m.restaurantId);
+  const apagar = db.restaurants.filter((r) => ids.includes(r.id) && !r.isDemo);
+  const nomes = apagar.map((r) => r.name);
+  const fora = new Set(apagar.map((r) => r.id));
+  db.restaurants = db.restaurants.filter((r) => !fora.has(r.id));
+  db.members = db.members.filter((m) => m.userId !== "local");
+  db.tables = db.tables.filter((t) => !fora.has(t.restaurantId));
+  db.orders = db.orders.filter((o) => !fora.has(o.restaurantId));
+  return { casasApagadas: nomes, casasMantidas: [] as string[] };
+}
+
 export async function tirarCupom(restaurantId: string) {
   const r = db.restaurants.find((x) => x.id === restaurantId);
   if (!r) throw new ApiError("Casa não encontrada", 404);
