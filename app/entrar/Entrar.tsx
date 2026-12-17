@@ -1,7 +1,7 @@
 "use client";
 import { CaixaRobo, type CaixaRoboRef } from "@/components/CaixaRobo";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Acento, Logo } from "@/components/Marca";
@@ -45,6 +45,7 @@ export default function Entrar() {
   const [email, setEmail] = useState("");
   const [aceite, setAceite] = useState(false);
   const [senha, setSenha] = useState("");
+  const [verSenha, setVerSenha] = useState(false);
   const [erro, setErro] = useState<string | null>(params.get("erro") === "link" ? "Esse link expirou. Peça outro." : null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -146,9 +147,15 @@ export default function Entrar() {
               {modo !== "esqueci" && (
                 <label className="block text-base font-semibold">
                   Senha
-                  <input type="password" required minLength={6} autoComplete={modo === "criar" ? "new-password" : "current-password"}
-                    value={senha} onChange={(e) => setSenha(e.target.value)}
-                    className="mt-2 w-full rounded-[12px] border-2 border-transparent bg-white px-4 py-3.5 text-lg font-normal text-jabuticaba outline-none focus:border-manga" />
+                  <span className="relative mt-2 block">
+                    <input type={verSenha ? "text" : "password"} required minLength={6} autoComplete={modo === "criar" ? "new-password" : "current-password"}
+                      value={senha} onChange={(e) => setSenha(e.target.value)}
+                      className="w-full rounded-[12px] border-2 border-transparent bg-white py-3.5 pl-4 pr-14 text-lg font-normal text-jabuticaba outline-none focus:border-manga" />
+                    <button type="button" onClick={() => setVerSenha((v) => !v)} aria-label={verSenha ? "Esconder a senha" : "Mostrar a senha"}
+                      className="absolute right-2 top-1/2 grid size-10 -translate-y-1/2 place-items-center rounded-[8px] text-jabuticaba/70 hover:bg-loucca hover:text-jabuticaba">
+                      {verSenha ? <EyeOff className="size-5" /> : <Eye className="size-5" />}
+                    </button>
+                  </span>
                 </label>
               )}
 
