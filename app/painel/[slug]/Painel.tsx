@@ -14,7 +14,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import QRCode from "qrcode";
-import { RotateCcw, Armchair, ArrowLeft, BellRing, Check, ChefHat, Clock, Flame, Lock, Trophy, LogOut, ExternalLink, Printer, Receipt, UtensilsCrossed, Volume2, VolumeX, X } from "lucide-react";
+import { Settings, ShieldCheck, RotateCcw, Armchair, ArrowLeft, BellRing, Check, ChefHat, Clock, Flame, Lock, Trophy, LogOut, ExternalLink, Printer, Receipt, UtensilsCrossed, Volume2, VolumeX, X } from "lucide-react";
 import { api, somChamado, somPedido, usePolling } from "@/lib/client";
 import type { ExtraLinha } from "@/lib/opcoes";
 
@@ -49,6 +49,13 @@ export default function PainelPage() {
     if (status === 401) router.replace(`/entrar?volta=${encodeURIComponent(`/painel/${slug}`)}`);
   }, [status, router, slug]);
   const [tab, setTab] = useState<Tab>("pedidos");
+  // os donos do Mesaí veem o atalho do admin no topo
+  const [souAdmin, setSouAdmin] = useState(false);
+  const ehDemo = data?.restaurant.isDemo;
+  useEffect(() => {
+    if (ehDemo !== false) return;
+    api<{ admin?: boolean }>("/api/casas").then((r) => setSouAdmin(!!r.admin)).catch(() => {});
+  }, [ehDemo]);
   const [sound, setSound] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -127,6 +134,14 @@ export default function PainelPage() {
             </Link>
           ) : (
             <>
+              {souAdmin && (
+                <Link href="/admin" className="flex items-center gap-2 rounded-[12px] bg-jabuticaba-2 px-3.5 py-2 text-base font-semibold transition hover:bg-white hover:text-jabuticaba active:scale-95">
+                  <ShieldCheck className="size-4" /> <span className="hidden sm:inline">Admin</span>
+                </Link>
+              )}
+              <Link href="/conta" aria-label="Configurações da conta" className="flex items-center gap-2 rounded-[12px] px-3.5 py-2 text-base font-semibold transition hover:bg-jabuticaba-2 active:scale-95">
+                <Settings className="size-4" /> <span className="hidden lg:inline">Conta</span>
+              </Link>
               <Link href="/painel?lista=1" className="hidden items-center gap-2 rounded-[12px] px-3.5 py-2 text-base font-semibold transition hover:bg-jabuticaba-2 active:scale-95 md:flex">
                 <ArrowLeft className="size-4" /> Minhas casas
               </Link>

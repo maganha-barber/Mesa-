@@ -150,6 +150,7 @@ export default function MinhasCasas() {
       <Grao suave />
       <header className="relative z-[2] mx-auto flex w-full max-w-6xl items-center justify-between px-5 py-6 md:px-8">
         <Link href="/" aria-label="Início"><Logo className="text-3xl md:text-4xl" /></Link>
+        {casas && viuFrigideira && !casas.local && <Link href="/conta" className="link-linha font-display text-base font-bold hover:text-manga">Conta</Link>}
         {casas?.admin && viuFrigideira && <Link href="/admin" className="link-linha font-display text-base font-bold hover:text-manga">Admin</Link>}
         {casas && viuFrigideira && !casas.local && <button onClick={sair} className="link-linha font-display text-base font-bold hover:text-manga">Sair</button>}
       </header>
