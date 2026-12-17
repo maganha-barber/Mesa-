@@ -155,6 +155,14 @@ function LinhaCasa({ c, dias, onMudou }: { c: CasaStats; dias: number; onMudou: 
     catch (e) { window.alert((e as Error).message); setMudando(false); }
   }
 
+  async function semCupom() {
+    if (!window.confirm(`Tirar o desconto de ${c.name}? As próximas cobranças saem com o preço cheio (${brl(c.mensalCents)} por mês).`)) return;
+    setMudando(true);
+    try { await api("/api/admin", { action: "tirarCupom", restaurantId: c.id }); onMudou(); }
+    catch (e) { window.alert((e as Error).message); }
+    finally { setMudando(false); }
+  }
+
   async function liberar(meses: number) {
     const txt = meses === 0 ? `Tirar a liberação de ${c.name}? A casa volta pra "não pagou".` : `Liberar ${meses === 1 ? "1 mês" : "12 meses"} grátis pra ${c.name}?`;
     if (!window.confirm(txt)) return;
@@ -170,6 +178,8 @@ function LinhaCasa({ c, dias, onMudou }: { c: CasaStats; dias: number; onMudou: 
         <div className="min-w-[200px] flex-1">
           <div className="flex items-center gap-2 font-display text-xl font-bold">
             {c.name}{c.isDemo && <span className="rounded-[6px] bg-loucca-2 px-2 text-sm">exemplo</span>}
+            {c.suspeita ? <span className="rounded-[6px] bg-goiabada px-2 text-sm text-white">cupom suspeito</span>
+              : c.cupomAte && <span className="rounded-[6px] bg-manga/40 px-2 text-sm">cupom</span>}
           </div>
           <div className="text-sm text-tinta-2">{c.donos.join(", ") || "sem dono"} · desde {data(c.createdAt)}</div>
         </div>
@@ -189,9 +199,12 @@ function LinhaCasa({ c, dias, onMudou }: { c: CasaStats; dias: number; onMudou: 
               <button disabled={mudando} onClick={pagarTeste} className="rounded-[10px] bg-goiabada px-3.5 py-2 font-semibold text-white disabled:opacity-50">Testar pagamento de R$ 1</button>
               <button disabled={mudando} onClick={() => liberar(1)} className="rounded-[10px] bg-manga px-3.5 py-2 font-semibold text-jabuticaba disabled:opacity-50">Liberar 1 mês grátis</button>
               <button disabled={mudando} onClick={() => liberar(12)} className="rounded-[10px] bg-loucca-2 px-3.5 py-2 font-semibold disabled:opacity-50">Liberar 12 meses</button>
+              {c.cupomAte && <button disabled={mudando} onClick={semCupom} className="rounded-[10px] px-3.5 py-2 font-semibold text-goiabada underline disabled:opacity-50">Tirar cupom</button>}
               {c.situacao.tipo !== "pendente" && <button disabled={mudando} onClick={() => liberar(0)} className="rounded-[10px] px-3.5 py-2 font-semibold text-goiabada underline disabled:opacity-50">Tirar liberação</button>}
             </>}
           </div>
+          {c.suspeita && <p className="mt-3 rounded-[10px] bg-goiabada/10 px-3 py-2 text-sm font-semibold text-goiabada">{c.suspeita}. Confira se é a mesma casa e, se for, use “Tirar cupom”.</p>}
+          {c.cupomAte && <p className="mt-3 text-sm text-tinta-2">Desconto de {brl(c.cupomDescontoCents)} por mês até {data(c.cupomAte)}.</p>}
           <p className="mt-3 text-sm text-tinta-2">
             Pagador: {c.pagador || "—"}{c.telefone ? ` · ${c.telefone}` : ""} · mensalidade {brl(c.mensalCents)} · recebido {brl(c.recebidoCents)}
             {c.cancelados > 0 && ` · ${c.cancelados} pedidos cancelados`} · último pedido {quando(c.ultimoPedido)}

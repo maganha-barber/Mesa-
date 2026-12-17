@@ -2,7 +2,7 @@ import { requireAdmin } from "@/lib/admin";
 import { calcularAdmin } from "@/lib/adminStats";
 import { handle } from "@/lib/http";
 import { linkDePagamento } from "@/lib/cobranca";
-import { ApiError, dadosDoAdmin, getPanelView, liberarCasa } from "@/lib/store";
+import { ApiError, dadosDoAdmin, getPanelView, liberarCasa, tirarCupom } from "@/lib/store";
 
 const PERIODOS = [1, 7, 30, 90, 365];
 
@@ -26,9 +26,10 @@ export async function POST(req: Request) {
       const { restaurant } = await getPanelView(slug);
       return { url: await linkDePagamento(restaurant, true) };
     }
-    if (body.action !== "liberar") throw new ApiError("Ação desconhecida");
     const id = String(body.restaurantId ?? "");
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ApiError("Casa não encontrada", 404);
+    if (body.action === "tirarCupom") return tirarCupom(id);
+    if (body.action !== "liberar") throw new ApiError("Ação desconhecida");
     const meses = Number(body.meses);
     if (![0, 1, 12].includes(meses)) throw new ApiError("Escolha 1 mês, 12 meses ou tirar");
     return liberarCasa(id, meses);

@@ -3,7 +3,7 @@ import { situacao, type Situacao } from "./assinatura";
 import { PLANOS, precoPlano } from "./planos";
 
 export interface AdminDados {
-  restaurants: { id: string; slug: string; name: string; isDemo: boolean; plan: "mesa" | "salao"; billing: "mensal" | "anual"; createdAt: string | null; paidUntil: string | null; billingName: string; billingPhone: string }[];
+  restaurants: { id: string; slug: string; name: string; isDemo: boolean; plan: "mesa" | "salao"; billing: "mensal" | "anual"; createdAt: string | null; paidUntil: string | null; billingName: string; billingPhone: string; cupomAte: string | null; cupomDescontoCents: number; suspeita: string | null }[];
   tables: { id: string; restaurantId: string; number: number; token: string }[];
   orders: { restaurantId: string; tableId: string; status: string; totalCents: number; createdAt: string }[];
   members: { restaurantId: string; userId: string; role: string }[];
@@ -18,6 +18,7 @@ export interface MesaStats { id: string; number: number; token: string; contas: 
 export interface CasaStats {
   id: string; slug: string; name: string; isDemo: boolean; plano: string; billing: string; createdAt: string | null;
   donos: string[]; pagador: string; telefone: string;
+  cupomAte: string | null; cupomDescontoCents: number; suspeita: string | null;
   situacao: Situacao; mensalCents: number;
   mesas: MesaStats[]; contas: number; pedidos: number; cancelados: number; faturadoCents: number; ultimoPedido: string | null;
   pagamentos: AdminDados["payments"]; recebidoCents: number;
@@ -42,6 +43,7 @@ export function calcularAdmin(d: AdminDados) {
       id: r.id, slug: r.slug, name: r.name, isDemo: r.isDemo, plano: PLANOS[r.plan].nome, billing: r.billing, createdAt: r.createdAt,
       donos: d.members.filter((m) => m.restaurantId === r.id).map((m) => d.emails[m.userId] ?? m.userId.slice(0, 8)),
       pagador: r.billingName, telefone: r.billingPhone,
+      cupomAte: r.cupomAte, cupomDescontoCents: r.cupomDescontoCents, suspeita: r.suspeita,
       situacao: situacao(r.paidUntil), mensalCents: p.porMesCents,
       mesas, contas: mesas.reduce((s, m) => s + m.contas, 0), pedidos: validos.length, cancelados: pedidosCasa.length - validos.length,
       faturadoCents: validos.reduce((s, o) => s + o.totalCents, 0), ultimoPedido: validos.at(-1)?.createdAt ?? null,

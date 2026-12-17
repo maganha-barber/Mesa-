@@ -1,4 +1,5 @@
 import { requireUser } from "@/lib/auth";
+import { ipDe } from "@/lib/cupomUso";
 import { ApiError } from "@/lib/erros";
 import { handle } from "@/lib/http";
 import { validDadosCobranca, validRestaurantInput } from "@/lib/regras";
@@ -34,7 +35,7 @@ export async function POST(req: Request) {
     const dados = validDadosCobranca(body.dados);
     if (body.termos !== VERSAO_TERMOS) throw new ApiError("Marque que leu e aceita os Termos de uso e a Política de privacidade");
     if ((await listMyRestaurants(userId)).length >= 5) throw new ApiError("Uma conta pode ter até 5 restaurantes");
-    const casa = await createRestaurant(userId, name, tables, plan, billing, cupom, dados);
+    const casa = await createRestaurant(userId, name, tables, plan, billing, cupom, dados, ipDe(req));
     await registrarAceite(userId);
     return casa;
   });

@@ -4,6 +4,7 @@ import { ApiError } from "./erros";
 import { lerOpcoes, SEM_OPCOES } from "./opcoes";
 import { OPCOES_DEMO } from "./opcoes-demo";
 import { novoPagoAte, type Cobranca } from "./assinatura";
+import { CUPOM_JA_USADO, chaveNome } from "./cupomUso";
 import type { AdminDados } from "./adminStats";
 import { cupomAte, type Cupom, type Periodo, type PlanoId } from "./planos";
 import { type DadosCobranca, hashPin, PIN_DEMO, pinConfere, slugify, tableToken, validateOrderLines, type ItemInput, type RawLine } from "./regras";
@@ -251,11 +252,22 @@ export async function listMyRestaurants(userId: string): Promise<MyRestaurant[]>
 /** Quem paga cada casa (no modo local fica só na memória). */
 const cobrancas = new Map<string, DadosCobranca & { status: string }>();
 
-export async function createRestaurant(userId: string, name: string, tableCount: number, plan: PlanoId = "mesa", billing: Periodo = "mensal", cupom: Cupom | null = null, dados: DadosCobranca | null = null): Promise<{ slug: string }> {
+const usosCupom: { codigo: string; doc: string; tel: string; userId: string; nome: string; ip: string; suspeita: string | null; restaurantId: string }[] = [];
+
+export async function createRestaurant(userId: string, name: string, tableCount: number, plan: PlanoId = "mesa", billing: Periodo = "mensal", cupom: Cupom | null = null, dados: DadosCobranca | null = null, ip = ""): Promise<{ slug: string }> {
+  if (cupom) {
+    const doc = dados?.documento ?? `conta:${userId}`, tel = dados?.telefone ?? "";
+    if (usosCupom.some((u) => u.codigo === cupom.codigo && (u.doc === doc || u.userId === userId || (tel && u.tel === tel)))) throw new ApiError(CUPOM_JA_USADO, 409);
+    const nome = chaveNome(name);
+    const parecido = usosCupom.filter((u) => u.codigo === cupom.codigo);
+    const motivos = [parecido.some((u) => nome && u.nome === nome) && "mesmo nome de casa", parecido.some((u) => ip && u.ip === ip) && "mesma internet (IP)"].filter(Boolean);
+    usosCupom.push({ codigo: cupom.codigo, doc, tel, userId, nome, ip, suspeita: motivos.length ? `Já usaram o cupom com ${motivos.join(" e ")}` : null, restaurantId: "" });
+  }
   let slug = slugify(name);
   for (let n = 2; db.restaurants.some((r) => r.slug === slug); n++) slug = `${slugify(name)}-${n}`;
   const r: Restaurant = { id: uid(), slug, name, tagline: "", coverPhoto: "", address: "", hours: "", isDemo: false, serviceFeePct: 10, plan, billing, hasStaffPin: false, coupon: cupomAte(cupom), couvertCents: 0, couvertOn: false, tema: null, rodizio: null };
   db.restaurants.push(r);
+  if (cupom) usosCupom[usosCupom.length - 1].restaurantId = r.id;
   db.members.push({ restaurantId: r.id, userId, role: "dono" });
   if (dados) cobrancas.set(r.id, { ...dados, status: "pendente" });
   for (let i = 1; i <= tableCount; i++) db.tables.push({ id: uid(), restaurantId: r.id, number: i, token: tableToken(), openedAt: null, people: null });
@@ -422,13 +434,20 @@ export async function marcarCobrancaPaga(orderNsu: string, info: { invoiceSlug: 
 /* ───── Admin do Mesaí ───── */
 export async function dadosDoAdmin(desde: string): Promise<AdminDados> {
   return {
-    restaurants: db.restaurants.map((r) => ({ id: r.id, slug: r.slug, name: r.name, isDemo: r.isDemo, plan: r.plan, billing: r.billing, createdAt: null, paidUntil: r.paidUntil ?? null, billingName: cobrancas.get(r.id)?.nome ?? "", billingPhone: cobrancas.get(r.id)?.telefone ?? "" })),
+    restaurants: db.restaurants.map((r) => ({ id: r.id, slug: r.slug, name: r.name, isDemo: r.isDemo, plan: r.plan, billing: r.billing, createdAt: null, paidUntil: r.paidUntil ?? null, billingName: cobrancas.get(r.id)?.nome ?? "", billingPhone: cobrancas.get(r.id)?.telefone ?? "", cupomAte: r.coupon?.ate ?? null, cupomDescontoCents: r.coupon?.descontoCents ?? 0, suspeita: usosCupom.find((u) => u.restaurantId === r.id)?.suspeita ?? null })),
     tables: db.tables.map((t) => ({ id: t.id, restaurantId: t.restaurantId, number: t.number, token: t.token })),
     orders: db.orders.filter((o) => o.createdAt >= desde).map((o) => ({ restaurantId: o.restaurantId, tableId: o.tableId, status: o.status, totalCents: o.totalCents, createdAt: o.createdAt })),
     members: db.members.map((m) => ({ restaurantId: m.restaurantId, userId: m.userId, role: m.role })),
     emails: { local: "local@mesai" },
     payments: pagamentos.map((p) => ({ restaurantId: p.restaurantId, amountCents: p.amountCents, paidAmountCents: p.paidAmountCents, status: p.status, paidAt: p.paidAt, createdAt: p.createdAt, captureMethod: p.captureMethod })),
   };
+}
+
+export async function tirarCupom(restaurantId: string) {
+  const r = db.restaurants.find((x) => x.id === restaurantId);
+  if (!r) throw new ApiError("Casa não encontrada", 404);
+  r.coupon = null;
+  return { ok: true };
 }
 
 export async function liberarCasa(restaurantId: string, meses: number) {

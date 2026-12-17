@@ -8,6 +8,7 @@ import { supabaseAdmin } from "./supabaseAdmin";
 import { lerOpcoes, type OpcoesPrato } from "./opcoes";
 import { cupomAte, type Cupom, type Periodo, type PlanoId } from "./planos";
 import { novoPagoAte, type Cobranca } from "./assinatura";
+import { CUPOM_JA_USADO, chaveNome, hashDoc, hashIp, hashTel } from "./cupomUso";
 import type { AdminDados } from "./adminStats";
 import type {
   Call, CallType, Category, MenuItem, MyRestaurant, Order, OrderStatus, PanelView, Restaurant, Table, TableView,
@@ -267,10 +268,32 @@ export async function listMyRestaurants(userId: string): Promise<MyRestaurant[]>
   return (rows as any[]).map((m) => ({ slug: m.restaurants.slug, name: m.restaurants.name, role: m.role }));
 }
 
-export async function createRestaurant(userId: string, name: string, tableCount: number, plan: PlanoId = "mesa", billing: Periodo = "mensal", cupom: Cupom | null = null, dados: DadosCobranca | null = null): Promise<{ slug: string }> {
+export async function createRestaurant(userId: string, name: string, tableCount: number, plan: PlanoId = "mesa", billing: Periodo = "mensal", cupom: Cupom | null = null, dados: DadosCobranca | null = null, ip = ""): Promise<{ slug: string }> {
   // quem paga e como; a cobrança (Pix ou cartão) começa com payment_status "pendente"
   const cobranca = dados ? { billing_name: dados.nome, billing_doc: dados.documento, billing_phone: dados.telefone, billing_method: dados.metodo, payment_status: "pendente" } : {};
   const comCupom = cupom ? { coupon_code: cupom.codigo, coupon_discount_cents: cupom.descontoCents, coupon_until: cupomAte(cupom)!.ate } : {};
+  // cupom: uma vez por CPF/CNPJ, celular e conta, mesmo que a casa antiga tenha sido apagada (migração 12)
+  const uso = cupom ? {
+    coupon_code: cupom.codigo, doc_hash: dados ? hashDoc(dados.documento) : `conta:${userId}`,
+    phone_hash: dados ? hashTel(dados.telefone) : null, user_id: userId,
+    name_key: chaveNome(name) || null, ip_hash: ip ? hashIp(ip) : null, suspeita: null as string | null,
+  } : null;
+  if (uso) {
+    const filtros = [`doc_hash.eq.${uso.doc_hash}`, `user_id.eq.${userId}`, ...(uso.phone_hash ? [`phone_hash.eq.${uso.phone_hash}`] : [])];
+    const ja = await db().from("coupon_uses").select("id").eq("coupon_code", uso.coupon_code).or(filtros.join(",")).limit(1);
+    if (ja.error && (ja.error.code === "42P01" || ja.error.code === "PGRST205")) throw new ApiError("Falta rodar a migração 12 (cupom uma vez) no Supabase.", 503);
+    if (check(ja, "cupom usado").length) throw new ApiError(CUPOM_JA_USADO, 409);
+    // CPF de outra pessoa da família passa aqui, mas o mesmo nome de casa ou o mesmo IP ficam marcados pro admin olhar
+    const pistas = [...(uso.name_key ? [`name_key.eq.${uso.name_key}`] : []), ...(uso.ip_hash ? [`ip_hash.eq.${uso.ip_hash}`] : [])];
+    if (pistas.length) {
+      const parecidos: any[] = check(await db().from("coupon_uses").select("name_key, ip_hash").eq("coupon_code", uso.coupon_code).or(pistas.join(",")).limit(20), "cupom parecido") ?? [];
+      const motivos = [
+        parecidos.some((p) => uso.name_key && p.name_key === uso.name_key) && "mesmo nome de casa",
+        parecidos.some((p) => uso.ip_hash && p.ip_hash === uso.ip_hash) && "mesma internet (IP)",
+      ].filter(Boolean);
+      if (motivos.length) uso.suspeita = `Já usaram o cupom com ${motivos.join(" e ")}`;
+    }
+  }
   // Tenta o slug do nome; se já existe, põe um número no fim.
   let created: any = null;
   for (let n = 1; n <= 20 && !created; n++) {
@@ -285,6 +308,11 @@ export async function createRestaurant(userId: string, name: string, tableCount:
   }
   if (!created) throw new ApiError("Não deu pra criar o endereço do restaurante, tente outro nome");
   try {
+    if (uso) {
+      const ins = await db().from("coupon_uses").insert({ ...uso, restaurant_id: created.id });
+      if (ins.error?.code === "23505") throw new ApiError(CUPOM_JA_USADO, 409); // dois cadastros ao mesmo tempo
+      check(ins, "registrar cupom");
+    }
     check(await db().from("restaurant_members").insert({ restaurant_id: created.id, user_id: userId, role: "dono" }), "dono");
     check(await db().from("tables").insert(
       Array.from({ length: tableCount }, (_, i) => ({ restaurant_id: created.id, number: i + 1, token: tableToken() })),
@@ -555,6 +583,10 @@ export async function dadosDoAdmin(desde: string): Promise<AdminDados> {
     todasAsLinhas((a, b) => db().from("restaurant_members").select("restaurant_id, user_id, role").range(a, b), "donos"),
     todasAsLinhas((a, b) => db().from("payments").select("restaurant_id, amount_cents, paid_amount_cents, status, paid_at, created_at, capture_method").range(a, b), "pagamentos"),
   ]);
+  // cupons marcados (migração 12); sem a tabela, ninguém aparece como suspeito
+  const suspeitas: Record<string, string> = {};
+  const usos = await db().from("coupon_uses").select("restaurant_id, suspeita").not("suspeita", "is", null).limit(1000);
+  if (!usos.error) for (const u of usos.data ?? []) if (u.restaurant_id) suspeitas[u.restaurant_id] = u.suspeita;
   const emails: Record<string, string> = {};
   for (let page = 1; page <= 20; page++) {
     const { data, error } = await db().auth.admin.listUsers({ page, perPage: 1000 });
@@ -566,6 +598,8 @@ export async function dadosDoAdmin(desde: string): Promise<AdminDados> {
     restaurants: restaurants.map((r) => ({
       id: r.id, slug: r.slug, name: r.name, isDemo: !!r.is_demo, plan: r.plan === "salao" ? "salao" : "mesa", billing: r.billing === "anual" ? "anual" : "mensal",
       createdAt: r.created_at ?? null, paidUntil: r.paid_until ?? null, billingName: r.billing_name ?? "", billingPhone: r.billing_phone ?? "",
+      cupomAte: r.coupon_code ? r.coupon_until ?? null : null, cupomDescontoCents: r.coupon_code ? r.coupon_discount_cents ?? 0 : 0,
+      suspeita: suspeitas[r.id] ?? null,
     })),
     tables: tables.map((t) => ({ id: t.id, restaurantId: t.restaurant_id, number: t.number, token: t.token })),
     orders: orders.map((o) => ({ restaurantId: o.restaurant_id, tableId: o.table_id, status: o.status, totalCents: o.total_cents, createdAt: o.created_at })),
@@ -573,6 +607,13 @@ export async function dadosDoAdmin(desde: string): Promise<AdminDados> {
     emails,
     payments: payments.map((p) => ({ restaurantId: p.restaurant_id, amountCents: p.amount_cents, paidAmountCents: p.paid_amount_cents, status: p.status, paidAt: p.paid_at, createdAt: p.created_at, captureMethod: p.capture_method })),
   };
+}
+
+/** Admin tira o desconto: as próximas cobranças saem com o preço cheio. */
+export async function tirarCupom(restaurantId: string) {
+  const res = await db().from("restaurants").update({ coupon_code: null, coupon_discount_cents: null, coupon_until: null }).eq("id", restaurantId).select("id");
+  if (!check(res, "tirar cupom")?.length) throw new ApiError("Casa não encontrada", 404);
+  return { ok: true };
 }
 
 /** Cortesia do admin: soma meses na casa sem cobrança. */
