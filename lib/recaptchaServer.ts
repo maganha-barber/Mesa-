@@ -26,5 +26,6 @@ export async function conferirRecaptcha(token: unknown) {
     console.error("[recaptcha] RECAPTCHA_SECRET_KEY errada na Vercel: tem que ser a secreta da mesma chave (v2) da NEXT_PUBLIC_RECAPTCHA_SITE_KEY");
     throw new ApiError("A confirmação de robô está mal configurada no site. Avise o suporte do Mesaí.", 503);
   }
-  if (!ok) throw new ApiError("A confirmação de robô expirou. Marque a caixinha de novo.", 403);
+  // o código do Google vai junto (não é segredo) pra dar pra saber o que houve sem abrir os logs
+  if (!ok) throw new ApiError(`A confirmação de robô não passou. Marque a caixinha de novo. (Google: ${codigos.join(", ") || "sem código"})`, 403);
 }
