@@ -2,3 +2,4 @@
 video/
 filme/.hyperframes/
 *.mp4
+.*.hf-transaction-*/
