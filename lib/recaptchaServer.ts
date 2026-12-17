@@ -7,6 +7,7 @@ export async function conferirRecaptcha(token: unknown) {
   if (!secret) return;
   if (typeof token !== "string" || !token) throw new ApiError("Marque a caixinha \"Não sou um robô\".", 403);
   let ok: boolean;
+  let codigos: string[] = [];
   try {
     const res = await fetch("https://www.google.com/recaptcha/api/siteverify", {
       method: "POST",
@@ -16,9 +17,14 @@ export async function conferirRecaptcha(token: unknown) {
     });
     const j = await res.json();
     ok = !!j.success;
-    if (!ok) console.warn("[recaptcha] barrado", j["error-codes"]);
+    codigos = j["error-codes"] ?? [];
+    if (!ok) console.warn("[recaptcha] barrado", codigos);
   } catch {
     ok = true; // Google fora do ar não pode travar o login
+  }
+  if (codigos.includes("invalid-input-secret") || codigos.includes("missing-input-secret")) {
+    console.error("[recaptcha] RECAPTCHA_SECRET_KEY errada na Vercel: tem que ser a secreta da mesma chave (v2) da NEXT_PUBLIC_RECAPTCHA_SITE_KEY");
+    throw new ApiError("A confirmação de robô está mal configurada no site. Avise o suporte do Mesaí.", 503);
   }
   if (!ok) throw new ApiError("A confirmação de robô expirou. Marque a caixinha de novo.", 403);
 }
