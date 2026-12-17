@@ -1,4 +1,5 @@
 "use client";
+import { usePopup } from "@/components/Popup";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -144,36 +145,40 @@ function Numero({ rotulo, valor, detalhe, destaque = false }: { rotulo: string; 
 function LinhaCasa({ c, dias, onMudou }: { c: CasaStats; dias: number; onMudou: () => void }) {
   const [aberta, setAberta] = useState(false);
   const [mudando, setMudando] = useState(false);
+  const popup = usePopup();
   const mesas = usePagination(c.mesas, 10);
   const s = SITUACAO[c.situacao.tipo];
   const ate = "ate" in c.situacao ? c.situacao.ate : null;
 
   async function pagarTeste() {
-    if (!window.confirm(`Abrir uma cobrança de teste de R$ 1,00 pra ${c.name}? Pagando, a casa ganha 1 mês e você volta pro painel dela.`)) return;
+    if (!(await popup.confirmar(`Testar pagamento de R$ 1 em ${c.name}?`, { texto: "Abre o checkout da InfinitePay com R$ 1,00. Pagando, a casa ganha 1 mês e você volta pro painel dela.", ok: "Abrir checkout" }))) return;
     setMudando(true);
     try { const { url } = await api<{ url: string }>("/api/admin", { action: "linkTeste", slug: c.slug }); window.location.href = url; }
-    catch (e) { window.alert((e as Error).message); setMudando(false); }
+    catch (e) { void popup.avisar("Não deu pra abrir a cobrança", (e as Error).message); setMudando(false); }
   }
 
   async function semCupom() {
-    if (!window.confirm(`Tirar o desconto de ${c.name}? As próximas cobranças saem com o preço cheio (${brl(c.mensalCents)} por mês).`)) return;
+    if (!(await popup.confirmar(`Tirar o cupom de ${c.name}?`, { texto: `As próximas cobranças saem com o preço cheio (${brl(c.mensalCents)} por mês).`, ok: "Tirar cupom", perigo: true }))) return;
     setMudando(true);
     try { await api("/api/admin", { action: "tirarCupom", restaurantId: c.id }); onMudou(); }
-    catch (e) { window.alert((e as Error).message); }
+    catch (e) { void popup.avisar("Não deu certo", (e as Error).message); }
     finally { setMudando(false); }
   }
 
   async function liberar(meses: number) {
-    const txt = meses === 0 ? `Tirar a liberação de ${c.name}? A casa volta pra "não pagou".` : `Liberar ${meses === 1 ? "1 mês" : "12 meses"} grátis pra ${c.name}?`;
-    if (!window.confirm(txt)) return;
+    const ok = meses === 0
+      ? await popup.confirmar(`Tirar a liberação de ${c.name}?`, { texto: "A casa volta pra \"não pagou\" e o painel dela pede o pagamento.", ok: "Tirar liberação", perigo: true })
+      : await popup.confirmar(`Liberar ${meses === 1 ? "1 mês" : "12 meses"} grátis pra ${c.name}?`, { texto: "A casa fica paga sem cobrança nenhuma.", ok: "Liberar" });
+    if (!ok) return;
     setMudando(true);
     try { await api("/api/admin", { action: "liberar", restaurantId: c.id, meses }); onMudou(); }
-    catch (e) { window.alert((e as Error).message); }
+    catch (e) { void popup.avisar("Não deu certo", (e as Error).message); }
     finally { setMudando(false); }
   }
 
   return (
     <article className="rounded-[18px] bg-white">
+      {popup.elemento}
       <button onClick={() => setAberta((v) => !v)} className="flex w-full flex-wrap items-center gap-x-5 gap-y-2 p-4 text-left">
         <div className="min-w-[200px] flex-1">
           <div className="flex items-center gap-2 font-display text-xl font-bold">
