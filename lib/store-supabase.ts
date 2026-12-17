@@ -585,3 +585,33 @@ export async function liberarCasa(restaurantId: string, meses: number) {
   check(await db().from("restaurants").update({ paid_until: ate, payment_status: ate ? "ativo" : "pendente" }).eq("id", restaurantId), "liberar");
   return { paidUntil: ate };
 }
+
+/* ───── Lembretes de vencimento (migração 11) ───── */
+
+/** Casas que vencem nos próximos 6 dias ou venceram no último mês, com o e-mail dos donos. */
+export async function casasPraLembrete() {
+  const agora = Date.now();
+  const res = await db().from("restaurants").select("*")
+    .eq("is_demo", false).not("paid_until", "is", null)
+    .gte("paid_until", new Date(agora - 30 * 86_400_000).toISOString())
+    .lte("paid_until", new Date(agora + 6 * 86_400_000).toISOString());
+  if (semTabelaPagamentos(res.error)) return [];
+  const linhas = check(res, "casas pro lembrete") as any[];
+  const out: { restaurant: Restaurant; lastReminder: string | null; emails: string[] }[] = [];
+  for (const r of linhas) {
+    const donos = check(await db().from("restaurant_members").select("user_id").eq("restaurant_id", r.id).eq("role", "dono"), "donos") as any[];
+    const emails: string[] = [];
+    for (const d of donos) {
+      const { data } = await db().auth.admin.getUserById(d.user_id);
+      if (data.user?.email) emails.push(data.user.email);
+    }
+    out.push({ restaurant: toRestaurant(r), lastReminder: r.last_reminder ?? null, emails });
+  }
+  return out;
+}
+
+export async function marcarLembrete(restaurantId: string, chave: string) {
+  const res = await db().from("restaurants").update({ last_reminder: chave }).eq("id", restaurantId);
+  if (semColuna(res.error)) throw new ApiError("Falta rodar a migração 11 (lembretes) no Supabase.", 503);
+  check(res, "marcar lembrete");
+}

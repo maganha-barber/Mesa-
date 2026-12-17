@@ -1,0 +1,4 @@
+confirmar-cadastro: Confirme seu e-mail no Mesaí
+link-de-acesso: Seu link pra entrar no Mesaí
+redefinir-senha: Criar uma senha nova no Mesaí
+trocar-email: Confirme o e-mail novo no Mesaí

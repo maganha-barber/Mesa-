@@ -437,3 +437,12 @@ export async function liberarCasa(restaurantId: string, meses: number) {
   r.paidUntil = meses > 0 ? novoPagoAte(r.paidUntil, meses) : null;
   return { paidUntil: r.paidUntil };
 }
+
+/* ───── Lembretes de vencimento ───── */
+const lembretes = new Map<string, string>();
+export async function casasPraLembrete() {
+  return db.restaurants.filter((r) => !r.isDemo && r.paidUntil).map((r) => ({ restaurant: r, lastReminder: lembretes.get(r.id) ?? null, emails: ["local@mesai"] }));
+}
+export async function marcarLembrete(restaurantId: string, chave: string) {
+  lembretes.set(restaurantId, chave);
+}

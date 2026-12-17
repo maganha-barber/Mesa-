@@ -134,6 +134,13 @@ function LinhaCasa({ c, dias, onMudou }: { c: CasaStats; dias: number; onMudou: 
   const s = SITUACAO[c.situacao.tipo];
   const ate = "ate" in c.situacao ? c.situacao.ate : null;
 
+  async function pagarTeste() {
+    if (!window.confirm(`Abrir uma cobrança de teste de R$ 1,00 pra ${c.name}? Pagando, a casa ganha 1 mês e você volta pro painel dela.`)) return;
+    setMudando(true);
+    try { const { url } = await api<{ url: string }>("/api/admin", { action: "linkTeste", slug: c.slug }); window.location.href = url; }
+    catch (e) { window.alert((e as Error).message); setMudando(false); }
+  }
+
   async function liberar(meses: number) {
     const txt = meses === 0 ? `Tirar a liberação de ${c.name}? A casa volta pra "não pagou".` : `Liberar ${meses === 1 ? "1 mês" : "12 meses"} grátis pra ${c.name}?`;
     if (!window.confirm(txt)) return;
@@ -165,6 +172,7 @@ function LinhaCasa({ c, dias, onMudou }: { c: CasaStats; dias: number; onMudou: 
           <div className="flex flex-wrap gap-2">
             <a href={`/painel/${c.slug}`} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 rounded-[10px] bg-jabuticaba px-3.5 py-2 font-semibold text-white">Abrir o painel <ExternalLink className="size-4" /></a>
             {!c.isDemo && <>
+              <button disabled={mudando} onClick={pagarTeste} className="rounded-[10px] bg-goiabada px-3.5 py-2 font-semibold text-white disabled:opacity-50">Testar pagamento de R$ 1</button>
               <button disabled={mudando} onClick={() => liberar(1)} className="rounded-[10px] bg-manga px-3.5 py-2 font-semibold text-jabuticaba disabled:opacity-50">Liberar 1 mês grátis</button>
               <button disabled={mudando} onClick={() => liberar(12)} className="rounded-[10px] bg-loucca-2 px-3.5 py-2 font-semibold disabled:opacity-50">Liberar 12 meses</button>
               {c.situacao.tipo !== "pendente" && <button disabled={mudando} onClick={() => liberar(0)} className="rounded-[10px] px-3.5 py-2 font-semibold text-goiabada underline disabled:opacity-50">Tirar liberação</button>}

@@ -49,3 +49,5 @@ export const cobrancaPorNsu: typeof memoria.cobrancaPorNsu = (...a) => impl().co
 export const marcarCobrancaPaga: typeof memoria.marcarCobrancaPaga = (...a) => impl().marcarCobrancaPaga(...a);
 export const dadosDoAdmin: typeof memoria.dadosDoAdmin = (...a) => impl().dadosDoAdmin(...a);
 export const liberarCasa: typeof memoria.liberarCasa = (...a) => impl().liberarCasa(...a);
+export const casasPraLembrete: typeof memoria.casasPraLembrete = (...a) => impl().casasPraLembrete(...a);
+export const marcarLembrete: typeof memoria.marcarLembrete = (...a) => impl().marcarLembrete(...a);

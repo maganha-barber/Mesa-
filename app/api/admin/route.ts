@@ -1,7 +1,8 @@
 import { requireAdmin } from "@/lib/admin";
 import { calcularAdmin } from "@/lib/adminStats";
 import { handle } from "@/lib/http";
-import { ApiError, dadosDoAdmin, liberarCasa } from "@/lib/store";
+import { linkDePagamento } from "@/lib/cobranca";
+import { ApiError, dadosDoAdmin, getPanelView, liberarCasa } from "@/lib/store";
 
 const PERIODOS = [1, 7, 30, 90, 365];
 
@@ -19,6 +20,12 @@ export async function POST(req: Request) {
   return handle(async () => {
     await requireAdmin();
     const body = await req.json().catch(() => ({}));
+    if (body.action === "linkTeste") {
+      const slug = String(body.slug ?? "");
+      if (!/^[a-z0-9-]{2,40}$/.test(slug)) throw new ApiError("Casa não encontrada", 404);
+      const { restaurant } = await getPanelView(slug);
+      return { url: await linkDePagamento(restaurant, true) };
+    }
     if (body.action !== "liberar") throw new ApiError("Ação desconhecida");
     const id = String(body.restaurantId ?? "");
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ApiError("Casa não encontrada", 404);

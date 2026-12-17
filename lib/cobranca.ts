@@ -14,9 +14,10 @@ export async function resumoAssinatura(r: Restaurant) {
 }
 
 /** Link pra pagar a próxima mensalidade. Reaproveita o link aberto dos últimos 3 dias se o valor for o mesmo. */
-export async function linkDePagamento(r: Restaurant) {
+export async function linkDePagamento(r: Restaurant, teste = false) {
   if (r.isDemo) throw new ApiError("A casa de exemplo não tem mensalidade", 403);
-  const prox = proximaCobranca(r);
+  // teste do admin: R$ 1,00 que libera 1 mês, pra conferir o caminho inteiro sem pagar a mensalidade
+  const prox = teste ? { amountCents: 100, months: 1, descricao: "Mesaí · teste de pagamento" } : proximaCobranca(r);
   const aberta = (await listarCobrancas(r.id)).find((c) =>
     c.status === "aberta" && c.amountCents === prox.amountCents && c.months === prox.months && Date.now() - Date.parse(c.createdAt) < 3 * 86_400_000);
   if (aberta) return aberta.url;
