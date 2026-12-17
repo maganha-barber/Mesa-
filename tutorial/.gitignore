@@ -1,0 +1,4 @@
+# rascunhos e saídas do vídeo (o mp4 final fica fora do git)
+video/
+filme/.hyperframes/
+*.mp4

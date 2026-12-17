@@ -1,0 +1,23 @@
+Oi! Neste vídeo você vai ver como deixar o Mesaí pronto no seu restaurante: o cardápio no tablet de cada mesa, e o painel no tablet da cozinha. Leva uns dois minutos por tablet.
+
+Primeiro, entre no painel do seu restaurante, em mesaí ponto com, e abra a aba Mesas. Cada mesa tem a sua plaquinha. No tablet que vai ficar na mesa, toque em Abrir. O cardápio daquela mesa abre na hora.
+
+Agora vamos colocar esse cardápio na tela de início, como se fosse um aplicativo.
+
+No iPad, o cardápio abre no Safari. Toque no botão de compartilhar, o quadradinho com a seta pra cima. Desça a lista e toque em Adicionar à Tela de Início. Depois, em Adicionar. Pronto: aparece o ícone do cardápio. Abrindo por ele, o cardápio ocupa a tela inteira, sem a barra de endereço e sem as abas.
+
+Falta travar, pra que o cliente não saia do cardápio. Abra os Ajustes, vá em Acessibilidade e depois em Acesso Guiado. Ligue o Acesso Guiado e crie um código. Pode ser a mesma senha que o garçom usa no tablet.
+
+Volte pro cardápio e aperte três vezes o botão de cima do iPad. Toque em Iniciar. Pronto: o tablet está preso no cardápio. Ninguém volta pra tela inicial nem abre outro aplicativo. Pra soltar, o garçom aperta três vezes o botão de novo e digita o código.
+
+No tablet Android, o cardápio abre no Chrome. Toque nos três pontinhos lá em cima e escolha Adicionar à tela inicial. Depois, toque em Instalar. O ícone do cardápio aparece junto dos outros aplicativos e abre em tela cheia.
+
+Pra travar no Android, abra as Configurações, entre em Segurança e procure Fixar app. Em alguns aparelhos o nome é Fixação de tela. Ligue a opção e marque pra pedir o PIN na hora de soltar.
+
+Abra o cardápio, toque no botão de aplicativos recentes, toque no ícone do cardápio e escolha Fixar. Pronto: o tablet fica preso no cardápio, e só sai com o PIN.
+
+E na cozinha é igualzinho. No tablet da cozinha, entre no painel do restaurante e adicione à tela de início, do mesmo jeito. Os pedidos chegam com o número da mesa e um aviso sonoro, e a cozinha nunca perde um pedido.
+
+Quando o cliente senta, ele vê as boas-vindas da casa e já escolhe entre rodízio ou à la carte. Quem estiver junto também pode pedir pelo próprio celular, lendo o QR code que aparece na tela.
+
+Pronto, é só isso. Tablet na mesa, painel na cozinha, e o seu cliente pede na hora que quiser, sem precisar esperar o garçom olhar. Mesaí: o pedido sai da mesa e vai direto pra cozinha.

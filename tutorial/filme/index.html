@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <link rel="stylesheet" href="assets/comum.css" />
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { margin: 0; width: 1920px; height: 1080px; overflow: hidden; background: #f6f1f5; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="167.0" data-width="1920" data-height="1080">
+      <div id="abertura" class="clip" data-composition-id="abertura" data-composition-src="compositions/abertura.html" data-start="0" data-duration="11.2" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="painel" class="clip" data-composition-id="painel" data-composition-src="compositions/painel.html" data-start="11.2" data-duration="14.3" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="ipad-app" class="clip" data-composition-id="ipad-app" data-composition-src="compositions/ipad-app.html" data-start="25.5" data-duration="26.4" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="ipad-guiado" class="clip" data-composition-id="ipad-guiado" data-composition-src="compositions/ipad-guiado.html" data-start="51.9" data-duration="14.3" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="ipad-trava" class="clip" data-composition-id="ipad-trava" data-composition-src="compositions/ipad-trava.html" data-start="66.2" data-duration="18.0" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="android-app" class="clip" data-composition-id="android-app" data-composition-src="compositions/android-app.html" data-start="84.2" data-duration="16.0" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="android-config" class="clip" data-composition-id="android-config" data-composition-src="compositions/android-config.html" data-start="100.2" data-duration="13.3" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="android-fixar" class="clip" data-composition-id="android-fixar" data-composition-src="compositions/android-fixar.html" data-start="113.5" data-duration="12.0" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="cozinha" class="clip" data-composition-id="cozinha" data-composition-src="compositions/cozinha.html" data-start="125.5" data-duration="14.1" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="boasvindas" class="clip" data-composition-id="boasvindas" data-composition-src="compositions/boasvindas.html" data-start="139.6" data-duration="12.4" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <div id="final" class="clip" data-composition-id="final" data-composition-src="compositions/final.html" data-start="152.0" data-duration="15.0" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080"></div>
+      <audio id="voz" class="clip" src="assets/audio/narracao.mp3" data-start="0" data-duration="165.3" data-track-index="2" data-volume="1"></audio>
+      <audio id="musica" class="clip" src="assets/audio/musica.mp3" data-start="0" data-duration="167.0" data-track-index="3" data-volume="0.14" data-fade-in="1" data-fade-out="3"></audio>
+    </div>
+    <script>
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>

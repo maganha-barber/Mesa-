@@ -1,0 +1,47 @@
+<template>
+  <style>#root { position: absolute; inset: 0; }</style>
+  <div id="root" data-composition-id="ipad-app" data-width="1920" data-height="1080" class="cena">
+
+<div class="fundo-louca"></div>
+<div class="passo" id="ipad-app-p"><span class="rotulo" id="ipad-app-p-r"><span style="width:30px;color:#b3284c"><svg viewBox="0 0 120 56"><path d="M44 6 H106 Q116 6 110 14 L82 48 Q78 52 70 52 H14 Q4 52 10 44 L36 10 Q39 6 44 6 Z" fill="currentColor"/></svg></span>iPad · parte 1</span>
+<h2 id="ipad-app-p-h">Cardápio na tela de início</h2><p id="ipad-app-p-t">Como um aplicativo: abre em tela cheia, sem a barra de endereço.</p><div class="caminho"><span class="etapa" id="ipad-app-p-c0">Compartilhar</span><span class="seta" id="ipad-app-p-s1">→</span><span class="etapa" id="ipad-app-p-c1">Adicionar à Tela de Início</span><span class="seta" id="ipad-app-p-s2">→</span><span class="etapa" id="ipad-app-p-c2">Adicionar</span></div></div>
+<div class="aparelho-w" id="ia-dev" style="position:absolute;left:820px;top:180px">
+<div class="ipad" style="transform:scale(0.8);transform-origin:0 0"><span class="botao-cima" id="ia-dev-botao"></span><div class="tela"><div id="ia-saf" style="position:absolute;inset:0;opacity:0;z-index:1;opacity:1"><div class="safari"><span style="color:#0a84ff">‹ ›</span><div class="url">🔒 mesaí.com/m/…</div><svg class="icone-sis" viewBox="0 0 24 24" fill="none" stroke="#0a84ff" stroke-width="2"><path d="M12 3v12M7 8l5-5 5 5"/><rect x="4" y="10" width="16" height="11" rx="2"/></svg></div><img class="print" src="assets/telas/ipad-boas-vindas.png" style="top:74px;height:calc(100% - 74px)" alt=""></div><div class="folha" id="ia-folha" style="left:640px;top:84px;width:500px;opacity:0">
+<div class="linha">Copiar</div><div class="linha">Adicionar aos Favoritos</div><div class="linha">Adicionar à Lista de Leitura</div>
+<div class="linha dest" id="ia-add">Adicionar à Tela de Início <span style="margin-left:auto;font-size:30px">⊞</span></div><div class="linha">Buscar na Página</div></div><div class="folha" id="ia-dlg" style="left:290px;top:180px;width:600px;opacity:0">
+<div class="linha" style="justify-content:space-between;font-weight:700"><span style="color:#0a84ff">Cancelar</span>Adicionar à Tela de Início<span style="color:#0a84ff" id="ia-ok">Adicionar</span></div>
+<div class="linha" style="gap:22px"><img src="assets/telas/icone.png" style="width:84px;height:84px;border-radius:20px" alt=""><div><b style="font-size:28px">Cardápio</b><br><span style="color:#888">mesaí.com</span></div></div></div><div id="ia-home" style="position:absolute;inset:0;opacity:0;z-index:34;"><div style="position:absolute;inset:0;background:#23354d"></div><div class="inicio"><div class="app"><div class="ic" style="background:#e8a33d"></div>Fotos</div><div class="app"><div class="ic" style="background:#5c6670"></div>Câmera</div><div class="app"><div class="ic" style="background:#3bb54a"></div>Mensagens</div><div class="app"><div class="ic" style="background:#4a90d9"></div>Mapas</div><div class="app"><div class="ic" style="background:#e0445a"></div>Música</div><div class="app"><div class="ic" style="background:#f2c94c"></div>Notas</div><div class="app"><div class="ic" style="background:#2d2d2d"></div>Relógio</div><div class="app"><div class="ic" style="background:#ef6c57"></div>Agenda</div><div class="app"><div class="ic" style="background:#8e8e93"></div>Ajustes</div><div class="app"><div class="ic" style="background:#2f80ed"></div>Arquivos</div><div class="app"><div class="ic" style="background:#f2994a"></div>Livros</div><div class="app" id="ic-cardapio"><img class="ic" src="assets/telas/icone.png" alt="">Cardápio</div></div></div><div id="ia-full" style="position:absolute;inset:0;opacity:0;z-index:35;"><img class="print" src="assets/telas/ipad-boas-vindas.png" style="top:0px;height:calc(100% - 0px)" alt=""></div><div class="toque" id="ia-d1" style="left:1140px;top:37px;opacity:0"></div><div class="toque" id="ia-d2" style="left:880px;top:330px;opacity:0"></div><div class="toque" id="ia-d3" style="left:840px;top:218px;opacity:0"></div><div class="toque" id="ia-d4" style="left:1064px;top:355px;opacity:0"></div></div></div></div>
+<div id="ia-sem" style="position:absolute;left:1000px;top:930px;background:#3a1230;color:#fff;border-radius:14px;padding:14px 22px;font:800 28px var(--titulo);opacity:0">Sem barra de endereço e sem abas</div>
+
+  </div>
+  <script>
+
+const tl = gsap.timeline({ paused: true });
+const mostra = (s, t, d = 0.4) => tl.fromTo(s, { opacity: 0 }, { opacity: 1, duration: d, ease: "power2.out" }, t);
+const some = (s, t, d = 0.3) => tl.to(s, { opacity: 0, duration: d, ease: "power2.in" }, t);
+const sobe = (s, t, y = 30) => tl.fromTo(s, { opacity: 0, y }, { opacity: 1, y: 0, duration: 0.55, ease: "power3.out" }, t);
+const toque = (s, t) => {
+  tl.fromTo(s, { opacity: 0, scale: 1.5 }, { opacity: 1, scale: 1, duration: 0.25, ease: "power2.out" }, t - 0.35);
+  tl.to(s, { scale: 0.78, duration: 0.1 }, t);
+  tl.to(s, { scale: 1, opacity: 0, duration: 0.35 }, t + 0.12);
+};
+const pisca = (s, t) => tl.fromTo(s, { backgroundColor: "#2b282e" }, { backgroundColor: "#ffb000", duration: 0.12, yoyo: true, repeat: 1 }, t);
+
+sobe("#ipad-app-p-r", 0.3); sobe("#ipad-app-p-h", 0.4); sobe("#ipad-app-p-t", 0.55);
+sobe("#ipad-app-p-c0", 7.9, 14);
+mostra("#ipad-app-p-s1", 12.1, 0.25);
+sobe("#ipad-app-p-c1", 12.1, 14);
+mostra("#ipad-app-p-s2", 15.8, 0.25);
+sobe("#ipad-app-p-c2", 15.8, 14);
+
+sobe("#ia-dev", 0.1, 60);
+toque("#ia-d1", 9.1); mostra("#ia-folha", 9.3, 0.3);
+toque("#ia-d2", 14.1); some("#ia-folha", 14.4); mostra("#ia-dlg", 14.6, 0.3);
+toque("#ia-d3", 16.7); some("#ia-dlg", 17.0);
+mostra("#ia-home", 17.8, 0.4); tl.fromTo("#ic-cardapio", { scale: 0 }, { scale: 1, duration: 0.5, ease: "back.out(2)" }, 18.3);
+toque("#ia-d4", 21.1); mostra("#ia-full", 21.5, 0.45);
+sobe("#ia-sem", 23.7);
+
+window.__timelines["ipad-app"] = tl;
+  </script>
+</template>

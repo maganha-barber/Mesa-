@@ -1,0 +1,45 @@
+<template>
+  <style>#root { position: absolute; inset: 0; }</style>
+  <div id="root" data-composition-id="android-config" data-width="1920" data-height="1080" class="cena">
+
+<div class="fundo-louca"></div>
+<div class="passo" id="android-config-p"><span class="rotulo" id="android-config-p-r"><span style="width:30px;color:#b3284c"><svg viewBox="0 0 120 56"><path d="M44 6 H106 Q116 6 110 14 L82 48 Q78 52 70 52 H14 Q4 52 10 44 L36 10 Q39 6 44 6 Z" fill="currentColor"/></svg></span>Android · parte 2</span>
+<h2 id="android-config-p-h">Ligue o Fixar app</h2><p id="android-config-p-t">Em alguns aparelhos o nome é “Fixação de tela”. Marque pra pedir o PIN na hora de soltar.</p><div class="caminho"><span class="etapa" id="android-config-p-c0">Configurações</span><span class="seta" id="android-config-p-s1">→</span><span class="etapa" id="android-config-p-c1">Segurança</span><span class="seta" id="android-config-p-s2">→</span><span class="etapa" id="android-config-p-c2">Fixar app</span></div></div>
+<div class="aparelho-w" id="ac-dev" style="position:absolute;left:790px;top:200px">
+<div class="android" style="transform:scale(0.78);transform-origin:0 0"><div class="tela"><div style="position:absolute;inset:0;background:#f8f9fb"></div>
+<div id="ac-p0" style="position:absolute;left:60px;top:40px;width:1160px"><div style="font:800 44px var(--titulo);margin-bottom:22px">Configurações</div><div class="folha" style="position:relative;box-shadow:none;border-radius:18px"><div class="linha">Rede e internet</div><div class="linha">Dispositivos conectados</div><div class="linha">Apps</div><div class="linha">Notificações</div><div class="linha">Bateria</div><div class="linha dest">Segurança e privacidade</div><div class="linha">Tela</div></div></div>
+<div id="ac-p1" style="position:absolute;inset:0;background:#f8f9fb;opacity:0;z-index:30"><div style="position:absolute;left:60px;top:40px;width:1160px"><div style="font:800 44px var(--titulo);margin-bottom:22px">Segurança e privacidade</div><div class="folha" style="position:relative;box-shadow:none;border-radius:18px"><div class="linha">Bloqueio de tela</div><div class="linha">Encontre o dispositivo</div><div class="linha">Criptografia e credenciais</div><div class="linha dest">Fixar app</div></div></div></div>
+<div id="ac-p2" style="position:absolute;inset:0;background:#f8f9fb;opacity:0;z-index:31"><div style="position:absolute;left:60px;top:40px;width:1160px"><div style="font:800 44px var(--titulo);margin-bottom:22px">Fixar app</div>
+<div class="folha" style="position:relative;box-shadow:none;border-radius:18px"><div class="linha">Usar fixação de app <span class="chave android" id="ac-k1"><i id="ac-b1"></i></span></div><div class="linha">Pedir PIN antes de liberar <span class="chave android" id="ac-k2"><i id="ac-b2"></i></span></div></div>
+<p style="margin-top:18px;font-size:22px;color:#666">Mantém o app na tela até alguém liberar com o PIN.</p></div></div><div class="toque" id="ac-d1" style="left:400px;top:427px;opacity:0"></div><div class="toque" id="ac-d2" style="left:400px;top:383px;opacity:0"></div><div class="toque" id="ac-d3" style="left:1170px;top:167px;opacity:0"></div><div class="toque" id="ac-d4" style="left:1170px;top:238px;opacity:0"></div></div></div></div>
+
+  </div>
+  <script>
+
+const tl = gsap.timeline({ paused: true });
+const mostra = (s, t, d = 0.4) => tl.fromTo(s, { opacity: 0 }, { opacity: 1, duration: d, ease: "power2.out" }, t);
+const some = (s, t, d = 0.3) => tl.to(s, { opacity: 0, duration: d, ease: "power2.in" }, t);
+const sobe = (s, t, y = 30) => tl.fromTo(s, { opacity: 0, y }, { opacity: 1, y: 0, duration: 0.55, ease: "power3.out" }, t);
+const toque = (s, t) => {
+  tl.fromTo(s, { opacity: 0, scale: 1.5 }, { opacity: 1, scale: 1, duration: 0.25, ease: "power2.out" }, t - 0.35);
+  tl.to(s, { scale: 0.78, duration: 0.1 }, t);
+  tl.to(s, { scale: 1, opacity: 0, duration: 0.35 }, t + 0.12);
+};
+const pisca = (s, t) => tl.fromTo(s, { backgroundColor: "#2b282e" }, { backgroundColor: "#ffb000", duration: 0.12, yoyo: true, repeat: 1 }, t);
+
+sobe("#android-config-p-r", 0.3); sobe("#android-config-p-h", 0.4); sobe("#android-config-p-t", 0.55);
+sobe("#android-config-p-c0", 0.4, 14);
+mostra("#android-config-p-s1", 2.4, 0.25);
+sobe("#android-config-p-c1", 2.4, 14);
+mostra("#android-config-p-s2", 5.0, 0.25);
+sobe("#android-config-p-c2", 5.0, 14);
+
+sobe("#ac-dev", 0.1, 60);
+toque("#ac-d1", 2.8); mostra("#ac-p1", 3.1, 0.3);
+toque("#ac-d2", 5.4); mostra("#ac-p2", 5.7, 0.3);
+toque("#ac-d3", 10.4); tl.to("#ac-k1", { backgroundColor: "#1a73e8", duration: 0.2 }, 10.5); tl.fromTo("#ac-b1", { x: 0 }, { x: 26, duration: 0.2 }, 10.5);
+toque("#ac-d4", 12.0); tl.to("#ac-k2", { backgroundColor: "#1a73e8", duration: 0.2 }, 12.1); tl.fromTo("#ac-b2", { x: 0 }, { x: 26, duration: 0.2 }, 12.1);
+
+window.__timelines["android-config"] = tl;
+  </script>
+</template>

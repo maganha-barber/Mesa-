@@ -1,0 +1,36 @@
+<template>
+  <style>#root { position: absolute; inset: 0; }</style>
+  <div id="root" data-composition-id="cozinha" data-width="1920" data-height="1080" class="cena">
+
+<div class="fundo-louca"></div>
+<div class="passo" id="cozinha-p"><span class="rotulo" id="cozinha-p-r"><span style="width:30px;color:#b3284c"><svg viewBox="0 0 120 56"><path d="M44 6 H106 Q116 6 110 14 L82 48 Q78 52 70 52 H14 Q4 52 10 44 L36 10 Q39 6 44 6 Z" fill="currentColor"/></svg></span>Na cozinha</span>
+<h2 id="cozinha-p-h">Painel na tela de início</h2><p id="cozinha-p-t">No tablet da cozinha, abra o painel e adicione à tela de início do mesmo jeito. Cada pedido chega com o número da mesa e um aviso sonoro.</p><div class="caminho"><span class="etapa" id="cozinha-p-c0">Painel</span><span class="seta" id="cozinha-p-s1">→</span><span class="etapa" id="cozinha-p-c1">Adicionar à tela de início</span></div></div>
+<div class="aparelho-w" id="cz-dev" style="position:absolute;left:790px;top:200px">
+<div class="android" style="transform:scale(0.78);transform-origin:0 0"><div class="tela"><img class="print" src="assets/telas/painel-pedidos.png" style="top:0px;height:calc(100% - 0px)" alt=""><div id="cz-cobre" style="position:absolute;left:28px;top:310px;width:386px;height:232px;background:#fdf3d9;border-radius:14px"></div><div class="aviso" id="cz-av" style="opacity:0;background:#b3284c">🔔 Plim! Pedido da mesa 5</div></div></div></div>
+
+  </div>
+  <script>
+
+const tl = gsap.timeline({ paused: true });
+const mostra = (s, t, d = 0.4) => tl.fromTo(s, { opacity: 0 }, { opacity: 1, duration: d, ease: "power2.out" }, t);
+const some = (s, t, d = 0.3) => tl.to(s, { opacity: 0, duration: d, ease: "power2.in" }, t);
+const sobe = (s, t, y = 30) => tl.fromTo(s, { opacity: 0, y }, { opacity: 1, y: 0, duration: 0.55, ease: "power3.out" }, t);
+const toque = (s, t) => {
+  tl.fromTo(s, { opacity: 0, scale: 1.5 }, { opacity: 1, scale: 1, duration: 0.25, ease: "power2.out" }, t - 0.35);
+  tl.to(s, { scale: 0.78, duration: 0.1 }, t);
+  tl.to(s, { scale: 1, opacity: 0, duration: 0.35 }, t + 0.12);
+};
+const pisca = (s, t) => tl.fromTo(s, { backgroundColor: "#2b282e" }, { backgroundColor: "#ffb000", duration: 0.12, yoyo: true, repeat: 1 }, t);
+
+sobe("#cozinha-p-r", 0.3); sobe("#cozinha-p-h", 0.4); sobe("#cozinha-p-t", 0.55);
+sobe("#cozinha-p-c0", 3.5, 14);
+mostra("#cozinha-p-s1", 5.5, 0.25);
+sobe("#cozinha-p-c1", 5.5, 14);
+
+sobe("#cz-dev", 0.1, 60);
+tl.to("#cz-cobre", { opacity: 0, duration: 0.45 }, 8.9);
+mostra("#cz-av", 8.8, 0.25); tl.fromTo("#cz-av", { y: -30 }, { y: 0, duration: 0.4, ease: "back.out(2)" }, 8.8); some("#cz-av", 13.1);
+
+window.__timelines["cozinha"] = tl;
+  </script>
+</template>

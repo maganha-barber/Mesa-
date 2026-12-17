@@ -1,0 +1,45 @@
+<template>
+  <style>#root { position: absolute; inset: 0; }</style>
+  <div id="root" data-composition-id="android-app" data-width="1920" data-height="1080" class="cena">
+
+<div class="fundo-louca"></div>
+<div class="passo" id="android-app-p"><span class="rotulo" id="android-app-p-r"><span style="width:30px;color:#b3284c"><svg viewBox="0 0 120 56"><path d="M44 6 H106 Q116 6 110 14 L82 48 Q78 52 70 52 H14 Q4 52 10 44 L36 10 Q39 6 44 6 Z" fill="currentColor"/></svg></span>Android · parte 1</span>
+<h2 id="android-app-p-h">Cardápio na tela inicial</h2><p id="android-app-p-t">Abre no Chrome. Depois de instalar, abre em tela cheia, junto dos outros apps.</p><div class="caminho"><span class="etapa" id="android-app-p-c0">⋮ três pontinhos</span><span class="seta" id="android-app-p-s1">→</span><span class="etapa" id="android-app-p-c1">Adicionar à tela inicial</span><span class="seta" id="android-app-p-s2">→</span><span class="etapa" id="android-app-p-c2">Instalar</span></div></div>
+<div class="aparelho-w" id="aa-dev" style="position:absolute;left:790px;top:200px">
+<div class="android" style="transform:scale(0.78);transform-origin:0 0"><div class="tela"><div id="aa-chr" style="position:absolute;inset:0;opacity:0;z-index:1;opacity:1"><div class="chrome"><span>⌂</span><div class="url">mesaí.com/m/…</div><svg class="icone-sis" viewBox="0 0 24 24" fill="#444"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></div><img class="print" src="assets/telas/android-boas-vindas.png" style="top:70px;height:calc(100% - 70px)" alt=""></div><div class="folha" id="aa-menu" style="left:820px;top:20px;width:440px;border-radius:10px;opacity:0">
+<div class="linha">Nova guia</div><div class="linha">Histórico</div><div class="linha">Downloads</div><div class="linha">Compartilhar…</div>
+<div class="linha dest">Adicionar à tela inicial</div><div class="linha">Configurações</div></div><div id="aa-dlg" style="position:absolute;inset:0;background:rgba(0,0,0,.4);opacity:0;z-index:20"><div class="folha" style="left:390px;top:220px;width:500px;padding:34px;border-radius:28px">
+<b style="font-size:30px">Instalar app</b><div style="display:flex;gap:20px;align-items:center;margin-top:26px"><img src="assets/telas/icone.png" style="width:80px;height:80px;border-radius:50%" alt=""><div><b>Cardápio</b><br><span style="color:#777">mesaí.com</span></div></div>
+<div style="display:flex;justify-content:flex-end;gap:40px;margin-top:34px;color:#1a73e8;font-weight:700"><span>Cancelar</span><span>Instalar</span></div></div></div><div id="aa-home" style="position:absolute;inset:0;opacity:0;z-index:36;"><div style="position:absolute;inset:0;background:#1f3a33"></div><div class="inicio"><div class="app redondo"><div class="ic" style="background:#e8a33d"></div>Fotos</div><div class="app redondo"><div class="ic" style="background:#5c6670"></div>Câmera</div><div class="app redondo"><div class="ic" style="background:#3bb54a"></div>Mensagens</div><div class="app redondo"><div class="ic" style="background:#4a90d9"></div>Mapas</div><div class="app redondo"><div class="ic" style="background:#e0445a"></div>Música</div><div class="app redondo"><div class="ic" style="background:#f2c94c"></div>Notas</div><div class="app redondo"><div class="ic" style="background:#2d2d2d"></div>Relógio</div><div class="app redondo"><div class="ic" style="background:#ef6c57"></div>Agenda</div><div class="app redondo"><div class="ic" style="background:#8e8e93"></div>Ajustes</div><div class="app redondo"><div class="ic" style="background:#2f80ed"></div>Arquivos</div><div class="app redondo"><div class="ic" style="background:#f2994a"></div>Livros</div><div class="app redondo" id="aa-ic"><img class="ic" src="assets/telas/icone.png" alt="">Cardápio</div></div></div><div id="aa-full" style="position:absolute;inset:0;opacity:0;z-index:37;"><img class="print" src="assets/telas/android-cardapio.png" style="top:0px;height:calc(100% - 0px)" alt=""></div><div class="toque" id="aa-d1" style="left:1245px;top:35px;opacity:0"></div><div class="toque" id="aa-d2" style="left:1040px;top:270px;opacity:0"></div><div class="toque" id="aa-d3" style="left:820px;top:436px;opacity:0"></div><div class="toque" id="aa-d4" style="left:1115px;top:350px;opacity:0"></div></div></div></div>
+
+  </div>
+  <script>
+
+const tl = gsap.timeline({ paused: true });
+const mostra = (s, t, d = 0.4) => tl.fromTo(s, { opacity: 0 }, { opacity: 1, duration: d, ease: "power2.out" }, t);
+const some = (s, t, d = 0.3) => tl.to(s, { opacity: 0, duration: d, ease: "power2.in" }, t);
+const sobe = (s, t, y = 30) => tl.fromTo(s, { opacity: 0, y }, { opacity: 1, y: 0, duration: 0.55, ease: "power3.out" }, t);
+const toque = (s, t) => {
+  tl.fromTo(s, { opacity: 0, scale: 1.5 }, { opacity: 1, scale: 1, duration: 0.25, ease: "power2.out" }, t - 0.35);
+  tl.to(s, { scale: 0.78, duration: 0.1 }, t);
+  tl.to(s, { scale: 1, opacity: 0, duration: 0.35 }, t + 0.12);
+};
+const pisca = (s, t) => tl.fromTo(s, { backgroundColor: "#2b282e" }, { backgroundColor: "#ffb000", duration: 0.12, yoyo: true, repeat: 1 }, t);
+
+sobe("#android-app-p-r", 0.3); sobe("#android-app-p-h", 0.4); sobe("#android-app-p-t", 0.55);
+sobe("#android-app-p-c0", 3.7, 14);
+mostra("#android-app-p-s1", 6.0, 0.25);
+sobe("#android-app-p-c1", 6.0, 14);
+mostra("#android-app-p-s2", 8.6, 0.25);
+sobe("#android-app-p-c2", 8.6, 14);
+
+sobe("#aa-dev", 0.1, 60);
+toque("#aa-d1", 4.6); mostra("#aa-menu", 4.8, 0.25);
+toque("#aa-d2", 6.8); some("#aa-menu", 7.0); mostra("#aa-dlg", 7.3, 0.3);
+toque("#aa-d3", 9.4); some("#aa-dlg", 9.6);
+mostra("#aa-home", 10.8, 0.4); tl.fromTo("#aa-ic", { scale: 0 }, { scale: 1, duration: 0.5, ease: "back.out(2)" }, 11.3);
+toque("#aa-d4", 13.4); mostra("#aa-full", 13.8, 0.45);
+
+window.__timelines["android-app"] = tl;
+  </script>
+</template>

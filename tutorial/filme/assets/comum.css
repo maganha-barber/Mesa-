@@ -1,0 +1,68 @@
+/* Estilos de todas as cenas: cores do Mesaí, fontes, molduras dos tablets e telas de sistema desenhadas. */
+@font-face { font-family: "Gabarito"; src: url("fonts/gabarito.woff2") format("woff2"); font-weight: 400 900; }
+@font-face { font-family: "Atkinson Hyperlegible Next"; src: url("fonts/atkinson.woff2") format("woff2"); font-weight: 200 800; }
+
+:root {
+  --jabuticaba: #3a1230; --jabuticaba-2: #4e1c42; --manga: #ffb000; --goiabada: #b3284c; --louca: #f6f1f5; --louca-2: #ece3ea;
+  --tinta: #2a0d23; --tinta-2: #6f5a69;
+  --titulo: "Gabarito", sans-serif; --texto: "Atkinson Hyperlegible Next", sans-serif;
+}
+
+.cena { position: absolute; inset: 0; overflow: hidden; font-family: var(--texto); color: var(--tinta); }
+.fundo-louca { position: absolute; inset: 0; background: var(--louca); }
+.fundo-jabu { position: absolute; inset: 0; background: var(--jabuticaba); }
+
+/* legenda do passo, à esquerda dos aparelhos */
+.passo { position: absolute; left: 120px; top: 50%; width: 560px; transform: translateY(-50%); }
+.passo .rotulo { display: inline-flex; align-items: center; gap: 12px; font: 800 26px var(--titulo); color: var(--goiabada); }
+.passo h2 { margin-top: 14px; font: 800 72px/0.98 var(--titulo); letter-spacing: -0.03em; color: var(--jabuticaba); }
+.passo p { margin-top: 22px; font-size: 30px; line-height: 1.4; color: var(--tinta-2); }
+.passo .caminho { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font: 700 26px var(--titulo); color: var(--jabuticaba); }
+.passo .caminho span.etapa { background: #fff; border-radius: 12px; padding: 10px 16px; }
+.passo .caminho span.seta { color: var(--goiabada); }
+
+/* logo Mesaí */
+.logo { position: relative; display: inline-block; font: 800 1em/1 var(--titulo); letter-spacing: -0.03em; }
+.logo .i { position: relative; }
+.logo svg { position: absolute; top: 0.06em; left: 0.02em; width: 0.58em; }
+
+/* iPad deitado: tela 1180×820 escalada */
+.ipad { position: absolute; width: 1268px; height: 908px; border-radius: 64px; background: #1d1b1f; padding: 44px; box-shadow: 0 40px 80px -30px rgba(42,13,35,.55); }
+.ipad::before { content: ""; position: absolute; left: 50%; top: 18px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #343038; }
+.ipad .botao-cima { position: absolute; right: 120px; top: -7px; width: 110px; height: 8px; border-radius: 6px 6px 0 0; background: #2b282e; }
+.tela { position: relative; width: 1180px; height: 820px; border-radius: 22px; overflow: hidden; background: #fff; }
+.tela img.print { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
+
+/* tablet Android deitado: tela 1280×800 */
+.android { position: absolute; width: 1352px; height: 872px; border-radius: 42px; background: #111214; padding: 36px; box-shadow: 0 40px 80px -30px rgba(17,18,20,.6); }
+.android::before { content: ""; position: absolute; left: 50%; top: 14px; width: 9px; height: 9px; margin-left: -4px; border-radius: 50%; background: #2a2c30; }
+.android .tela { width: 1280px; height: 800px; border-radius: 14px; }
+
+/* dedo (toque) */
+.toque { position: absolute; width: 74px; height: 74px; margin: -37px 0 0 -37px; border-radius: 50%; background: rgba(255,255,255,.55); border: 5px solid rgba(58,18,48,.55); box-shadow: 0 6px 18px rgba(0,0,0,.25); z-index: 50; }
+
+/* barras de sistema desenhadas (genéricas) */
+.safari { position: absolute; left: 0; right: 0; top: 0; height: 74px; background: #f2f2f4; display: flex; align-items: center; gap: 18px; padding: 0 22px; font: 600 22px var(--texto); color: #222; z-index: 5; }
+.safari .url { flex: 1; height: 46px; border-radius: 12px; background: #e3e3e8; display: flex; align-items: center; justify-content: center; color: #333; }
+.chrome { position: absolute; left: 0; right: 0; top: 0; height: 70px; background: #fff; display: flex; align-items: center; gap: 16px; padding: 0 20px; font: 500 22px var(--texto); color: #202124; border-bottom: 1px solid #e3e3e3; z-index: 5; }
+.chrome .url { flex: 1; height: 46px; border-radius: 23px; background: #f1f3f4; display: flex; align-items: center; padding: 0 22px; }
+.icone-sis { width: 30px; height: 30px; }
+
+/* painel/lista de sistema */
+.folha { position: absolute; background: #f7f7f9; border-radius: 24px; box-shadow: 0 20px 60px rgba(0,0,0,.28); font: 500 24px var(--texto); color: #1c1c1e; overflow: hidden; z-index: 20; }
+.folha .linha { display: flex; align-items: center; gap: 18px; padding: 20px 26px; border-bottom: 1px solid #e4e4e8; background: #fff; }
+.folha .linha.dest { background: #fff4d6; font-weight: 700; }
+.chave { margin-left: auto; width: 62px; height: 36px; border-radius: 18px; background: #d6d6da; position: relative; }
+.chave i { position: absolute; top: 3px; left: 3px; width: 30px; height: 30px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+.chave.on { background: #34c759; }
+.chave.on i { left: 29px; }
+.chave.android.on { background: #1a73e8; }
+
+/* tela inicial com ícones */
+.inicio { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(6, 120px); gap: 46px 70px; align-content: start; justify-content: center; padding-top: 110px; }
+.app { display: flex; flex-direction: column; align-items: center; gap: 10px; font: 600 19px var(--texto); color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.5); }
+.app .ic { width: 108px; height: 108px; border-radius: 26px; }
+.app img.ic { object-fit: cover; }
+.app.redondo .ic { border-radius: 50%; }
+
+.aviso { position: absolute; left: 50%; top: 34px; transform: translateX(-50%); background: rgba(28,28,30,.92); color: #fff; border-radius: 20px; padding: 18px 30px; font: 700 26px var(--texto); z-index: 30; white-space: nowrap; }
