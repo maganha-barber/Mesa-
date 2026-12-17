@@ -193,3 +193,8 @@ html.lenis, html.lenis body { height: auto; }
   -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 18px 100%;
   mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 18px 100%;
 }
+
+/* Cardápio e painel (useTelaFixa): nada desliza pro lado nem estica além da borda no tablet e no celular */
+html.tela-fixa, html.tela-fixa body { overscroll-behavior: none; overflow-x: clip; }
+html.tela-fixa { background: var(--color-loucca); }
+html.tela-fixa body { position: relative; max-width: 100vw; }

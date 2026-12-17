@@ -1,4 +1,5 @@
 "use client";
+import { useTelaFixa } from "@/lib/useTelaFixa";
 import { useTempoMinimo } from "@/lib/useTempoMinimo";
 import { useTemaDaCasa } from "@/lib/useTema";
 import { Carregando } from "@/components/Carregando";
@@ -32,6 +33,7 @@ import { brl, contaDaMesa, couvertDaMesa, mesasOcupadas, MOTIVOS_CANCELAMENTO, N
 type Tab = "pedidos" | "mesas" | "cardapio" | "visual" | "financas";
 
 export default function PainelPage() {
+  useTelaFixa();
   const { slug } = useParams<{ slug: string }>();
   const url = `/api/painel/${slug}`;
   const viuFrigideira = useTempoMinimo();

@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronDown, ExternalLink, RefreshCw, Search } from "lucide-react";
+import { ArrowLeft, ChevronDown, ExternalLink, LogOut, RefreshCw, Search } from "lucide-react";
+import { supabaseBrowser, supabaseLigado } from "@/lib/supabaseBrowser";
 import { api } from "@/lib/client";
 import type { CasaStats } from "@/lib/adminStats";
 import type { Situacao } from "@/lib/assinatura";
@@ -48,6 +49,11 @@ export function Admin() {
   useEffect(() => { void Promise.resolve().then(carregar); }, [carregar]);
   useEffect(() => { if (erro?.status === 401) router.replace("/entrar?volta=/admin"); }, [erro, router]);
 
+  async function sair() {
+    if (supabaseLigado) await supabaseBrowser().auth.signOut();
+    router.replace("/entrar");
+  }
+
   const casas = useMemo(() => {
     const q = busca.trim().toLowerCase();
     return (d?.casas ?? []).filter((c) => {
@@ -82,6 +88,14 @@ export function Admin() {
               </button>
             ))}
             <button onClick={carregar} aria-label="Atualizar" className="rounded-[10px] p-2.5 hover:bg-jabuticaba-2"><RefreshCw className="size-4" /></button>
+          </div>
+          <div className="flex w-full items-center gap-1 sm:w-auto">
+            <Link href="/painel" className="flex items-center gap-2 rounded-[12px] bg-manga px-3.5 py-2 font-semibold text-jabuticaba transition hover:brightness-105 active:scale-95">
+              <ArrowLeft className="size-4" /> Voltar pro painel
+            </Link>
+            <button onClick={sair} className="flex items-center gap-2 rounded-[12px] px-3.5 py-2 font-semibold transition hover:bg-jabuticaba-2 active:scale-95">
+              <LogOut className="size-4" /> Sair
+            </button>
           </div>
         </div>
       </header>

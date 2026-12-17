@@ -1,4 +1,5 @@
 "use client";
+import { useTelaFixa } from "@/lib/useTelaFixa";
 import { useTempoMinimo } from "@/lib/useTempoMinimo";
 import { useTemaDaCasa } from "@/lib/useTema";
 import { Carregando } from "@/components/Carregando";
@@ -30,6 +31,7 @@ function precoLinha(item: MenuItem | undefined, l: CartLine, emRodizio = false) 
 const ETAPAS = ["recebido", "preparando", "pronto", "entregue"] as const;
 
 export default function MesaPage() {
+  useTelaFixa();
   const { token } = useParams<{ token: string }>();
   const { data, error, refresh } = usePolling<TableView>(`/api/mesa/${token}`, 4000);
   const viuFrigideira = useTempoMinimo();
