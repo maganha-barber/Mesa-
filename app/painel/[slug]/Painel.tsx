@@ -271,7 +271,7 @@ function Pedidos({ slug, orders, tables, comRodizio, onStatus }: { slug: string;
                     <p className="max-w-56 text-base text-tinta-2">{col.vazio}</p>
                   </div>
                 )}
-                {list.map((o) => <Comanda comRodizio={comRodizio} key={o.id} o={o} barra={col.barra} onStatus={onStatus} />)}
+                <ListaDaColuna list={list} barra={col.barra} comRodizio={comRodizio} onStatus={onStatus} />
               </div>
             </section>
           );
@@ -831,5 +831,18 @@ function BoasVindasCard({ slug, restaurant, onSalvar }: {
         <p className="mt-2 text-sm text-tinta-2">Toque em “{txt.botao}” na prévia pra ver a pergunta do rodízio.</p>
       </div>
     </form>
+  );
+}
+
+/** Comandas de uma coluna, 6 por página (no rodízio a fila cresce rápido); a mais antiga sempre na primeira página. */
+function ListaDaColuna({ list, barra, comRodizio, onStatus }: {
+  list: Order[]; barra: string; comRodizio: boolean; onStatus: (id: string, s: OrderStatus, reason?: string) => void;
+}) {
+  const pag = usePagination(list, 6);
+  return (
+    <>
+      {pag.items.map((o) => <Comanda comRodizio={comRodizio} key={o.id} o={o} barra={barra} onStatus={onStatus} />)}
+      {pag.pages > 1 && <div className="rounded-[14px] bg-white/60 px-3 pb-3 pt-0.5"><Pagination {...pag} /></div>}
+    </>
   );
 }
