@@ -36,9 +36,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
         return { slug: restaurant.slug, mesa: table.number, mesas: await tablesWithStatus(restaurant.id) };
       case "trocar":
         return moveTable(restaurant.id, table.id, String(body.to ?? ""));
-      case "liberar":
-        await closeTable(restaurant.id, table.id);
+      case "liberar": {
+        // "Cliente não pagou": o motivo fica guardado nos pedidos da conta e aparece nas Finanças
+        const naoPagou = body.naoPagou === undefined ? "" : String(body.naoPagou).trim().slice(0, 200);
+        if (body.naoPagou !== undefined && naoPagou.length < 3) throw new ApiError("Conte o que aconteceu (pelo menos 3 letras)");
+        await closeTable(restaurant.id, table.id, naoPagou);
         return { ok: true };
+      }
       default:
         throw new ApiError("Ação desconhecida");
     }

@@ -228,9 +228,12 @@ export function validFoto(raw: unknown) {
 }
 
 /** O que aparece nas boas-vindas da mesa: foto de fundo, frase, endereço e horário. */
-export type InfoCasa = { coverPhoto: string; tagline: string; address: string; hours: string; boasVindas: TextosBoasVindas };
+export type InfoCasa = { name?: string; coverPhoto: string; tagline: string; address: string; hours: string; boasVindas: TextosBoasVindas };
 export function validInfoCasa(raw: unknown): InfoCasa {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const txt = (v: unknown, max: number) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
-  return { coverPhoto: validFoto(r.coverPhoto), tagline: txt(r.tagline, 80), address: txt(r.address, 120), hours: txt(r.hours, 80), boasVindas: lerBoasVindas(r.boasVindas) };
+  // nome da casa: o endereço (slug) e os QR das mesas não mudam junto
+  const name = r.name === undefined ? undefined : txt(r.name, 80);
+  if (name !== undefined && name.length < 2) throw new ApiError("Nome do restaurante: de 2 a 80 letras");
+  return { name, coverPhoto: validFoto(r.coverPhoto), tagline: txt(r.tagline, 80), address: txt(r.address, 120), hours: txt(r.hours, 80), boasVindas: lerBoasVindas(r.boasVindas) };
 }

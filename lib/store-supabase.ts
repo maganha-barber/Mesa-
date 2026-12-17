@@ -47,7 +47,7 @@ const toItem = (i: any): MenuItem => ({
 });
 const toOrder = (o: any): Order => ({
   id: o.id, restaurantId: o.restaurant_id, tableId: o.table_id, tableNumber: o.table_number, lines: o.lines,
-  totalCents: o.total_cents, status: o.status, cancelReason: o.cancel_reason ?? "", createdAt: o.created_at,
+  totalCents: o.total_cents, status: o.status, cancelReason: o.cancel_reason ?? "", unpaidReason: o.unpaid_reason ?? "", createdAt: o.created_at,
 });
 const toCall = (c: any): Call => ({
   id: c.id, restaurantId: c.restaurant_id, tableId: c.table_id, tableNumber: c.table_number, type: c.type,
@@ -436,8 +436,16 @@ async function abrirEm(tableId: string, quando: string) {
   check(res, "abrir mesa");
 }
 
-export async function closeTable(restaurantId: string, tableId: string) {
+/** Fecha a conta da mesa. Com `naoPagou`, os pedidos daquela conta guardam o motivo (migração 14). */
+export async function closeTable(restaurantId: string, tableId: string, naoPagou = "") {
   const t = await mesaDaCasa(restaurantId, tableId);
+  if (naoPagou) {
+    const ids = (await pedidosDaSessao(t)).filter((o) => o.status !== "cancelado").map((o) => o.id);
+    if (!ids.length) throw new ApiError("Essa mesa não tem pedido pra marcar como não pago");
+    const res = await db().from("orders").update({ unpaid_reason: naoPagou }).in("id", ids).eq("restaurant_id", restaurantId);
+    if (semColuna(res.error)) throw new ApiError("Falta rodar supabase/migracao-14-nao-pagou.sql no Supabase", 503);
+    check(res, "conta não paga");
+  }
   const agora = new Date().toISOString();
   await abrirEm(t.id, agora);
   await gravarPessoas(t.id, null);
@@ -501,7 +509,7 @@ export async function tablesWithStatus(restaurantId: string) {
 }
 
 export async function setInfoCasa(restaurantId: string, info: InfoCasa) {
-  check(await db().from("restaurants").update({ cover_photo: info.coverPhoto, tagline: info.tagline, address: info.address, hours: info.hours }).eq("id", restaurantId), "boas-vindas");
+  check(await db().from("restaurants").update({ ...(info.name ? { name: info.name } : {}), cover_photo: info.coverPhoto, tagline: info.tagline, address: info.address, hours: info.hours }).eq("id", restaurantId), "boas-vindas");
   // os textos ficam numa coluna própria (migração 09); foto, frase, endereço e horário já salvaram acima
   const res = await db().from("restaurants").update({ boas_vindas: info.boasVindas }).eq("id", restaurantId);
   if (semColuna(res.error)) throw new ApiError("Foto, frase, endereço e horário salvos. Pros outros textos, falta rodar a migração 09 no Supabase.", 503);

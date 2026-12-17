@@ -350,8 +350,13 @@ function mesaDaCasa(restaurantId: string, tableId: string) {
 }
 const daSessao = (t: Table, demo = false) => db.orders.filter((o) => o.tableId === t.id && Date.parse(o.createdAt) >= inicioSessao(t, Date.now(), demo));
 
-export async function closeTable(restaurantId: string, tableId: string) {
+export async function closeTable(restaurantId: string, tableId: string, naoPagou = "") {
   const t = mesaDaCasa(restaurantId, tableId);
+  if (naoPagou) {
+    const os = daSessao(t).filter((o) => o.status !== "cancelado");
+    if (!os.length) throw new ApiError("Essa mesa não tem pedido pra marcar como não pago");
+    for (const o of os) o.unpaidReason = naoPagou;
+  }
   t.openedAt = new Date().toISOString();
   t.people = null;
   for (const c of db.calls) if (c.tableId === t.id && !c.resolvedAt) c.resolvedAt = t.openedAt;
@@ -399,7 +404,7 @@ export async function tablesWithStatus(restaurantId: string) {
 
 export async function setInfoCasa(restaurantId: string, info: InfoCasa) {
   const r = db.restaurants.find((x) => x.id === restaurantId);
-  if (r) Object.assign(r, info);
+  if (r) { const { name, ...resto } = info; Object.assign(r, resto); if (name) r.name = name; }
 }
 
 /* ───── Mensalidade (só pra desenvolver: some quando o servidor reinicia) ───── */

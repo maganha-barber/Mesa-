@@ -5,7 +5,7 @@ import { api } from "@/lib/client";
 import { Acento } from "@/components/Marca";
 import { Pagination, usePagination } from "@/components/Pagination";
 import { brl, STATUS_LABEL, type Order } from "@/lib/types";
-import { COMPARA_COM, NOME_PERIODO, PERIODOS, type Financas as Dados, type Periodo } from "@/lib/financas";
+import { COMPARA_COM, NOME_PERIODO, PERIODOS, naoPago, vendeu, type Financas as Dados, type Periodo } from "@/lib/financas";
 
 const SEMANA = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 const dataHora = (iso: string) => new Date(iso).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
@@ -38,12 +38,12 @@ function Cartao({ titulo, valor, agora, antes, inverter, detalhe }: { titulo: st
 
 function baixarCsv(pedidos: Order[], periodo: Periodo) {
   const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
-  const linhas = [["Data", "Mesa", "Itens", "Situação", "Motivo do cancelamento", "Total (R$)"].join(";")];
+  const linhas = [["Data", "Mesa", "Itens", "Situação", "Motivo (cancelado ou não pago)", "Total (R$)"].join(";")];
   for (const o of pedidos) {
     linhas.push([
       dataHora(o.createdAt), String(o.tableNumber),
       esc(o.lines.map((l) => `${l.qty}x ${l.name}${l.variant ? ` (${l.variant})` : ""}`).join(", ")),
-      STATUS_LABEL[o.status], esc(o.cancelReason ?? ""), (o.totalCents / 100).toFixed(2).replace(".", ","),
+      naoPago(o) ? "Não pagou" : STATUS_LABEL[o.status], esc(naoPago(o) ? o.unpaidReason ?? "" : o.cancelReason ?? ""), (o.totalCents / 100).toFixed(2).replace(".", ","),
     ].join(";"));
   }
   // BOM pro Excel abrir os acentos certos
@@ -58,7 +58,7 @@ export function Financas({ slug, irPara }: { slug: string; irPara?: (aba: "mesas
   const [dados, setDados] = useState<Dados | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
-  const [filtro, setFiltro] = useState<"todos" | "vendidos" | "cancelados">("todos");
+  const [filtro, setFiltro] = useState<"todos" | "vendidos" | "cancelados" | "não pagos">("todos");
 
   const carregar = useCallback(async (p: Periodo) => {
     setCarregando(true);
@@ -74,7 +74,7 @@ export function Financas({ slug, irPara }: { slug: string; irPara?: (aba: "mesas
   // eslint-disable-next-line react-hooks/set-state-in-effect -- busca ao trocar o período
   useEffect(() => { carregar(periodo); }, [carregar, periodo]);
 
-  const lista = (dados?.pedidos ?? []).filter((o) => filtro === "todos" || (filtro === "cancelados" ? o.status === "cancelado" : o.status !== "cancelado"));
+  const lista = (dados?.pedidos ?? []).filter((o) => filtro === "todos" || (filtro === "cancelados" ? o.status === "cancelado" : filtro === "não pagos" ? naoPago(o) : vendeu(o)));
   const pag = usePagination(lista, 12);
 
   return (
@@ -119,7 +119,10 @@ export function Financas({ slug, irPara }: { slug: string; irPara?: (aba: "mesas
             <Cartao titulo="Pedidos" valor={String(dados.atual.pedidos)} agora={dados.atual.pedidos} antes={dados.anterior.pedidos} detalhe={`antes: ${dados.anterior.pedidos}`} />
             <Cartao titulo="Ticket médio" valor={brl(dados.atual.ticketCents)} agora={dados.atual.ticketCents} antes={dados.anterior.ticketCents} detalhe={`antes: ${brl(dados.anterior.ticketCents)}`} />
             <Cartao titulo="Itens vendidos" valor={String(dados.atual.itens)} agora={dados.atual.itens} antes={dados.anterior.itens} detalhe={`antes: ${dados.anterior.itens}`} />
-            <Cartao titulo="Cancelados" valor={`${dados.atual.cancelados} · ${brl(dados.atual.canceladoCents)}`} agora={dados.atual.canceladoCents} antes={dados.anterior.canceladoCents} inverter detalhe="que deixou de entrar" />
+            <Cartao titulo={dados.atual.naoPagos ? "Cancelados e não pagos" : "Cancelados"}
+              valor={`${dados.atual.cancelados + dados.atual.naoPagos} · ${brl(dados.atual.canceladoCents + dados.atual.naoPagoCents)}`}
+              agora={dados.atual.canceladoCents + dados.atual.naoPagoCents} antes={dados.anterior.canceladoCents + (dados.anterior.naoPagoCents ?? 0)} inverter
+              detalhe={dados.atual.naoPagos ? `${dados.atual.cancelados} ${dados.atual.cancelados === 1 ? "cancelado" : "cancelados"} · ${dados.atual.naoPagos} ${dados.atual.naoPagos === 1 ? "pedido" : "pedidos"} de conta não paga (${brl(dados.atual.naoPagoCents)})` : "que deixou de entrar"} />
           </section>
 
           {/* Gráfico */}
@@ -192,7 +195,7 @@ export function Financas({ slug, irPara }: { slug: string; irPara?: (aba: "mesas
             <div className="flex flex-wrap items-center gap-3">
               <h3 className="mr-auto font-display text-xl font-extrabold">Todos os pedidos <span className="preco text-tinta-2">{lista.length}</span></h3>
               <div className="inline-flex rounded-[12px] bg-loucca-2 p-1 text-base">
-                {(["todos", "vendidos", "cancelados"] as const).map((f) => (
+                {(["todos", "vendidos", "cancelados", "não pagos"] as const).map((f) => (
                   <button key={f} onClick={() => { setFiltro(f); pag.setPage(1); }}
                     className={`rounded-[9px] px-3 py-1.5 font-semibold capitalize transition ${filtro === f ? "bg-white text-jabuticaba" : "text-tinta-2 hover:text-jabuticaba"}`}>{f}</button>
                 ))}
@@ -213,10 +216,11 @@ export function Financas({ slug, irPara }: { slug: string; irPara?: (aba: "mesas
                         <span className="block text-sm text-tinta-2">
                           {dataHora(o.createdAt)} · Mesa {o.tableNumber}
                           {o.status === "cancelado" && o.cancelReason && <span className="font-semibold text-goiabada"> · {o.cancelReason}</span>}
+                          {naoPago(o) && <span className="font-semibold text-goiabada"> · não pagou: {o.unpaidReason}</span>}
                         </span>
                       </span>
-                      <span className={`preco font-bold ${o.status === "cancelado" ? "text-tinta-2 line-through" : ""}`}>{brl(o.totalCents)}</span>
-                      <span className={`hidden w-24 rounded-[8px] px-2 py-1 text-center text-sm font-semibold sm:block ${o.status === "cancelado" ? "bg-[#f7dde4] text-goiabada" : "bg-white"}`}>{STATUS_LABEL[o.status]}</span>
+                      <span className={`preco font-bold ${vendeu(o) ? "" : "text-tinta-2 line-through"}`}>{brl(o.totalCents)}</span>
+                      <span className={`hidden w-24 rounded-[8px] px-2 py-1 text-center text-sm font-semibold sm:block ${vendeu(o) ? "bg-white" : "bg-[#f7dde4] text-goiabada"}`}>{naoPago(o) ? "Não pagou" : STATUS_LABEL[o.status]}</span>
                     </li>
                   ))}
                 </ul>
@@ -230,7 +234,7 @@ export function Financas({ slug, irPara }: { slug: string; irPara?: (aba: "mesas
   );
 }
 
-const semNada = (d: Dados) => !d.atual.pedidos && !d.anterior.pedidos && !d.atual.cancelados && !d.anterior.cancelados;
+const semNada = (d: Dados) => !d.atual.pedidos && !d.anterior.pedidos && !d.atual.cancelados && !d.anterior.cancelados && !d.atual.naoPagos && !d.anterior.naoPagos;
 
 /** Casa sem venda no período: em vez de uma tela de zeros, o que fazer pra primeira venda chegar. */
 function PrimeiraVenda({ periodo, irPara, ver90 }: { periodo: Periodo; irPara?: (aba: "mesas" | "cardapio") => void; ver90: () => void }) {

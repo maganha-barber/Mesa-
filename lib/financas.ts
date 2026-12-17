@@ -1,7 +1,7 @@
 /**
  * Finanças do painel: soma os pedidos de um período e compara com o mesmo trecho logo antes
  * (hoje até agora × ontem até a mesma hora; últimos 7 dias × os 7 anteriores…).
- * Pedido cancelado não conta como venda, mas aparece separado.
+ * Pedido cancelado e conta fechada sem pagamento não contam como venda, mas aparecem separados.
  */
 import type { Order } from "./types";
 
@@ -23,7 +23,7 @@ export function janela(p: Periodo, agora = Date.now()) {
   return { inicio, fim: agora, antesInicio: inicio - dur, antesFim: agora - dur };
 }
 
-export interface Totais { vendidoCents: number; pedidos: number; ticketCents: number; itens: number; cancelados: number; canceladoCents: number }
+export interface Totais { vendidoCents: number; pedidos: number; ticketCents: number; itens: number; cancelados: number; canceladoCents: number; naoPagos: number; naoPagoCents: number }
 export interface Financas {
   periodo: Periodo;
   inicio: string;
@@ -39,8 +39,13 @@ export interface Financas {
   pedidos: Order[];
 }
 
+/** Entrou dinheiro: nem cancelado nem conta fechada sem pagamento. */
+export const vendeu = (o: Order) => o.status !== "cancelado" && !o.unpaidReason;
+export const naoPago = (o: Order) => o.status !== "cancelado" && !!o.unpaidReason;
+
 function totais(os: Order[]): Totais {
-  const ok = os.filter((o) => o.status !== "cancelado");
+  const ok = os.filter(vendeu);
+  const np = os.filter(naoPago);
   const canc = os.filter((o) => o.status === "cancelado");
   const vendido = ok.reduce((s, o) => s + o.totalCents, 0);
   return {
@@ -50,6 +55,8 @@ function totais(os: Order[]): Totais {
     itens: ok.reduce((s, o) => s + o.lines.reduce((n, l) => n + l.qty, 0), 0),
     cancelados: canc.length,
     canceladoCents: canc.reduce((s, o) => s + o.totalCents, 0),
+    naoPagos: np.length,
+    naoPagoCents: np.reduce((s, o) => s + o.totalCents, 0),
   };
 }
 
@@ -60,7 +67,7 @@ export function calcularFinancas(todos: Order[], periodo: Periodo, taxaPct: numb
   const t = (o: Order) => Date.parse(o.createdAt);
   const atuais = todos.filter((o) => t(o) >= j.inicio && t(o) <= j.fim).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const antes = todos.filter((o) => t(o) >= j.antesInicio && t(o) <= j.antesFim);
-  const vendidos = atuais.filter((o) => o.status !== "cancelado");
+  const vendidos = atuais.filter(vendeu);
 
   // Série do gráfico: hoje por hora; senão um ponto por dia (todos os dias, mesmo sem venda).
   const serie: Financas["serie"] = [];

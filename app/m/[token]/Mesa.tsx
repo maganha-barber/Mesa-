@@ -13,7 +13,6 @@ import { BoasVindas } from "@/components/BoasVindas";
 import { Acento } from "@/components/Marca";
 import { api, usePolling } from "@/lib/client";
 import { calcular, descreverEscolhas, limiteDoGrupo, precoInicial, temOpcoes, variaPreco, type Escolha } from "@/lib/opcoes";
-import { useTabletFixo } from "@/lib/telaCheia";
 import { gratisNoRodizio, origemDoPedido, mesaNoRodizio, noCardapio, pessoasNoRodizio, type Cardapio, type Rodizio } from "@/lib/rodizio";
 import { brl, contaDaMesa, couvertDaMesa, pct, STATUS_LABEL, type CallType, type MenuItem, type Order, type TableView } from "@/lib/types";
 
@@ -116,7 +115,6 @@ export default function MesaPage() {
   function fecharBV() { localStorage.setItem(chaveBV, contaAtual); setBvVista(contaAtual); }
   const cardapio: Cardapio = emRodizio ? (escolhido ?? "rodizio") : "carta";
   const pelaRodizio = cardapio === "rodizio";
-  const tablet = useTabletFixo();
   // "só no rodízio" some do carrinho de quem está na carta
   const cartValid = cart.filter((l) => {
     const it = itemsById.get(l.itemId);
@@ -428,7 +426,7 @@ export default function MesaPage() {
         </div>
       )}
 
-      {equipeAberta && <MenuGarcom token={token} mesa={data.table.number} demo={data.restaurant.isDemo} tablet={tablet} onClose={() => setEquipeAberta(false)}
+      {equipeAberta && <MenuGarcom token={token} mesa={data.table.number} demo={data.restaurant.isDemo} onClose={() => setEquipeAberta(false)}
         onLiberada={() => { setCart([]); refresh(); setToast("Mesa liberada pro próximo cliente"); }} onTrocada={() => refresh()} />}
 
       {/* "Adicionar à tela de início" abre esta mesa em tela cheia */}
@@ -788,15 +786,16 @@ function ItemSheet({ item, gratis, onClose, onAdd }: { item: MenuItem | null; gr
 type MesaStatus = { id: string; number: number; token: string; ocupada: boolean };
 
 /** Menu do garçom: senha da casa, depois trocar a mesa, fechar a conta ou abrir o painel. */
-function MenuGarcom({ token, mesa, demo, tablet, onClose, onLiberada, onTrocada }: {
-  token: string; mesa: number; demo: boolean; tablet: ReturnType<typeof useTabletFixo>;
+function MenuGarcom({ token, mesa, demo, onClose, onLiberada, onTrocada }: {
+  token: string; mesa: number; demo: boolean;
   onClose: () => void; onLiberada: () => void; onTrocada: () => void;
 }) {
   const [pin, setPin] = useState("");
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [menu, setMenu] = useState<{ slug: string; mesas: MesaStatus[] } | null>(null);
-  const [tela, setTela] = useState<"menu" | "trocar" | "fechar">("menu");
+  const [tela, setTela] = useState<"menu" | "trocar" | "fechar" | "naoPagou">("menu");
+  const [motivo, setMotivo] = useState("");
   const [levada, setLevada] = useState<{ token: string; number: number } | null>(null);
   const url = `/api/mesa/${token}/equipe`;
   const router = useRouter();
@@ -815,7 +814,7 @@ function MenuGarcom({ token, mesa, demo, tablet, onClose, onLiberada, onTrocada 
   }
   const digito = (d: string) => { setErro(null); setPin((p) => (p.length < 8 ? p + d : p)); };
 
-  const titulo = !menu ? "Área do garçom" : levada ? "Conta trocada" : tela === "trocar" ? `Levar a mesa ${mesa} pra…` : tela === "fechar" ? "Fechar a conta" : `Mesa ${mesa}`;
+  const titulo = !menu ? "Área do garçom" : levada ? "Conta trocada" : tela === "trocar" ? `Levar a mesa ${mesa} pra…` : tela === "fechar" ? "Cliente pagou" : tela === "naoPagou" ? "Cliente não pagou" : `Mesa ${mesa}`;
   const btn = "flex w-full items-center justify-between rounded-[14px] px-5 py-4 text-left font-display text-lg font-bold transition active:scale-[0.99]";
   return (
     <Sheet open onClose={onClose} title={titulo}>
@@ -867,7 +866,7 @@ function MenuGarcom({ token, mesa, demo, tablet, onClose, onLiberada, onTrocada 
         </div>
       ) : tela === "fechar" ? (
         <div>
-          <p className="text-lg">O cliente já pagou? A mesa {mesa} volta zerada: o próximo cliente não vê nada da conta anterior.</p>
+          <p className="text-lg">Fechar a conta da mesa {mesa} como paga? A mesa volta zerada: o próximo cliente não vê nada da conta anterior.</p>
           {erro && <p role="alert" className="mt-3 text-base font-semibold text-goiabada">{erro}</p>}
           <div className="mt-5 space-y-2">
             <button disabled={carregando} onClick={async () => { if (await chamar({ action: "liberar" })) { onLiberada(); onClose(); } }}
@@ -875,17 +874,30 @@ function MenuGarcom({ token, mesa, demo, tablet, onClose, onLiberada, onTrocada 
             <button onClick={() => setTela("menu")} className={`${btn} bg-white`}>Voltar</button>
           </div>
         </div>
+      ) : tela === "naoPagou" ? (
+        <div>
+          <p className="text-lg">O que aconteceu? Fica guardado nas Finanças do painel, junto com os cancelados, e a mesa {mesa} volta zerada.</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {["Saiu sem pagar", "Cartão recusado", "Vai pagar depois", "Cortesia da casa"].map((m) => (
+              <button key={m} onClick={() => setMotivo(m)}
+                className={`rounded-full px-4 py-2 text-base font-semibold transition active:scale-95 ${motivo === m ? "bg-jabuticaba text-white" : "bg-white hover:bg-loucca-2"}`}>{m}</button>
+            ))}
+          </div>
+          <textarea value={motivo} onChange={(e) => setMotivo(e.target.value.slice(0, 200))} rows={3} placeholder="Ou escreva o que foi"
+            className="mt-3 w-full resize-none rounded-[14px] border-2 border-loucca-3 bg-white px-4 py-3 text-lg outline-none focus:border-jabuticaba" />
+          {erro && <p role="alert" className="mt-3 text-base font-semibold text-goiabada">{erro}</p>}
+          <div className="mt-4 space-y-2">
+            <button disabled={carregando || motivo.trim().length < 3}
+              onClick={async () => { if (await chamar({ action: "liberar", naoPagou: motivo.trim() })) { onLiberada(); onClose(); } }}
+              className={`${btn} justify-center bg-goiabada text-white disabled:opacity-50`}>{carregando ? "Fechando…" : "Enviar e fechar a conta"}</button>
+            <button onClick={() => setTela("menu")} className={`${btn} bg-white`}>Voltar</button>
+          </div>
+        </div>
       ) : (
         <div className="space-y-2">
           <button onClick={() => setTela("trocar")} className={`${btn} bg-white`}>Trocar de mesa <span className="font-sans text-sm font-semibold text-tinta-2">leva os pedidos junto</span></button>
-          <button onClick={() => setTela("fechar")} className={`${btn} bg-white`}>Fechar a conta <span className="font-sans text-sm font-semibold text-tinta-2">mesa zera pro próximo</span></button>
-          {tablet.fixo ? (
-            <button onClick={() => tablet.desligar()} className={`${btn} bg-white`}>Sair da tela cheia <span className="font-sans text-sm font-semibold text-tinta-2">pra usar o tablet em outra coisa</span></button>
-          ) : (
-            <button onClick={async () => { await tablet.ligar(); onClose(); }} className={`${btn} bg-jabuticaba text-white`}>
-              Deixar este tablet fixo na mesa <span className="font-sans text-sm font-semibold text-white/75">tela cheia, sem a barra do navegador</span>
-            </button>
-          )}
+          <button onClick={() => setTela("fechar")} className={`${btn} bg-white`}>Cliente pagou <span className="font-sans text-sm font-semibold text-tinta-2">fechar a conta</span></button>
+          <button onClick={() => { setMotivo(""); setTela("naoPagou"); }} className={`${btn} bg-white`}>Cliente não pagou <span className="font-sans text-sm font-semibold text-tinta-2">fechar a conta e dizer o motivo</span></button>
           <button onClick={() => router.push(`/painel/${menu.slug}`)} className={`${btn} bg-white`}>Abrir o painel da casa <span className="font-sans text-sm font-semibold text-tinta-2">pede o login</span></button>
           <button onClick={onClose} className={`${btn} justify-center bg-manga text-sobre-manga`}>Voltar pro cardápio</button>
         </div>

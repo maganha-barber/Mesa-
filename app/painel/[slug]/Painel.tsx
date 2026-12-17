@@ -186,7 +186,7 @@ export default function PainelPage() {
         {tab === "mesas" && <Mesas restaurant={data.restaurant} tables={data.tables} orders={data.orders} act={act} />}
         {tab === "visual" && <>
           {/* boas-vindas primeiro: é a primeira coisa que o cliente vê ao sentar */}
-          <BoasVindasCard key={JSON.stringify([data.restaurant.coverPhoto, data.restaurant.tagline, data.restaurant.address, data.restaurant.hours, data.restaurant.boasVindas])}
+          <BoasVindasCard key={JSON.stringify([data.restaurant.name, data.restaurant.coverPhoto, data.restaurant.tagline, data.restaurant.address, data.restaurant.hours, data.restaurant.boasVindas])}
             slug={slug} restaurant={data.restaurant} onSalvar={(info) => act({ action: "casaInfo", info })} />
           <CoresCardapio key={`${data.restaurant.tema?.principal}${data.restaurant.tema?.destaque}`} tema={data.restaurant.tema ?? null} nome={data.restaurant.name}
             itens={data.items} isDemo={data.restaurant.isDemo} onSalvar={(tema) => act({ action: "tema", tema })} />
@@ -735,9 +735,10 @@ function TabletTravado() {
 /** A primeira tela que o cliente vê na mesa: tudo editável (foto, textos, botão, QR), com a tela de verdade ao lado em miniatura. */
 function BoasVindasCard({ slug, restaurant, onSalvar }: {
   slug: string; restaurant: Restaurant;
-  onSalvar: (info: { coverPhoto: string; tagline: string; address: string; hours: string; boasVindas: TextosBoasVindas }) => Promise<boolean>;
+  onSalvar: (info: { name: string; coverPhoto: string; tagline: string; address: string; hours: string; boasVindas: TextosBoasVindas }) => Promise<boolean>;
 }) {
   const inicial = restaurant.boasVindas ?? BOAS_VINDAS_PADRAO;
+  const [nome, setNome] = useState(restaurant.name);
   const [foto, setFoto] = useState(restaurant.coverPhoto);
   const [frase, setFrase] = useState(restaurant.tagline);
   const [endereco, setEndereco] = useState(restaurant.address);
@@ -756,7 +757,7 @@ function BoasVindasCard({ slug, restaurant, onSalvar }: {
     return () => ro.disconnect();
   }, []);
 
-  const mudou = foto !== restaurant.coverPhoto || frase !== restaurant.tagline || endereco !== restaurant.address
+  const mudou = nome.trim() !== restaurant.name || foto !== restaurant.coverPhoto || frase !== restaurant.tagline || endereco !== restaurant.address
     || horario !== restaurant.hours || JSON.stringify(txt) !== JSON.stringify(inicial);
   const muda = <K extends keyof TextosBoasVindas>(k: K, v: TextosBoasVindas[K]) => setTxt((x) => ({ ...x, [k]: v }));
 
@@ -779,11 +780,16 @@ function BoasVindasCard({ slug, restaurant, onSalvar }: {
   const rotulo = "block font-display text-base font-bold";
   const dica = "mt-1 block font-sans text-sm font-normal text-tinta-2";
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (!restaurant.isDemo) onSalvar({ coverPhoto: foto, tagline: frase, address: endereco, hours: horario, boasVindas: txt }); }}
+    <form onSubmit={(e) => { e.preventDefault(); if (!restaurant.isDemo) onSalvar({ name: nome.trim(), coverPhoto: foto, tagline: frase, address: endereco, hours: horario, boasVindas: txt }); }}
       className="mb-6 grid gap-6 rounded-[20px] bg-white p-5 sm:p-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
       <div className="min-w-0">
         <h2 className="font-display text-2xl font-extrabold tracking-[-0.02em]">Boas-vindas da mesa</h2>
         <p className="text-base text-tinta-2">A primeira tela que o cliente vê ao sentar. Mude a foto e qualquer texto: a prévia ao lado mostra como fica no tablet.</p>
+
+        <label className={`${rotulo} mt-6`}>Nome do restaurante
+          <input value={nome} maxLength={80} required minLength={2} disabled={restaurant.isDemo} onChange={(e) => setNome(e.target.value)} className={campo} />
+          <span className={dica}>Aparece no cardápio, no painel e nas cobranças. Os QR das mesas continuam os mesmos.</span>
+        </label>
 
         <h3 className="mt-6 font-display text-lg font-extrabold">Foto de fundo</h3>
         <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -807,7 +813,7 @@ function BoasVindasCard({ slug, restaurant, onSalvar }: {
             <input value={txt.saudacao} maxLength={40} onChange={(e) => muda("saudacao", e.target.value)} placeholder="Seja bem-vindo ao" className={campo} />
           </label>
           <label className={rotulo}>Nome em destaque
-            <input value={txt.titulo} maxLength={60} onChange={(e) => muda("titulo", e.target.value)} placeholder={restaurant.name} className={campo} />
+            <input value={txt.titulo} maxLength={60} onChange={(e) => muda("titulo", e.target.value)} placeholder={nome || restaurant.name} className={campo} />
             <span className={dica}>Vazio usa o nome da casa.</span>
           </label>
           <label className={`${rotulo} sm:col-span-2`}>Frase embaixo do nome
@@ -848,7 +854,7 @@ function BoasVindasCard({ slug, restaurant, onSalvar }: {
         <p className="mb-2 font-display text-lg font-extrabold">Como fica no tablet</p>
         <div ref={caixa} className="relative w-full overflow-hidden rounded-[16px] bg-jabuticaba" style={{ aspectRatio: "1180 / 820" }}>
           <div className="absolute left-0 top-0 origin-top-left" style={{ width: 1180, height: 820, transform: `scale(${escala})` }}>
-            <BoasVindas previa nome={restaurant.name} tagline={frase} capa={foto} endereco={endereco} horario={horario} mesa={4}
+            <BoasVindas previa nome={nome || restaurant.name} tagline={frase} capa={foto} endereco={endereco} horario={horario} mesa={4}
               rodizio={restaurant.rodizio?.on ? restaurant.rodizio : null} textos={txt} onCarta={() => {}} onRodizio={() => {}} />
           </div>
         </div>

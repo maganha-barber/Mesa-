@@ -104,6 +104,7 @@ export interface Order {
   totalCents: number;
   status: OrderStatus;
   cancelReason: string; // aparece pro cliente quando a casa cancela
+  unpaidReason?: string; // a conta foi fechada sem pagamento: o motivo que o garçom deu
   createdAt: string;
 }
 
