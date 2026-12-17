@@ -12,6 +12,7 @@ import { origemDoPedido, RODIZIO_PADRAO, type Rodizio } from "@/lib/rodizio";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import QRCode from "qrcode";
 import { RotateCcw, Armchair, ArrowLeft, BellRing, Check, ChefHat, Clock, Flame, Lock, Trophy, LogOut, ExternalLink, Printer, Receipt, UtensilsCrossed, Volume2, VolumeX, X } from "lucide-react";
 import { api, somChamado, somPedido, usePolling } from "@/lib/client";
@@ -535,8 +536,10 @@ function Cancelar({ onCancelar }: { onCancelar: (motivo: string) => void }) {
         className="rounded-[12px] p-2.5 text-tinta-2 transition hover:bg-white hover:text-goiabada active:scale-90">
         <X className="size-5" />
       </button>
-      {aberto && (
-        <div className="animate-subir absolute bottom-full right-0 z-20 mb-2 w-72 rounded-[16px] bg-jabuticaba p-3 text-white shadow-2xl">
+      {aberto && createPortal(
+        // fora do card (que corta o que passa da borda): janela no meio da tela
+        <div className="fixed inset-0 z-[90] flex items-center justify-center bg-black/40 p-4" onClick={() => setAberto(false)}>
+        <div role="dialog" aria-label="Cancelar pedido" onClick={(e) => e.stopPropagation()} className="animate-subir w-full max-w-sm rounded-[16px] bg-jabuticaba p-4 text-white shadow-2xl">
           <p className="px-1 pb-2 font-display text-base font-bold">Cancelar por quê? O cliente vê o motivo.</p>
           <div className="space-y-1">
             {MOTIVOS_CANCELAMENTO.map((m) => (
@@ -551,6 +554,8 @@ function Cancelar({ onCancelar }: { onCancelar: (motivo: string) => void }) {
           </form>
           <button onClick={() => setAberto(false)} className="mt-2 w-full rounded-[10px] py-1.5 text-sm text-white/70 hover:text-white">Não cancelar</button>
         </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
