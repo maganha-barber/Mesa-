@@ -33,7 +33,14 @@ const ETAPAS = ["recebido", "preparando", "pronto", "entregue"] as const;
 export default function MesaPage() {
   useTelaFixa();
   const { token } = useParams<{ token: string }>();
-  const { data, error, refresh } = usePolling<TableView>(`/api/mesa/${token}`, 4000);
+  // a cada 15s; quando alguém toca na tela, confere na hora (no máximo 1 vez a cada 5s)
+  const { data, error, refresh } = usePolling<TableView>(`/api/mesa/${token}`, 15000);
+  useEffect(() => {
+    let ultimo = Date.now();
+    const toque = () => { if (Date.now() - ultimo > 5000) { ultimo = Date.now(); void refresh(); } };
+    window.addEventListener("pointerdown", toque, { passive: true });
+    return () => window.removeEventListener("pointerdown", toque);
+  }, [refresh]);
   const viuFrigideira = useTempoMinimo();
   useTemaDaCasa(data?.restaurant.tema);
 
