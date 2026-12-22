@@ -4,31 +4,66 @@ import type { Restaurant } from "./types";
 
 /** Dias antes de vencer em que o painel começa a avisar. */
 export const DIAS_AVISO = 5;
-/** Dias depois de vencer até o painel travar. */
-export const DIAS_TOLERANCIA = 7;
+/** Dias depois de vencer até o painel travar (está nos Termos de uso, seção de atraso). */
+export const DIAS_TOLERANCIA = 15;
+/** Dias grátis de toda casa nova, contados da criação. */
+export const DIAS_TESTE = 14;
+/** Casas criadas antes da trava existir contam o teste a partir daqui, pra ninguém travar sem aviso. */
+export const TESTE_DESDE = "2027-01-01T03:00:00.000Z";
 const DIA = 86_400_000;
 
+/** Empurra pra próxima 6h da manhã de Brasília: ninguém trava no meio do jantar. */
+function seisDaManha(ms: number) {
+  const d = new Date(ms);
+  d.setUTCHours(9, 0, 0, 0);
+  return d.getTime() < ms ? d.getTime() + DIA : d.getTime();
+}
+
+/** Até quando vai o teste grátis da casa. */
+export function fimDoTeste(criadaEm: string | null | undefined): string | null {
+  const t = criadaEm ? Date.parse(criadaEm) : NaN;
+  return Number.isFinite(t) ? new Date(seisDaManha(Math.max(t, Date.parse(TESTE_DESDE)) + DIAS_TESTE * DIA)).toISOString() : null;
+}
+
 export type Situacao =
-  | { tipo: "pendente" }                 // nunca pagou: usa, mas o painel pede pra ativar
+  | { tipo: "pendente" }                                  // nunca pagou e não dá pra saber quando foi criada: não trava
+  | { tipo: "teste"; ate: string; dias: number }          // nos dias grátis
   | { tipo: "ativa"; ate: string }
   | { tipo: "vencendo"; ate: string; dias: number }
   | { tipo: "atrasada"; ate: string; dias: number; travaEm: number }
-  | { tipo: "bloqueada"; ate: string };
+  | { tipo: "bloqueada"; ate: string; nuncaPagou: boolean };
 
-export function situacao(paidUntil: string | null | undefined, agora = Date.now()): Situacao {
-  const ate = paidUntil ? Date.parse(paidUntil) : NaN;
-  if (!Number.isFinite(ate)) return { tipo: "pendente" };
+type Datas = Pick<Restaurant, "paidUntil" | "testeAte">;
+
+export function situacao(r: Datas, agora = Date.now()): Situacao {
+  const ate = r.paidUntil ? Date.parse(r.paidUntil) : NaN;
+  if (!Number.isFinite(ate)) {
+    const fim = r.testeAte ? Date.parse(r.testeAte) : NaN;
+    if (!Number.isFinite(fim)) return { tipo: "pendente" };
+    const iso = new Date(fim).toISOString();
+    return agora < fim ? { tipo: "teste", ate: iso, dias: Math.max(1, Math.ceil((fim - agora) / DIA)) } : { tipo: "bloqueada", ate: iso, nuncaPagou: true };
+  }
   const iso = new Date(ate).toISOString();
   if (agora < ate - DIAS_AVISO * DIA) return { tipo: "ativa", ate: iso };
   if (agora < ate) return { tipo: "vencendo", ate: iso, dias: Math.max(1, Math.ceil((ate - agora) / DIA)) };
-  const atraso = Math.floor((agora - ate) / DIA);
-  if (atraso < DIAS_TOLERANCIA) return { tipo: "atrasada", ate: iso, dias: atraso, travaEm: DIAS_TOLERANCIA - atraso };
-  return { tipo: "bloqueada", ate: iso };
+  const trava = seisDaManha(ate + DIAS_TOLERANCIA * DIA);
+  if (agora < trava) return { tipo: "atrasada", ate: iso, dias: Math.floor((agora - ate) / DIA), travaEm: Math.max(1, Math.ceil((trava - agora) / DIA)) };
+  return { tipo: "bloqueada", ate: iso, nuncaPagou: false };
 }
 
+/** A casa ainda não fez nenhum pagamento? */
+export const semPagar = (s: Situacao) => s.tipo === "pendente" || s.tipo === "teste" || (s.tipo === "bloqueada" && s.nuncaPagou);
+
+/** Painel e pedidos parados por falta de pagamento. O exemplo nunca trava. */
+export const travada = (r: Datas & Pick<Restaurant, "isDemo">, agora = Date.now()) => !r.isDemo && situacao(r, agora).tipo === "bloqueada";
+
+/** De onde começa a contar o próximo período: quem paga durante o teste não perde os dias grátis. */
+export const baseDoPeriodo = (r: Datas) => r.paidUntil ?? r.testeAte ?? null;
+
 /** A próxima cobrança: começa quando a atual acaba (ou hoje). O cupom vale nos meses que começam antes do fim dele. */
-export function proximaCobranca(r: Pick<Restaurant, "plan" | "billing" | "coupon" | "paidUntil">, agora = Date.now()) {
-  const fim = r.paidUntil ? Date.parse(r.paidUntil) : NaN;
+export function proximaCobranca(r: Pick<Restaurant, "plan" | "billing" | "coupon" | "paidUntil" | "testeAte">, agora = Date.now()) {
+  const base = baseDoPeriodo(r);
+  const fim = base ? Date.parse(base) : NaN;
   const inicio = Number.isFinite(fim) && fim > agora ? fim : agora;
   const plano = PLANOS[r.plan];
   if (r.billing === "anual") {

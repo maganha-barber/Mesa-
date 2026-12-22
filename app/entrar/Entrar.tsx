@@ -98,7 +98,7 @@ export default function Entrar() {
   }
 
   return (
-    <main className="grid flex-1 bg-jabuticaba text-white lg:grid-cols-2">
+    <main data-clarity-mask="true" className="grid flex-1 bg-jabuticaba text-white lg:grid-cols-2">
       {/* A identidade da landing: grão, manchas, retícula de acentos e o tablet com o cardápio */}
       <div aria-hidden className="relative isolate hidden overflow-hidden bg-[#2c0d24] lg:flex lg:flex-col lg:justify-center lg:px-12 xl:px-16">
         <Manchas variante="abertura" />

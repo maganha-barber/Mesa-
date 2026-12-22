@@ -57,3 +57,10 @@ export const salvarIngrediente: typeof memoria.salvarIngrediente = (...a) => imp
 export const apagarIngrediente: typeof memoria.apagarIngrediente = (...a) => impl().apagarIngrediente(...a);
 export const mexerEstoque: typeof memoria.mexerEstoque = (...a) => impl().mexerEstoque(...a);
 export const salvarReceita: typeof memoria.salvarReceita = (...a) => impl().salvarReceita(...a);
+export const salvarLead: typeof memoria.salvarLead = (...a) => impl().salvarLead(...a);
+export const listarLeads: typeof memoria.listarLeads = (...a) => impl().listarLeads(...a);
+export const mudarLead: typeof memoria.mudarLead = (...a) => impl().mudarLead(...a);
+export const apagarLead: typeof memoria.apagarLead = (...a) => impl().apagarLead(...a);
+export const limparLeads: typeof memoria.limparLeads = (...a) => impl().limparLeads(...a);
+export const contarEvento: typeof memoria.contarEvento = (...a) => impl().contarEvento(...a);
+export const contagens: typeof memoria.contagens = (...a) => impl().contagens(...a);

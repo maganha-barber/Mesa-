@@ -44,3 +44,10 @@ export async function requirePanelAccess(slug: string) {
   }
   return access;
 }
+
+/** Igual, mas para a casa travada por falta de pagamento: só a assinatura continua aberta. */
+export async function requirePanelAtivo(slug: string) {
+  const access = await requirePanelAccess(slug);
+  if (access.travada) throw new ApiError("Painel travado. Pague a assinatura pra continuar.", 402);
+  return access;
+}

@@ -3,7 +3,7 @@ import type { InfoCasa } from "./regras";
 import { ApiError } from "./erros";
 import { lerOpcoes, SEM_OPCOES } from "./opcoes";
 import { OPCOES_DEMO } from "./opcoes-demo";
-import { novoPagoAte, type Cobranca } from "./assinatura";
+import { novoPagoAte, type Cobranca, baseDoPeriodo, fimDoTeste, travada } from "./assinatura";
 import { CUPOM_JA_USADO, chaveNome } from "./cupomUso";
 import type { AdminDados } from "./adminStats";
 import { cupomAte, type Cupom, type Periodo, type PlanoId } from "./planos";
@@ -18,6 +18,7 @@ import { casaPraMesa, inicioSessao, PEDIDOS_POR_MINUTO } from "./types";
 import { arred, comEstoque, consumoDoPedido, MAX_INGREDIENTES, praMesa, type Ingrediente, type LinhaReceita } from "./estoque";
 import { ESTOQUE_DEMO, RECEITAS_DEMO } from "./estoque-demo";
 import type { IngredienteInput } from "./estoque-regras";
+import { diaBR, type ContagemDia, type Evento, type Lead, type LeadInput, type StatusLead } from "./leads";
 
 /**
  * Banco em memória pra desenvolver sem Supabase.
@@ -115,6 +116,11 @@ function tableByToken(token: string) {
   return { table, restaurant };
 }
 
+/** Casa travada por falta de pagamento: ninguém vê o painel, então pedido e chamado não podem entrar. */
+function exigirAberta(r: Restaurant) {
+  if (travada(r)) throw new ApiError("Os pedidos por aqui estão pausados. Peça direto ao garçom.", 409);
+}
+
 function restaurantBySlug(slug: string) {
   const r = db.restaurants.find((x) => x.slug === slug);
   if (!r) throw new ApiError("Restaurante não encontrado", 404);
@@ -142,6 +148,7 @@ export async function getTableView(token: string): Promise<TableView> {
 
 export async function placeOrder(token: string, lines: RawLine[]): Promise<Order> {
   const { table, restaurant } = tableByToken(token);
+  exigirAberta(restaurant);
   const built = validateOrderLines(lines, pratosPraMesa(restaurant), { emRodizio: mesaNoRodizio(daSessao(table, restaurant.isDemo)), rodizio: restaurant.rodizio });
   semEnxurrada(table.id);
 
@@ -162,6 +169,7 @@ export async function placeOrder(token: string, lines: RawLine[]): Promise<Order
 
 export async function callWaiter(token: string, type: CallType): Promise<Call> {
   const { table, restaurant } = tableByToken(token);
+  exigirAberta(restaurant);
   if (type !== "garcom" && type !== "conta") throw new ApiError("Tipo de chamado inválido");
   // Não duplica: se já tem chamado aberto do mesmo tipo, devolve ele.
   const open = openCallsOf(restaurant.id, table.id).find((c) => c.type === type);
@@ -265,6 +273,7 @@ function semEnxurrada(tableId: string) {
 }
 export async function entrarNoRodizio(token: string, pessoas: number): Promise<Order> {
   const { table, restaurant } = tableByToken(token);
+  exigirAberta(restaurant);
   const rod = restaurant.rodizio;
   if (!rod?.on) throw new ApiError("Essa casa não está com rodízio agora", 409);
   const total = pessoasNoRodizio(daSessao(table, restaurant.isDemo)) + pessoas;
@@ -310,7 +319,7 @@ export async function setItemAvailable(slug: string, itemId: string, available: 
 
 export async function getRestaurantAccess(slug: string) {
   const r = restaurantBySlug(slug);
-  return { id: r.id, isDemo: r.isDemo };
+  return { id: r.id, isDemo: r.isDemo, travada: travada(r) };
 }
 
 export async function isMember(restaurantId: string, userId: string) {
@@ -331,6 +340,9 @@ const cobrancas = new Map<string, DadosCobranca & { status: string }>();
 
 const usosCupom: { codigo: string; doc: string; tel: string; userId: string; nome: string; ip: string; suspeita: string | null; restaurantId: string }[] = [];
 
+const gc = globalThis as unknown as { __mesaiCriadas?: Map<string, string> };
+const criadas = (gc.__mesaiCriadas ??= new Map());
+
 export async function createRestaurant(userId: string, name: string, tableCount: number, plan: PlanoId = "mesa", billing: Periodo = "mensal", cupom: Cupom | null = null, dados: DadosCobranca | null = null, ip = ""): Promise<{ slug: string }> {
   if (cupom) {
     const doc = dados?.documento ?? `conta:${userId}`, tel = dados?.telefone ?? "";
@@ -343,6 +355,9 @@ export async function createRestaurant(userId: string, name: string, tableCount:
   let slug = slugify(name);
   for (let n = 2; db.restaurants.some((r) => r.slug === slug); n++) slug = `${slugify(name)}-${n}`;
   const r: Restaurant = { id: uid(), slug, name, tagline: "", coverPhoto: "", address: "", hours: "", isDemo: false, serviceFeePct: 10, plan, billing, hasStaffPin: false, coupon: cupomAte(cupom), couvertCents: 0, couvertOn: false, tema: null, rodizio: null };
+  const agora = new Date().toISOString();
+  criadas.set(r.id, agora);
+  r.testeAte = fimDoTeste(agora);
   db.restaurants.push(r);
   if (cupom) usosCupom[usosCupom.length - 1].restaurantId = r.id;
   db.members.push({ restaurantId: r.id, userId, role: "dono" });
@@ -509,14 +524,14 @@ export async function marcarCobrancaPaga(orderNsu: string, info: { invoiceSlug: 
   if (!p) return false;
   Object.assign(p, { status: "paga", paidAt: new Date().toISOString(), captureMethod: info.metodo, paidAmountCents: info.paidAmountCents, receiptUrl: info.receiptUrl });
   const r = db.restaurants.find((x) => x.id === p.restaurantId);
-  if (r) r.paidUntil = novoPagoAte(r.paidUntil, p.months);
+  if (r) r.paidUntil = novoPagoAte(baseDoPeriodo(r), p.months);
   return true;
 }
 
 /* ───── Admin do Mesaí ───── */
 export async function dadosDoAdmin(desde: string): Promise<AdminDados> {
   return {
-    restaurants: db.restaurants.map((r) => ({ id: r.id, slug: r.slug, name: r.name, isDemo: r.isDemo, plan: r.plan, billing: r.billing, createdAt: null, paidUntil: r.paidUntil ?? null, billingName: cobrancas.get(r.id)?.nome ?? "", billingPhone: cobrancas.get(r.id)?.telefone ?? "", cupomAte: r.coupon?.ate ?? null, cupomDescontoCents: r.coupon?.descontoCents ?? 0, suspeita: usosCupom.find((u) => u.restaurantId === r.id)?.suspeita ?? null })),
+    restaurants: db.restaurants.map((r) => ({ id: r.id, slug: r.slug, name: r.name, isDemo: r.isDemo, plan: r.plan, billing: r.billing, createdAt: criadas.get(r.id) ?? null, paidUntil: r.paidUntil ?? null, billingName: cobrancas.get(r.id)?.nome ?? "", billingPhone: cobrancas.get(r.id)?.telefone ?? "", cupomAte: r.coupon?.ate ?? null, cupomDescontoCents: r.coupon?.descontoCents ?? 0, suspeita: usosCupom.find((u) => u.restaurantId === r.id)?.suspeita ?? null })),
     tables: db.tables.map((t) => ({ id: t.id, restaurantId: t.restaurantId, number: t.number, token: t.token })),
     orders: db.orders.filter((o) => o.createdAt >= desde).map((o) => ({ restaurantId: o.restaurantId, tableId: o.tableId, status: o.status, totalCents: o.totalCents, createdAt: o.createdAt })),
     members: db.members.map((m) => ({ restaurantId: m.restaurantId, userId: m.userId, role: m.role })),
@@ -548,15 +563,51 @@ export async function tirarCupom(restaurantId: string) {
 export async function liberarCasa(restaurantId: string, meses: number) {
   const r = db.restaurants.find((x) => x.id === restaurantId);
   if (!r) throw new ApiError("Casa não encontrada", 404);
-  r.paidUntil = meses > 0 ? novoPagoAte(r.paidUntil, meses) : null;
+  r.paidUntil = meses > 0 ? novoPagoAte(baseDoPeriodo(r), meses) : null;
   return { paidUntil: r.paidUntil };
 }
 
 /* ───── Lembretes de vencimento ───── */
 const lembretes = new Map<string, string>();
 export async function casasPraLembrete() {
-  return db.restaurants.filter((r) => !r.isDemo && r.paidUntil).map((r) => ({ restaurant: r, lastReminder: lembretes.get(r.id) ?? null, emails: ["local@mesai"] }));
+  return db.restaurants.filter((r) => !r.isDemo && (r.paidUntil || r.testeAte)).map((r) => ({ restaurant: r, lastReminder: lembretes.get(r.id) ?? null, emails: ["local@mesai"] }));
 }
 export async function marcarLembrete(restaurantId: string, chave: string) {
   lembretes.set(restaurantId, chave);
+}
+
+/* ───── Leads do site e funil (migração 16) ───── */
+
+const gl = globalThis as unknown as { __mesaiLeads?: { leads: Lead[]; funil: ContagemDia[] } };
+const site = (gl.__mesaiLeads ??= { leads: [], funil: [] });
+
+/** Guarda o lead. Quem já deixou o contato só atualiza os dados. Devolve true se é novo. */
+export async function salvarLead(l: LeadInput): Promise<boolean> {
+  const ja = site.leads.find((x) => x.telefone === l.telefone);
+  if (ja) { Object.assign(ja, { nome: l.nome, restaurante: l.restaurante, cidade: l.cidade }); return false; }
+  site.leads.push({ id: uid(), ...l, status: "novo", nota: "", createdAt: new Date().toISOString() });
+  return true;
+}
+export async function listarLeads(): Promise<Lead[]> {
+  return [...site.leads].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+export async function mudarLead(id: string, muda: { status?: StatusLead; nota?: string }): Promise<void> {
+  const l = site.leads.find((x) => x.id === id);
+  if (!l) throw new ApiError("Lead não encontrado", 404);
+  Object.assign(l, muda);
+}
+export async function apagarLead(id: string): Promise<void> {
+  site.leads = site.leads.filter((x) => x.id !== id);
+}
+/** Apaga os que passaram do prazo da política de privacidade e não viraram cliente. */
+export async function limparLeads(antesDe: string): Promise<void> {
+  site.leads = site.leads.filter((x) => x.status === "cliente" || x.createdAt >= antesDe);
+}
+export async function contarEvento(evento: Evento, fonte: string): Promise<void> {
+  const dia = diaBR();
+  const c = site.funil.find((x) => x.dia === dia && x.evento === evento && x.fonte === fonte);
+  if (c) c.n++; else site.funil.push({ dia, evento, fonte, n: 1 });
+}
+export async function contagens(desdeDia: string): Promise<ContagemDia[]> {
+  return site.funil.filter((x) => x.dia >= desdeDia);
 }

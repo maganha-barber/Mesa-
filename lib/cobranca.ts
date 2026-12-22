@@ -10,7 +10,7 @@ export const SITE = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.xn--mesa-y
 /** O que o painel mostra da assinatura. */
 export async function resumoAssinatura(r: Restaurant) {
   const cobrancas = await listarCobrancas(r.id);
-  return { ligado: infinitepayLigada(), situacao: situacao(r.paidUntil), proxima: proximaCobranca(r), cobrancas };
+  return { ligado: infinitepayLigada(), situacao: situacao(r), proxima: proximaCobranca(r), cobrancas };
 }
 
 /** Link pra pagar a próxima mensalidade. Reaproveita o link aberto dos últimos 3 dias se o valor for o mesmo. */

@@ -7,11 +7,12 @@ import { ArrowLeft, ChevronDown, ExternalLink, LogOut, RefreshCw, Search } from 
 import { supabaseBrowser, supabaseLigado } from "@/lib/supabaseBrowser";
 import { api } from "@/lib/client";
 import type { CasaStats } from "@/lib/adminStats";
-import type { Situacao } from "@/lib/assinatura";
+import { semPagar, type Situacao } from "@/lib/assinatura";
 import { brl } from "@/lib/types";
 import { Logo } from "@/components/Marca";
 import { Pagination, usePagination } from "@/components/Pagination";
 import { Carregando } from "@/components/Carregando";
+import { Leads } from "./Leads";
 
 type Dados = {
   email: string; dias: number; casas: CasaStats[];
@@ -23,6 +24,7 @@ const quando = (iso: string | null) => (iso ? new Date(iso).toLocaleString("pt-B
 
 const SITUACAO: Record<Situacao["tipo"], { txt: string; cor: string }> = {
   pendente: { txt: "Não pagou", cor: "bg-loucca-3 text-tinta" },
+  teste: { txt: "Teste grátis", cor: "bg-loucca-3 text-tinta" },
   ativa: { txt: "Em dia", cor: "bg-[#d5efdf] text-[#14532d]" },
   vencendo: { txt: "Vencendo", cor: "bg-manga text-jabuticaba" },
   atrasada: { txt: "Atrasada", cor: "bg-goiabada text-white" },
@@ -38,6 +40,7 @@ export function Admin() {
   const [erro, setErro] = useState<{ msg: string; status?: number } | null>(null);
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("todas");
+  const [aba, setAba] = useState<"casas" | "leads">("casas");
 
   const carregar = useCallback(async () => {
     try {
@@ -59,8 +62,8 @@ export function Admin() {
     const q = busca.trim().toLowerCase();
     return (d?.casas ?? []).filter((c) => {
       if (filtro === "pagantes" && !(c.situacao.tipo === "ativa" || c.situacao.tipo === "vencendo")) return false;
-      if (filtro === "pendente" && c.situacao.tipo !== "pendente") return false;
-      if (filtro === "atraso" && !(c.situacao.tipo === "atrasada" || c.situacao.tipo === "bloqueada")) return false;
+      if (filtro === "pendente" && !semPagar(c.situacao)) return false;
+      if (filtro === "atraso" && !(c.situacao.tipo === "atrasada" || (c.situacao.tipo === "bloqueada" && !c.situacao.nuncaPagou))) return false;
       return !q || [c.name, c.slug, c.pagador, ...c.donos].some((x) => x.toLowerCase().includes(q));
     });
   }, [d, busca, filtro]);
@@ -102,6 +105,12 @@ export function Admin() {
       </header>
 
       <div className="mx-auto w-full max-w-7xl flex-1 px-5 py-6">
+        <nav aria-label="Seções do admin" className="mb-4 flex w-fit gap-1 rounded-[12px] bg-white p-1">
+          {([["casas", "Casas"], ["leads", "Leads"]] as const).map(([k, label]) => (
+            <button key={k} onClick={() => setAba(k)} aria-current={aba === k ? "page" : undefined} className={`rounded-[9px] px-5 py-2 font-display font-bold transition ${aba === k ? "bg-jabuticaba text-white" : "hover:bg-loucca-2"}`}>{label}</button>
+          ))}
+        </nav>
+        {aba === "leads" ? <Leads dias={dias} /> : <>
         <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
           <Numero rotulo="Casas" valor={String(t.casas)} detalhe={`${t.pagantes} em dia · ${t.pendentes} sem pagar · ${t.atrasadas} atrasadas`} destaque />
           <Numero rotulo="Mensalidades por mês" valor={brl(t.mrrCents)} detalhe={`Recebido no total: ${brl(t.recebidoCents)}`} />
@@ -127,6 +136,7 @@ export function Admin() {
         </section>
         <Pagination {...pag} />
         <p className="mt-6 text-sm text-tinta-2">Uma conta é contada a cada vez que uma mesa começa a pedir depois de 2 horas sem pedidos.</p>
+        </>}
       </div>
     </main>
   );
@@ -185,7 +195,7 @@ function LinhaCasa({ c, dias, onMudou }: { c: CasaStats; dias: number; onMudou: 
 
   async function liberar(meses: number) {
     const ok = meses === 0
-      ? await popup.confirmar(`Tirar a liberação de ${c.name}?`, { texto: "A casa volta pra \"não pagou\" e o painel dela pede o pagamento.", ok: "Tirar liberação", perigo: true })
+      ? await popup.confirmar(`Tirar a liberação de ${c.name}?`, { texto: "A casa volta pra \"não pagou\". Se os dias grátis já acabaram, o painel e os pedidos dela travam na hora.", ok: "Tirar liberação", perigo: true })
       : await popup.confirmar(`Liberar ${meses === 1 ? "1 mês" : "12 meses"} grátis pra ${c.name}?`, { texto: "A casa fica paga sem cobrança nenhuma.", ok: "Liberar" });
     if (!ok) return;
     setMudando(true);
@@ -223,7 +233,7 @@ function LinhaCasa({ c, dias, onMudou }: { c: CasaStats; dias: number; onMudou: 
               <button disabled={mudando} onClick={() => liberar(1)} className="rounded-[10px] bg-manga px-3.5 py-2 font-semibold text-jabuticaba disabled:opacity-50">Liberar 1 mês grátis</button>
               <button disabled={mudando} onClick={() => liberar(12)} className="rounded-[10px] bg-loucca-2 px-3.5 py-2 font-semibold disabled:opacity-50">Liberar 12 meses</button>
               {c.cupomAte && <button disabled={mudando} onClick={semCupom} className="rounded-[10px] px-3.5 py-2 font-semibold text-goiabada underline disabled:opacity-50">Tirar cupom</button>}
-              {c.situacao.tipo !== "pendente" && <button disabled={mudando} onClick={() => liberar(0)} className="rounded-[10px] px-3.5 py-2 font-semibold text-goiabada underline disabled:opacity-50">Tirar liberação</button>}
+              {!semPagar(c.situacao) && <button disabled={mudando} onClick={() => liberar(0)} className="rounded-[10px] px-3.5 py-2 font-semibold text-goiabada underline disabled:opacity-50">Tirar liberação</button>}
             </>}
           </div>
           {c.suspeita && <p className="mt-3 rounded-[10px] bg-goiabada/10 px-3 py-2 text-sm font-semibold text-goiabada">{c.suspeita}. Confira se é a mesma casa e, se for, use “Tirar cupom”.</p>}

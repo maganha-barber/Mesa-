@@ -1,4 +1,4 @@
-import { requirePanelAccess } from "@/lib/auth";
+import { requirePanelAtivo } from "@/lib/auth";
 import { handle } from "@/lib/http";
 import { calcularFinancas, janela, PERIODOS, type Periodo } from "@/lib/financas";
 import { ordersSince } from "@/lib/store";
@@ -9,7 +9,7 @@ type Ctx = { params: Promise<{ slug: string }> };
 export async function GET(req: Request, { params }: Ctx) {
   const { slug } = await params;
   return handle(async () => {
-    await requirePanelAccess(slug);
+    await requirePanelAtivo(slug);
     const q = new URL(req.url).searchParams.get("periodo");
     const periodo: Periodo = PERIODOS.includes(q as Periodo) ? (q as Periodo) : "7";
     const agora = Date.now();

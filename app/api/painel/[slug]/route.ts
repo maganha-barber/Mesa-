@@ -1,5 +1,5 @@
 import { lerTema } from "@/lib/tema";
-import { requirePanelAccess } from "@/lib/auth";
+import { requirePanelAccess, requirePanelAtivo } from "@/lib/auth";
 import { handle } from "@/lib/http";
 import { validCategoryName, validCouvert, validItemInput, validInfoCasa, validPessoas, validRodizio, validServiceFee, validPin } from "@/lib/regras";
 import {
@@ -24,15 +24,17 @@ const id = (v: unknown) => {
 export async function GET(_req: Request, { params }: Ctx) {
   const { slug } = await params;
   return handle(async () => {
-    await requirePanelAccess(slug);
-    return getPanelView(slug);
+    const { travada } = await requirePanelAccess(slug);
+    const view = await getPanelView(slug);
+    // travada: vai só o que a tela de pagamento precisa
+    return travada ? { ...view, tables: [], categories: [], items: [], orders: [], openCalls: [], ingredientes: [] } : view;
   });
 }
 
 export async function POST(req: Request, { params }: Ctx) {
   const { slug } = await params;
   return handle(async () => {
-    const acesso = await requirePanelAccess(slug);
+    const acesso = await requirePanelAtivo(slug);
     const body = await req.json().catch(() => ({}));
     // O exemplo é aberto pra qualquer um testar pedidos, mas o cardápio e a taxa dele não mudam.
     if (acesso.isDemo && EDITA_CASA.has(String(body.action))) throw new ApiError("No restaurante de exemplo o cardápio não muda. Crie a sua casa pra editar.", 403);
