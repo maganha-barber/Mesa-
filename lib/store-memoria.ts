@@ -3,7 +3,7 @@ import type { InfoCasa } from "./regras";
 import { ApiError } from "./erros";
 import { lerOpcoes, SEM_OPCOES } from "./opcoes";
 import { OPCOES_DEMO } from "./opcoes-demo";
-import { novoPagoAte, type Cobranca } from "./assinatura";
+import { novoPagoAte, type Cobranca, baseDoPeriodo, fimDoTeste, travada } from "./assinatura";
 import { CUPOM_JA_USADO, chaveNome } from "./cupomUso";
 import type { AdminDados } from "./adminStats";
 import { cupomAte, type Cupom, type Periodo, type PlanoId } from "./planos";
@@ -15,6 +15,10 @@ import type {
 import type { Tema } from "./tema";
 import { linhaDoRodizio, NO_RODIZIO_DEMO, RODIZIO_DEMO, mesaNoRodizio, pessoasNoRodizio, type Rodizio } from "./rodizio";
 import { casaPraMesa, inicioSessao, PEDIDOS_POR_MINUTO } from "./types";
+import { arred, comEstoque, consumoDoPedido, MAX_INGREDIENTES, praMesa, type Ingrediente, type LinhaReceita } from "./estoque";
+import { ESTOQUE_DEMO, RECEITAS_DEMO } from "./estoque-demo";
+import type { IngredienteInput } from "./estoque-regras";
+import { diaBR, type ContagemDia, type Evento, type Lead, type LeadInput, type StatusLead } from "./leads";
 
 /**
  * Banco em memória pra desenvolver sem Supabase.
@@ -30,6 +34,18 @@ interface Db {
   calls: Call[];
   members: { restaurantId: string; userId: string; role: "dono" | "equipe" }[];
   pins: Record<string, string>; // restaurantId → hash
+  ingredientes: Ingrediente[];
+}
+
+/** Ingredientes e receitas da casa de exemplo. */
+function estoqueDemo(restaurantId: string, items: MenuItem[]): Ingrediente[] {
+  const ings: Ingrediente[] = ESTOQUE_DEMO.map((i) => ({ id: uid(), restaurantId, ...i }));
+  const porNome = new Map(ings.map((i) => [i.name, i.id]));
+  for (const it of items) {
+    if (it.restaurantId !== restaurantId) continue;
+    it.receita = (RECEITAS_DEMO[it.name] ?? []).map(([nome, qty]) => ({ ingredientId: porNome.get(nome)!, qty }));
+  }
+  return ings;
 }
 
 const uid = () => crypto.randomUUID();
@@ -47,7 +63,7 @@ function seed(): Db {
     ...lerOpcoes(OPCOES_DEMO[name] ?? SEM_OPCOES),
     rodizio: NO_RODIZIO_DEMO.includes(name) ? "inclui" : "nao",
   });
-  return {
+  const banco: Db = {
     restaurants: [r],
     tables,
     categories: [entradas, pratos, bebidas, sobremesas],
@@ -72,18 +88,37 @@ function seed(): Db {
     calls: [],
     members: [],
     pins: {},
+    ingredientes: [],
   };
+  banco.ingredientes = estoqueDemo(r.id, banco.items);
+  return banco;
 }
 
 const g = globalThis as unknown as { __mesaiDb?: Db };
 const db = (g.__mesaiDb ??= seed());
 db.pins ??= {}; // banco criado antes desse campo existir
+if (!db.ingredientes) { // banco criado antes do estoque
+  const demo = db.restaurants.find((r) => r.isDemo);
+  db.ingredientes = demo ? estoqueDemo(demo.id, db.items) : [];
+}
+
+/** Pratos da casa com `semEstoque` marcado pelo estoque de agora. */
+const pratosDaCasa = (restaurantId: string) =>
+  comEstoque(db.items.filter((i) => i.restaurantId === restaurantId), db.ingredientes.filter((i) => i.restaurantId === restaurantId));
+
+/** Como a mesa vê os pratos. Na casa de exemplo o prato não some por estoque (a vitrine fica sempre cheia). */
+const pratosPraMesa = (r: Restaurant) => pratosDaCasa(r.id).map((i) => (r.isDemo ? praMesa({ ...i, semEstoque: false }) : praMesa(i)));
 
 function tableByToken(token: string) {
   const table = db.tables.find((t) => t.token === token);
   if (!table) throw new ApiError("Mesa não encontrada", 404);
   const restaurant = db.restaurants.find((r) => r.id === table.restaurantId)!;
   return { table, restaurant };
+}
+
+/** Casa travada por falta de pagamento: ninguém vê o painel, então pedido e chamado não podem entrar. */
+function exigirAberta(r: Restaurant) {
+  if (travada(r)) throw new ApiError("Os pedidos por aqui estão pausados. Peça direto ao garçom.", 409);
 }
 
 function restaurantBySlug(slug: string) {
@@ -103,7 +138,7 @@ export async function getTableView(token: string): Promise<TableView> {
     restaurant: casaPraMesa(restaurant),
     table,
     categories: db.categories.filter((c) => c.restaurantId === restaurant.id).sort(byPosition),
-    items: db.items.filter((i) => i.restaurantId === restaurant.id),
+    items: pratosPraMesa(restaurant),
     orders: db.orders
       .filter((o) => o.tableId === table.id && Date.parse(o.createdAt) >= since)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
@@ -113,7 +148,8 @@ export async function getTableView(token: string): Promise<TableView> {
 
 export async function placeOrder(token: string, lines: RawLine[]): Promise<Order> {
   const { table, restaurant } = tableByToken(token);
-  const built = validateOrderLines(lines, db.items.filter((i) => i.restaurantId === restaurant.id), { emRodizio: mesaNoRodizio(daSessao(table, restaurant.isDemo)), rodizio: restaurant.rodizio });
+  exigirAberta(restaurant);
+  const built = validateOrderLines(lines, pratosPraMesa(restaurant), { emRodizio: mesaNoRodizio(daSessao(table, restaurant.isDemo)), rodizio: restaurant.rodizio });
   semEnxurrada(table.id);
 
   const order: Order = {
@@ -133,6 +169,7 @@ export async function placeOrder(token: string, lines: RawLine[]): Promise<Order
 
 export async function callWaiter(token: string, type: CallType): Promise<Call> {
   const { table, restaurant } = tableByToken(token);
+  exigirAberta(restaurant);
   if (type !== "garcom" && type !== "conta") throw new ApiError("Tipo de chamado inválido");
   // Não duplica: se já tem chamado aberto do mesmo tipo, devolve ele.
   const open = openCallsOf(restaurant.id, table.id).find((c) => c.type === type);
@@ -152,11 +189,12 @@ export async function getPanelView(slug: string): Promise<PanelView> {
     restaurant: r,
     tables: db.tables.filter((t) => t.restaurantId === r.id).sort((a, b) => a.number - b.number),
     categories: db.categories.filter((c) => c.restaurantId === r.id).sort(byPosition),
-    items: db.items.filter((i) => i.restaurantId === r.id),
+    items: pratosDaCasa(r.id),
     orders: db.orders
       .filter((o) => o.restaurantId === r.id && Date.parse(o.createdAt) > since)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     openCalls: openCallsOf(r.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    ingredientes: db.ingredientes.filter((i) => i.restaurantId === r.id).sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
   };
 }
 
@@ -172,6 +210,53 @@ export async function setOrderStatus(slug: string, orderId: string, status: Orde
   if (!["recebido", "preparando", "pronto", "entregue", "cancelado"].includes(status)) throw new ApiError("Status inválido");
   o.status = status;
   o.cancelReason = status === "cancelado" ? String(reason ?? "").trim().slice(0, 120) : "";
+  if ((status === "pronto" || status === "entregue") && !o.estoqueBaixado) baixarEstoque(o);
+}
+
+/** A receita dos pratos do pedido sai do estoque, uma vez só (ao marcar Pronto, ou Entregue direto). */
+function baixarEstoque(o: Order) {
+  o.estoqueBaixado = true;
+  const receitas = new Map(db.items.filter((i) => i.restaurantId === o.restaurantId).map((i) => [i.id, i.receita ?? []]));
+  for (const [ingId, gasto] of consumoDoPedido(o.lines, receitas)) {
+    const ing = db.ingredientes.find((x) => x.id === ingId && x.restaurantId === o.restaurantId);
+    if (ing) ing.qty = Math.max(0, arred(ing.qty - gasto));
+  }
+}
+
+function ingredienteDaCasa(restaurantId: string, id: string) {
+  const i = db.ingredientes.find((x) => x.id === id && x.restaurantId === restaurantId);
+  if (!i) throw new ApiError("Ingrediente não encontrado", 404);
+  return i;
+}
+
+export async function salvarIngrediente(restaurantId: string, id: string | null, input: IngredienteInput) {
+  const nome = input.name.toLocaleLowerCase("pt-BR");
+  const daCasa = db.ingredientes.filter((x) => x.restaurantId === restaurantId);
+  if (daCasa.some((x) => x.id !== id && x.name.toLocaleLowerCase("pt-BR") === nome)) throw new ApiError(`Já tem um ingrediente chamado ${input.name}`);
+  if (id) { Object.assign(ingredienteDaCasa(restaurantId, id), input); return; }
+  if (daCasa.length >= MAX_INGREDIENTES) throw new ApiError(`Máximo de ${MAX_INGREDIENTES} ingredientes`);
+  db.ingredientes.push({ id: uid(), restaurantId, ...input });
+}
+
+export async function apagarIngrediente(restaurantId: string, id: string) {
+  ingredienteDaCasa(restaurantId, id);
+  db.ingredientes = db.ingredientes.filter((x) => x.id !== id);
+  // sai das receitas também
+  for (const it of db.items) if (it.restaurantId === restaurantId && it.receita) it.receita = it.receita.filter((l) => l.ingredientId !== id);
+}
+
+/** Entrada (repor) ou saída (perda) manual. Nunca fica negativo. */
+export async function mexerEstoque(restaurantId: string, id: string, delta: number) {
+  const i = ingredienteDaCasa(restaurantId, id);
+  i.qty = Math.max(0, arred(i.qty + delta));
+  return { qty: i.qty };
+}
+
+export async function salvarReceita(restaurantId: string, itemId: string, receita: LinhaReceita[]) {
+  const it = db.items.find((x) => x.id === itemId && x.restaurantId === restaurantId);
+  if (!it) throw new ApiError("Prato não encontrado", 404);
+  for (const l of receita) ingredienteDaCasa(restaurantId, l.ingredientId);
+  it.receita = receita;
 }
 
 export async function setServiceFee(slug: string, value: number) {
@@ -188,6 +273,7 @@ function semEnxurrada(tableId: string) {
 }
 export async function entrarNoRodizio(token: string, pessoas: number): Promise<Order> {
   const { table, restaurant } = tableByToken(token);
+  exigirAberta(restaurant);
   const rod = restaurant.rodizio;
   if (!rod?.on) throw new ApiError("Essa casa não está com rodízio agora", 409);
   const total = pessoasNoRodizio(daSessao(table, restaurant.isDemo)) + pessoas;
@@ -233,7 +319,7 @@ export async function setItemAvailable(slug: string, itemId: string, available: 
 
 export async function getRestaurantAccess(slug: string) {
   const r = restaurantBySlug(slug);
-  return { id: r.id, isDemo: r.isDemo };
+  return { id: r.id, isDemo: r.isDemo, travada: travada(r) };
 }
 
 export async function isMember(restaurantId: string, userId: string) {
@@ -254,6 +340,9 @@ const cobrancas = new Map<string, DadosCobranca & { status: string }>();
 
 const usosCupom: { codigo: string; doc: string; tel: string; userId: string; nome: string; ip: string; suspeita: string | null; restaurantId: string }[] = [];
 
+const gc = globalThis as unknown as { __mesaiCriadas?: Map<string, string> };
+const criadas = (gc.__mesaiCriadas ??= new Map());
+
 export async function createRestaurant(userId: string, name: string, tableCount: number, plan: PlanoId = "mesa", billing: Periodo = "mensal", cupom: Cupom | null = null, dados: DadosCobranca | null = null, ip = ""): Promise<{ slug: string }> {
   if (cupom) {
     const doc = dados?.documento ?? `conta:${userId}`, tel = dados?.telefone ?? "";
@@ -266,6 +355,9 @@ export async function createRestaurant(userId: string, name: string, tableCount:
   let slug = slugify(name);
   for (let n = 2; db.restaurants.some((r) => r.slug === slug); n++) slug = `${slugify(name)}-${n}`;
   const r: Restaurant = { id: uid(), slug, name, tagline: "", coverPhoto: "", address: "", hours: "", isDemo: false, serviceFeePct: 10, plan, billing, hasStaffPin: false, coupon: cupomAte(cupom), couvertCents: 0, couvertOn: false, tema: null, rodizio: null };
+  const agora = new Date().toISOString();
+  criadas.set(r.id, agora);
+  r.testeAte = fimDoTeste(agora);
   db.restaurants.push(r);
   if (cupom) usosCupom[usosCupom.length - 1].restaurantId = r.id;
   db.members.push({ restaurantId: r.id, userId, role: "dono" });
@@ -432,14 +524,14 @@ export async function marcarCobrancaPaga(orderNsu: string, info: { invoiceSlug: 
   if (!p) return false;
   Object.assign(p, { status: "paga", paidAt: new Date().toISOString(), captureMethod: info.metodo, paidAmountCents: info.paidAmountCents, receiptUrl: info.receiptUrl });
   const r = db.restaurants.find((x) => x.id === p.restaurantId);
-  if (r) r.paidUntil = novoPagoAte(r.paidUntil, p.months);
+  if (r) r.paidUntil = novoPagoAte(baseDoPeriodo(r), p.months);
   return true;
 }
 
 /* ───── Admin do Mesaí ───── */
 export async function dadosDoAdmin(desde: string): Promise<AdminDados> {
   return {
-    restaurants: db.restaurants.map((r) => ({ id: r.id, slug: r.slug, name: r.name, isDemo: r.isDemo, plan: r.plan, billing: r.billing, createdAt: null, paidUntil: r.paidUntil ?? null, billingName: cobrancas.get(r.id)?.nome ?? "", billingPhone: cobrancas.get(r.id)?.telefone ?? "", cupomAte: r.coupon?.ate ?? null, cupomDescontoCents: r.coupon?.descontoCents ?? 0, suspeita: usosCupom.find((u) => u.restaurantId === r.id)?.suspeita ?? null })),
+    restaurants: db.restaurants.map((r) => ({ id: r.id, slug: r.slug, name: r.name, isDemo: r.isDemo, plan: r.plan, billing: r.billing, createdAt: criadas.get(r.id) ?? null, paidUntil: r.paidUntil ?? null, billingName: cobrancas.get(r.id)?.nome ?? "", billingPhone: cobrancas.get(r.id)?.telefone ?? "", cupomAte: r.coupon?.ate ?? null, cupomDescontoCents: r.coupon?.descontoCents ?? 0, suspeita: usosCupom.find((u) => u.restaurantId === r.id)?.suspeita ?? null })),
     tables: db.tables.map((t) => ({ id: t.id, restaurantId: t.restaurantId, number: t.number, token: t.token })),
     orders: db.orders.filter((o) => o.createdAt >= desde).map((o) => ({ restaurantId: o.restaurantId, tableId: o.tableId, status: o.status, totalCents: o.totalCents, createdAt: o.createdAt })),
     members: db.members.map((m) => ({ restaurantId: m.restaurantId, userId: m.userId, role: m.role })),
@@ -471,15 +563,51 @@ export async function tirarCupom(restaurantId: string) {
 export async function liberarCasa(restaurantId: string, meses: number) {
   const r = db.restaurants.find((x) => x.id === restaurantId);
   if (!r) throw new ApiError("Casa não encontrada", 404);
-  r.paidUntil = meses > 0 ? novoPagoAte(r.paidUntil, meses) : null;
+  r.paidUntil = meses > 0 ? novoPagoAte(baseDoPeriodo(r), meses) : null;
   return { paidUntil: r.paidUntil };
 }
 
 /* ───── Lembretes de vencimento ───── */
 const lembretes = new Map<string, string>();
 export async function casasPraLembrete() {
-  return db.restaurants.filter((r) => !r.isDemo && r.paidUntil).map((r) => ({ restaurant: r, lastReminder: lembretes.get(r.id) ?? null, emails: ["local@mesai"] }));
+  return db.restaurants.filter((r) => !r.isDemo && (r.paidUntil || r.testeAte)).map((r) => ({ restaurant: r, lastReminder: lembretes.get(r.id) ?? null, emails: ["local@mesai"] }));
 }
 export async function marcarLembrete(restaurantId: string, chave: string) {
   lembretes.set(restaurantId, chave);
+}
+
+/* ───── Leads do site e funil (migração 16) ───── */
+
+const gl = globalThis as unknown as { __mesaiLeads?: { leads: Lead[]; funil: ContagemDia[] } };
+const site = (gl.__mesaiLeads ??= { leads: [], funil: [] });
+
+/** Guarda o lead. Quem já deixou o contato só atualiza os dados. Devolve true se é novo. */
+export async function salvarLead(l: LeadInput): Promise<boolean> {
+  const ja = site.leads.find((x) => x.telefone === l.telefone);
+  if (ja) { Object.assign(ja, { nome: l.nome, restaurante: l.restaurante, cidade: l.cidade }); return false; }
+  site.leads.push({ id: uid(), ...l, status: "novo", nota: "", createdAt: new Date().toISOString() });
+  return true;
+}
+export async function listarLeads(): Promise<Lead[]> {
+  return [...site.leads].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+}
+export async function mudarLead(id: string, muda: { status?: StatusLead; nota?: string }): Promise<void> {
+  const l = site.leads.find((x) => x.id === id);
+  if (!l) throw new ApiError("Lead não encontrado", 404);
+  Object.assign(l, muda);
+}
+export async function apagarLead(id: string): Promise<void> {
+  site.leads = site.leads.filter((x) => x.id !== id);
+}
+/** Apaga os que passaram do prazo da política de privacidade e não viraram cliente. */
+export async function limparLeads(antesDe: string): Promise<void> {
+  site.leads = site.leads.filter((x) => x.status === "cliente" || x.createdAt >= antesDe);
+}
+export async function contarEvento(evento: Evento, fonte: string): Promise<void> {
+  const dia = diaBR();
+  const c = site.funil.find((x) => x.dia === dia && x.evento === evento && x.fonte === fonte);
+  if (c) c.n++; else site.funil.push({ dia, evento, fonte, n: 1 });
+}
+export async function contagens(desdeDia: string): Promise<ContagemDia[]> {
+  return site.funil.filter((x) => x.dia >= desdeDia);
 }

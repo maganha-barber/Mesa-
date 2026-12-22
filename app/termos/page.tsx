@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DIAS_TESTE } from "@/lib/assinatura";
 import { L, PaginaLegal, S, V } from "@/components/legal/PaginaLegal";
 import { EMPRESA } from "@/lib/legal";
 import { PLANOS, reais } from "@/lib/planos";
@@ -43,11 +44,12 @@ export default function Termos() {
       secoes={SECOES}
       resumo={[
         `Mesa custa ${reais(mesa.mensalCents)} por mês (até ${mesa.limiteMesas} mesas) e Salão ${reais(salao.mensalCents)} por mês. Sem taxa por pedido.`,
+        `Os primeiros ${DIAS_TESTE} dias são grátis. Se não assinar depois disso, o painel e os pedidos ficam pausados, sem cobrança.`,
         "Nos primeiros 7 dias da primeira assinatura você pode desistir e recebe tudo de volta.",
         "Depois disso, cancela quando quiser, sem multa. Vale até o fim do período já pago.",
         "O cardápio, os preços, as taxas e o atendimento ao cliente da mesa são do restaurante.",
         "O Mesaí não recebe o pagamento da conta da mesa: isso fica entre o cliente e o restaurante.",
-        "Se a mensalidade atrasar 15 dias, o painel e o cardápio ficam pausados até o pagamento.",
+        "Se a mensalidade atrasar 15 dias, o painel e os pedidos das mesas ficam pausados até o pagamento.",
       ]}
     >
       <Sec id="quem-somos">
@@ -141,7 +143,8 @@ export default function Termos() {
           "A cobrança é feita por uma empresa de pagamento parceira, por Pix ou cartão de crédito, conforme a escolha feita no cadastro.",
           "No cartão, a mensalidade é cobrada automaticamente a cada período, até o cancelamento. No Pix, a cobrança é enviada antes do vencimento, por e-mail e WhatsApp.",
           "O Mesaí não recebe nem guarda o número do cartão: ele fica com a empresa de pagamento.",
-          "A primeira cobrança acontece na assinatura. As seguintes, na mesma data dos meses seguintes (ou dos anos seguintes, no anual).",
+          `Toda casa nova tem ${DIAS_TESTE} dias grátis, contados da criação. No fim deles nada é cobrado sozinho: se o restaurante não pagar, o painel e os pedidos das mesas ficam pausados e os dados continuam guardados.`,
+          "A primeira cobrança acontece no primeiro pagamento, e o período pago começa quando os dias grátis terminam. As seguintes, na mesma data dos meses seguintes (ou dos anos seguintes, no anual).",
           "Mudar de plano: a subida para o Salão vale na hora, com cobrança da diferença proporcional; a descida para o Mesa vale a partir do período seguinte, desde que a casa esteja dentro do limite de mesas.",
           "Os preços podem ser reajustados no máximo uma vez a cada 12 meses, com aviso de 30 dias. O novo valor vale a partir do período seguinte ao aviso, e quem não concordar pode cancelar sem multa. Um período já pago nunca muda de preço.",
         ]} />
@@ -165,7 +168,7 @@ export default function Termos() {
         <L itens={[
           "no dia seguinte, a gente avisa por e-mail e no painel;",
           "a partir do 7º dia de atraso, o aviso fica fixo no painel;",
-          "a partir do 15º dia de atraso, o painel e o cardápio das mesas ficam pausados. Nada é apagado: cardápio, mesas e histórico continuam guardados;",
+          "a partir do 15º dia de atraso, o painel e os pedidos das mesas ficam pausados (o cardápio continua visível). Nada é apagado: cardápio, mesas e histórico continuam guardados;",
           "pagando, tudo volta a funcionar em até 1 dia útil, normalmente na hora;",
           "depois de 60 dias de atraso, a assinatura é encerrada e vale o que diz a seção \"Depois que a assinatura termina\".",
         ]} />

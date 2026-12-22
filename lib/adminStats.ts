@@ -1,5 +1,5 @@
 /* Números do painel de admin, calculados a partir dos dados crus do banco. */
-import { situacao, type Situacao } from "./assinatura";
+import { fimDoTeste, semPagar, situacao, type Situacao } from "./assinatura";
 import { PLANOS, precoPlano } from "./planos";
 
 export interface AdminDados {
@@ -44,7 +44,7 @@ export function calcularAdmin(d: AdminDados) {
       donos: d.members.filter((m) => m.restaurantId === r.id).map((m) => d.emails[m.userId] ?? m.userId.slice(0, 8)),
       pagador: r.billingName, telefone: r.billingPhone,
       cupomAte: r.cupomAte, cupomDescontoCents: r.cupomDescontoCents, suspeita: r.suspeita,
-      situacao: situacao(r.paidUntil), mensalCents: p.porMesCents,
+      situacao: situacao({ paidUntil: r.paidUntil, testeAte: fimDoTeste(r.createdAt) }), mensalCents: p.porMesCents,
       mesas, contas: mesas.reduce((s, m) => s + m.contas, 0), pedidos: validos.length, cancelados: pedidosCasa.length - validos.length,
       faturadoCents: validos.reduce((s, o) => s + o.totalCents, 0), ultimoPedido: validos.at(-1)?.createdAt ?? null,
       pagamentos, recebidoCents: pagamentos.filter((x) => x.status === "paga").reduce((s, x) => s + (x.paidAmountCents ?? x.amountCents), 0),
@@ -58,8 +58,8 @@ export function calcularAdmin(d: AdminDados) {
     totais: {
       casas: reais.length,
       pagantes: emDia.length,
-      pendentes: reais.filter((c) => c.situacao.tipo === "pendente").length,
-      atrasadas: reais.filter((c) => c.situacao.tipo === "atrasada" || c.situacao.tipo === "bloqueada").length,
+      pendentes: reais.filter((c) => semPagar(c.situacao)).length,
+      atrasadas: reais.filter((c) => c.situacao.tipo === "atrasada" || (c.situacao.tipo === "bloqueada" && !c.situacao.nuncaPagou)).length,
       mrrCents: emDia.reduce((s, c) => s + c.mensalCents, 0),
       recebidoCents: reais.reduce((s, c) => s + c.recebidoCents, 0),
       pedidos: reais.reduce((s, c) => s + c.pedidos, 0),

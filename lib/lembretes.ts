@@ -6,27 +6,30 @@ import { esc, moldeEmail } from "./emailLayout";
 
 /* Lembretes da mensalidade por e-mail. Um cron diário chama /api/cron/lembretes; cada aviso sai uma vez por vencimento. */
 
-export type Etapa = "antes" | "vespera" | "atrasada" | "travada";
+export type Etapa = "antes" | "vespera" | "atrasada" | "travada" | "testeAcabando" | "testeFim";
 
 /** Qual aviso a casa deveria receber hoje (ou nenhum). */
-export function etapaDoLembrete(paidUntil: string | null, agora = Date.now()): Etapa | null {
-  const s = situacao(paidUntil, agora);
+export function etapaDoLembrete(r: Pick<Restaurant, "paidUntil" | "testeAte">, agora = Date.now()): Etapa | null {
+  const s = situacao(r, agora);
   if (s.tipo === "vencendo") return s.dias <= 1 ? "vespera" : "antes";
   if (s.tipo === "atrasada") return s.dias >= 2 ? "atrasada" : null;
-  if (s.tipo === "bloqueada") return "travada";
+  if (s.tipo === "teste") return s.dias <= 3 ? "testeAcabando" : null;
+  if (s.tipo === "bloqueada") return s.nuncaPagou ? "testeFim" : "travada";
   return null;
 }
 
 const data = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "America/Sao_Paulo" });
 
-export function textoDoLembrete(etapa: Etapa, r: Pick<Restaurant, "name" | "slug" | "plan" | "billing" | "coupon" | "paidUntil">) {
-  const ate = data(r.paidUntil!);
+export function textoDoLembrete(etapa: Etapa, r: Pick<Restaurant, "name" | "slug" | "plan" | "billing" | "coupon" | "paidUntil" | "testeAte">) {
+  const ate = data((r.paidUntil ?? r.testeAte)!);
   const valor = brl(proximaCobranca(r).amountCents);
   const t = {
     antes: { assunto: `A mensalidade do Mesaí vence em ${ate}`, titulo: "Sua mensalidade vence em breve", texto: `A assinatura do Mesaí da ${r.name} vence em ${ate}. Já dá pra pagar ${valor} pelo painel, com Pix ou cartão.` },
     vespera: { assunto: "A mensalidade do Mesaí vence amanhã", titulo: "Vence amanhã", texto: `A assinatura do Mesaí da ${r.name} vence em ${ate}. Pague ${valor} pelo painel pra não ter aviso de atraso.` },
-    atrasada: { assunto: "A mensalidade do Mesaí está atrasada", titulo: "Mensalidade atrasada", texto: `A assinatura do Mesaí da ${r.name} venceu em ${ate}. Pague ${valor} pelo painel: alguns dias depois do vencimento o painel da cozinha trava até o pagamento.` },
-    travada: { assunto: "O painel do Mesaí foi travado", titulo: "Painel travado", texto: `A assinatura do Mesaí da ${r.name} venceu em ${ate} e o painel foi travado. Os cardápios das mesas continuam funcionando. Pague ${valor} pelo painel pra destravar na hora.` },
+    atrasada: { assunto: "A mensalidade do Mesaí está atrasada", titulo: "Mensalidade atrasada", texto: `A assinatura do Mesaí da ${r.name} venceu em ${ate}. Pague ${valor} pelo painel: 15 dias depois do vencimento o painel e os pedidos das mesas ficam pausados até o pagamento.` },
+    travada: { assunto: "O painel do Mesaí foi travado", titulo: "Painel travado", texto: `A assinatura do Mesaí da ${r.name} venceu em ${ate} e o painel foi travado. As mesas ainda veem o cardápio, mas não fazem pedidos. Pague ${valor} pelo painel pra destravar na hora.` },
+    testeAcabando: { assunto: `Seu teste do Mesaí vai até ${ate}`, titulo: "O teste grátis está acabando", texto: `Os dias grátis da ${r.name} vão até ${ate}. Pra continuar, pague ${valor} pelo painel, com Pix ou cartão. Se pagar antes, não perde os dias que faltam.` },
+    testeFim: { assunto: "Seu teste do Mesaí terminou", titulo: "O teste grátis terminou", texto: `Os dias grátis da ${r.name} terminaram em ${ate}. O cardápio, as mesas e o histórico estão guardados. Pague ${valor} pelo painel pra continuar de onde parou.` },
   }[etapa];
   const link = `${SITE}/painel/${encodeURIComponent(r.slug)}`;
   const html = moldeEmail({

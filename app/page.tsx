@@ -11,6 +11,8 @@ import { PLANOS, reais } from "@/lib/planos";
 import { ArrowUpRight, BellRing, ChefHat, Smartphone } from "lucide-react";
 import { Botao } from "@/components/landing/Botao";
 import { Precos } from "@/components/landing/Precos";
+import { Contato } from "@/components/landing/Contato";
+import { PreferenciasCookies } from "@/components/Cookies";
 import { AcentoReticula, Cruzes, Grao, Manchas } from "@/components/landing/Decor";
 
 const atraso = (ms: number) => ({ "--atraso": `${ms}ms` }) as React.CSSProperties;
@@ -284,6 +286,8 @@ export default async function Home() {
       {/* Preço: dois planos, mensal ou anual */}
       <Precos />
 
+      <Contato />
+
       <footer className="relative isolate overflow-hidden px-5 pb-8 pt-28 md:px-8">
         <Manchas variante="baixo" />
         <Grao />
@@ -300,7 +304,7 @@ export default async function Home() {
               <a href="#preco" className="link-linha hover:text-manga">Preço</a>
               <a href="/entrar" className="link-linha hover:text-manga">Entrar</a>
             </span>
-            <span className="flex flex-wrap gap-x-3 text-white/80 md:justify-end">© 2026 Mesaí · <a href="/termos" className="link-linha hover:text-white">Termos</a> · <a href="/privacidade" className="link-linha hover:text-white">Privacidade</a> · <a href="/creditos" className="link-linha hover:text-white">Créditos das fotos</a></span>
+            <span className="flex flex-wrap gap-x-3 text-white/80 md:justify-end">© 2026 Mesaí · <a href="/termos" className="link-linha hover:text-white">Termos</a> · <a href="/privacidade" className="link-linha hover:text-white">Privacidade</a> · <a href="/creditos" className="link-linha hover:text-white">Créditos das fotos</a> <PreferenciasCookies className="link-linha hover:text-white" /></span>
           </div>
         </div>
       </footer>

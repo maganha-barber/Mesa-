@@ -156,7 +156,7 @@ export function CardapioEditor({ data, slug, refresh, onToggle }: {
                 <FotoPrato photo={i.photo} name={i.name} alt="" sizes="72px" tamanho="mini" className={i.available ? "" : "grayscale"} />
               </button>
               <div className="min-w-0 flex-1">
-                <div className="truncate font-display text-lg font-bold leading-tight">{i.name}</div>
+                <div className="flex items-center gap-2"><span className="truncate font-display text-lg font-bold leading-tight">{i.name}</span>{i.semEstoque && <span className="shrink-0 rounded-[6px] bg-[#f7dde4] px-1.5 text-sm font-semibold text-goiabada">sem estoque</span>}</div>
                 <div className="truncate text-base text-tinta-2">{catName.get(i.categoryId)} · <span className="preco font-bold text-jabuticaba">{i.variants.length > 1 ? "a partir de " : ""}{brl(precoInicial(i))}</span>{i.rodizio !== "nao" && <span className="ml-1.5 rounded-[6px] bg-[#fff3d6] px-1.5 text-sm text-manga-escura">{i.rodizio === "so" ? "só rodízio" : "nos dois"}</span>}{temOpcoes(i) && <span className="ml-1.5 rounded-[6px] bg-loucca-2 px-1.5 text-sm">{[i.variants.length && `${i.variants.length} ${(i.variantLabel || "opção").toLowerCase()}s`, i.groups.length && `${i.groups.length} escolha${i.groups.length > 1 ? "s" : ""}`].filter(Boolean).join(" · ")}</span>}</div>
               </div>
               <label className="flex shrink-0 cursor-pointer items-center gap-2 text-base font-semibold">

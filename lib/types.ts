@@ -1,6 +1,7 @@
 import type { TextosBoasVindas } from "./boasVindas";
 import type { Tema } from "./tema";
 import type { NoRodizio, Rodizio } from "./rodizio";
+import type { Ingrediente, LinhaReceita } from "./estoque";
 import { descreverEscolhas, type ExtraLinha, type GrupoOpcoes, type Variacao } from "./opcoes";
 
 export type OrderStatus = "recebido" | "preparando" | "pronto" | "entregue" | "cancelado";
@@ -23,6 +24,8 @@ export interface Restaurant {
   coupon?: { codigo: string; descontoCents: number; ate: string } | null;
   /** mensalidade paga até essa data (null = ainda não pagou nenhuma) */
   paidUntil?: string | null;
+  /** fim dos dias grátis da casa nova */
+  testeAte?: string | null;
   /** couvert artístico por pessoa; só entra na conta com `couvertOn` (noite de música) */
   couvertCents: number;
   couvertOn: boolean;
@@ -81,6 +84,8 @@ export interface MenuItem {
   variants: Variacao[];
   groups: GrupoOpcoes[];
   rodizio: NoRodizio; // se entra no rodízio da casa
+  receita?: LinhaReceita[]; // ingredientes de uma porção (só o painel recebe)
+  semEstoque?: boolean; // algum ingrediente da receita não dá mais uma porção
 }
 
 export interface OrderLine {
@@ -105,6 +110,7 @@ export interface Order {
   status: OrderStatus;
   cancelReason: string; // aparece pro cliente quando a casa cancela
   unpaidReason?: string; // a conta foi fechada sem pagamento: o motivo que o garçom deu
+  estoqueBaixado?: boolean; // a receita dos pratos já saiu do estoque (ao marcar Pronto)
   createdAt: string;
 }
 
@@ -123,7 +129,7 @@ export interface Call {
  * O que o cliente da mesa pode ver da casa: tira o que é da assinatura (plano, período, cupom) e o endereço do painel.
  * Tudo que vai pra mesa passa por aqui.
  */
-export const casaPraMesa = (r: Restaurant): Restaurant => ({ ...r, slug: "", plan: "mesa", billing: "mensal", coupon: null, paidUntil: null });
+export const casaPraMesa = (r: Restaurant): Restaurant => ({ ...r, slug: "", plan: "mesa", billing: "mensal", coupon: null, paidUntil: null, testeAte: null });
 
 /** Pedidos seguidos que uma mesa pode mandar por minuto (evita alguém inundar a cozinha). */
 export const PEDIDOS_POR_MINUTO = 6;
@@ -145,6 +151,7 @@ export interface PanelView {
   items: MenuItem[];
   orders: Order[];
   openCalls: Call[];
+  ingredientes: Ingrediente[];
 }
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {

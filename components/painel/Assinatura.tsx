@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { CreditCard, ExternalLink, Lock, CheckCircle2 } from "lucide-react";
 import { api } from "@/lib/client";
 import { proximaCobranca, situacao, type Cobranca, type Situacao } from "@/lib/assinatura";
@@ -39,6 +40,7 @@ function BotaoPagar({ slug, valorCents, claro = false }: { slug: string; valorCe
 
 const textoDaFaixa = (s: Situacao): string | null => {
   switch (s.tipo) {
+    case "teste": return `Teste grátis: ${s.dias === 1 ? "falta 1 dia" : `faltam ${s.dias} dias`} (até ${data(s.ate)}). Se pagar antes, não perde os dias grátis.`;
     case "pendente": return "Ative a assinatura pra continuar usando o Mesaí. Pix ou cartão.";
     case "vencendo": return `Sua mensalidade vence em ${s.dias} ${s.dias === 1 ? "dia" : "dias"} (${data(s.ate)}).`;
     case "atrasada": return `A mensalidade venceu em ${data(s.ate)}. O painel trava em ${s.travaEm} ${s.travaEm === 1 ? "dia" : "dias"}.`;
@@ -48,7 +50,7 @@ const textoDaFaixa = (s: Situacao): string | null => {
 
 /**
  * Faixa no topo do painel quando falta pagar, a volta do checkout (?pagamento=...) e a tela de painel travado.
- * Os cardápios das mesas continuam funcionando mesmo travado: só o painel pede o pagamento.
+ * Travada, a mesa ainda vê o cardápio, mas não pede: ninguém veria o pedido. O servidor também recusa.
  */
 export function FaixaAssinatura({ slug, restaurant, onPago }: { slug: string; restaurant: Restaurant; onPago: () => void }) {
   const [aviso, setAviso] = useState<"conferindo" | "pago" | "nao" | null>(null);
@@ -72,7 +74,7 @@ export function FaixaAssinatura({ slug, restaurant, onPago }: { slug: string; re
   }, [slug, onPago]);
 
   if (restaurant.isDemo) return null;
-  const s = situacao(restaurant.paidUntil);
+  const s = situacao(restaurant);
   const valor = proximaCobranca(restaurant).amountCents;
 
   if (aviso === "conferindo") return <div className="nao-imprime bg-jabuticaba-2 px-5 py-3 text-center font-semibold text-white">Conferindo o pagamento com a InfinitePay…</div>;
@@ -83,12 +85,13 @@ export function FaixaAssinatura({ slug, restaurant, onPago }: { slug: string; re
   );
 
   if (s.tipo === "bloqueada") return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-jabuticaba/95 p-6 text-white">
+    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-jabuticaba p-6 text-white">
       <div className="max-w-md text-center">
         <Lock className="mx-auto size-10 text-manga" />
         <h2 className="mt-4 font-display text-3xl font-extrabold">Painel travado</h2>
-        <p className="mt-3 text-lg text-white/85">A mensalidade venceu em {data(s.ate)}. Pague pra voltar a ver os pedidos. Os cardápios das mesas continuam funcionando.</p>
+        <p className="mt-3 text-lg text-white/85">{s.nuncaPagou ? `O teste grátis terminou em ${data(s.ate)}. Assine pra continuar de onde parou.` : `A mensalidade venceu em ${data(s.ate)}. Pague pra voltar a receber os pedidos.`} Nada foi apagado: cardápio, mesas e histórico estão guardados. Até lá, as mesas veem o cardápio, mas não fazem pedidos.</p>
         <div className="mt-6 flex justify-center"><BotaoPagar slug={slug} valorCents={valor} /></div>
+        <Link href="/painel?lista" className="mt-5 inline-block font-semibold underline underline-offset-4">Ver as minhas casas</Link>
         {aviso === "nao" && <p className="mt-4 text-sm">Ainda não recebemos a confirmação. Se você já pagou, ela chega em alguns minutos.</p>}
       </div>
     </div>
@@ -118,7 +121,7 @@ export function CartaoAssinatura({ slug, restaurant }: { slug: string; restauran
     api<{ ligado: boolean; cobrancas: Cobranca[] }>(`/api/painel/${slug}/assinatura`).then(setInfo).catch(() => setInfo({ ligado: false, cobrancas: [] }));
   }, [slug, restaurant.isDemo, restaurant.paidUntil]);
   if (restaurant.isDemo) return null;
-  const s = situacao(restaurant.paidUntil);
+  const s = situacao(restaurant);
   const prox = proximaCobranca(restaurant);
   const pagas = info?.cobrancas.filter((c) => c.status === "paga") ?? [];
   return (
@@ -127,7 +130,7 @@ export function CartaoAssinatura({ slug, restaurant }: { slug: string; restauran
         <div>
           <h2 className="font-display text-2xl font-extrabold tracking-[-0.02em]">Assinatura</h2>
           <p className="mt-1 text-lg">
-            {s.tipo === "pendente" ? "Ainda não ativada." : s.tipo === "bloqueada" || s.tipo === "atrasada" ? `Venceu em ${data(s.ate)}.` : `Paga até ${data(s.ate)}.`}
+            {s.tipo === "pendente" ? "Ainda não ativada." : s.tipo === "teste" ? `Teste grátis até ${data(s.ate)}.` : s.tipo === "bloqueada" && s.nuncaPagou ? `O teste grátis terminou em ${data(s.ate)}.` : s.tipo === "bloqueada" || s.tipo === "atrasada" ? `Venceu em ${data(s.ate)}.` : `Paga até ${data(s.ate)}.`}
             {" "}Próxima: <b>{brl(prox.amountCents)}</b> {prox.months === 12 ? "por 12 meses" : "por 1 mês"}{prox.comDesconto ? " com desconto" : ""}.
           </p>
         </div>

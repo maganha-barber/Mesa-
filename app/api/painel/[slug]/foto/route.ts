@@ -1,4 +1,4 @@
-import { requirePanelAccess } from "@/lib/auth";
+import { requirePanelAtivo } from "@/lib/auth";
 import { handle } from "@/lib/http";
 import { limitar } from "@/lib/limite";
 import { ApiError, uploadPhoto } from "@/lib/store";
@@ -19,7 +19,7 @@ function imagemDeVerdade(b: Uint8Array, tipo: string) {
 export async function POST(req: Request, { params }: Ctx) {
   const { slug } = await params;
   return handle(async () => {
-    const acesso = await requirePanelAccess(slug);
+    const acesso = await requirePanelAtivo(slug);
     if (acesso?.isDemo) throw new ApiError("No restaurante de exemplo não dá pra subir foto", 403);
     await limitar(`foto:${slug}`, 150, 3600, "Muitas fotos enviadas nesta hora. Espere um pouco.");
     const form = await req.formData().catch(() => null);

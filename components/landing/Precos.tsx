@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { DIAS_TESTE } from "@/lib/assinatura";
 import { EscolhaPeriodo } from "@/components/Planos";
 import { DESCONTO_ANUAL_PCT, PLANOS, precoPlano, reais, type Periodo } from "@/lib/planos";
 import { Botao } from "./Botao";
@@ -18,7 +19,7 @@ export function Precos() {
       <div className="relative isolate flex flex-wrap items-center justify-between gap-4 overflow-hidden bg-jabuticaba px-5 py-8 md:px-14">
         <Grao suave />
         <p className="relative font-display text-[clamp(1.8rem,3.4vw,2.8rem)] font-extrabold leading-none tracking-[-0.03em]">
-          Um preço fixo por mês. Sem taxa por pedido.
+          {DIAS_TESTE} dias grátis. Depois, preço fixo e sem taxa por pedido.
         </p>
         <div className="relative flex items-center gap-3">
           {periodo === "anual" && <span className="hidden text-base text-white/85 sm:inline">2 meses de graça no ano</span>}

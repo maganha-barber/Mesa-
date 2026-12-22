@@ -14,6 +14,7 @@ import { Grao, Manchas } from "@/components/landing/Decor";
 import { CampoCupom, EscolhaPeriodo, EscolhaPlano } from "@/components/Planos";
 import { CHAVE_PLANO, lerCupomSalvo, lerPlanoSalvo, precoComCupom, precoPlano, reais, salvarCupom, type Cupom, PLANOS, type Periodo, type PlanoId } from "@/lib/planos";
 import { api } from "@/lib/client";
+import { DIAS_TESTE } from "@/lib/assinatura";
 import { supabaseBrowser, supabaseLigado } from "@/lib/supabaseBrowser";
 import type { MyRestaurant } from "@/lib/types";
 
@@ -96,14 +97,8 @@ export default function MinhasCasas() {
     try {
       const { slug } = await api<{ slug: string }>("/api/casas", { name: nome, tables: mesas, plan: escolha.plano, billing: escolha.periodo, cupom: cupomOk?.codigo ?? "", dados, termos: aceite ? VERSAO_TERMOS : "" });
       salvarCupom(null);
-      // casa criada: vai direto pagar a primeira mensalidade. Se o pagamento não abrir, entra no painel (lá tem o botão de pagar).
-      try {
-        const { url } = await api<{ url: string }>(`/api/painel/${slug}/assinatura`, { action: "pagar" });
-        window.location.href = url;
-        return;
-      } catch {
-        router.replace(`/painel/${slug}`);
-      }
+      // casa criada: começa nos dias grátis. O botão de pagar fica no topo do painel.
+      router.replace(`/painel/${slug}`);
     } catch (err) {
       setErro((err as Error).message);
       trava.current = false;
@@ -133,7 +128,7 @@ export default function MinhasCasas() {
         {etapa >= 4 && <div className="flex justify-between gap-4"><dt className="text-white/70">Pagamento</dt><dd className="font-semibold">{dados.metodo === "pix" ? "Pix" : "Cartão de crédito"}</dd></div>}
       </dl>
       <div className="mt-6 rounded-[16px] bg-manga p-4 text-jabuticaba">
-        <p className="text-base">{escolha.periodo === "anual" ? "Hoje, pelo ano todo" : "Por mês"}</p>
+        <p className="text-base">{DIAS_TESTE} dias grátis, depois {escolha.periodo === "anual" ? "pelo ano todo" : "por mês"}</p>
         <p className="preco text-4xl font-extrabold tracking-[-0.03em]">{reais(comCupom ? comCupom.comCupomCents : preco.cobradoCents)}</p>
         <p className="mt-1 text-sm">
           {comCupom ? `nos ${comCupom.meses} primeiros meses, depois ${reais(comCupom.normalCents)} por mês`
@@ -304,7 +299,7 @@ export default function MinhasCasas() {
                 <button disabled={criando}
                   className="flex flex-1 items-center justify-center gap-2.5 rounded-[12px] bg-manga px-6 py-4 font-display text-lg font-bold text-jabuticaba transition hover:bg-[#ffbd26] active:scale-[0.98] disabled:opacity-60">
                   <Acento className="w-5 text-jabuticaba" />
-                  {etapa < 4 ? "Continuar" : criando ? "Montando…" : `Assinar com ${dados.metodo === "pix" ? "Pix" : "cartão"}`}
+                  {etapa < 4 ? "Continuar" : criando ? "Montando…" : `Começar ${DIAS_TESTE} dias grátis`}
                 </button>
               </div>
             </form>

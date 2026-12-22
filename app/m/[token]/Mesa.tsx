@@ -12,6 +12,7 @@ import { Sheet } from "@/components/Sheet";
 import { BoasVindas } from "@/components/BoasVindas";
 import { Acento } from "@/components/Marca";
 import { api, usePolling } from "@/lib/client";
+import { contar } from "@/lib/medicao";
 import { calcular, descreverEscolhas, limiteDoGrupo, precoInicial, temOpcoes, variaPreco, type Escolha } from "@/lib/opcoes";
 import { gratisNoRodizio, origemDoPedido, mesaNoRodizio, noCardapio, pessoasNoRodizio, type Cardapio, type Rodizio } from "@/lib/rodizio";
 import { brl, contaDaMesa, couvertDaMesa, pct, STATUS_LABEL, type CallType, type MenuItem, type Order, type TableView } from "@/lib/types";
@@ -160,6 +161,7 @@ export default function MesaPage() {
     setSending(true);
     try {
       await api("/api/pedido", { token, lines: cartValid });
+      if (data?.restaurant.isDemo) contar("teste");
       setCart([]);
       setCartOpen(false);
       setToast("Pedido enviado. Já está na cozinha.");

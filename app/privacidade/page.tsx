@@ -93,7 +93,8 @@ export default function Privacidade() {
         ]} />
         <p>Recomendamos não escrever nas observações nada que identifique a pessoa (nome completo, CPF, telefone). Não é necessário para pedir.</p>
         <p><b>Do visitante do site</b></p>
-        <p>Registros técnicos de acesso e as escolhas guardadas no próprio aparelho, descritas na seção de cookies. Não usamos ferramentas de análise de terceiros nem pixels de anúncio.</p>
+        <p>Registros técnicos de acesso e as escolhas guardadas no próprio aparelho, descritas na seção de cookies. Quem preenche o formulário de contato informa nome, WhatsApp, nome do restaurante e, se quiser, a cidade; guardamos também o site ou a campanha de onde a pessoa veio.</p>
+        <p>Contamos quantas visitas, pedidos de teste e cadastros acontecem por dia e de qual site vieram. São só totais, que não identificam ninguém. Com o aceite no aviso de cookies, usamos também o Microsoft Clarity. Não usamos pixels de anúncio.</p>
       </Sec>
 
       <Sec id="finalidades">
@@ -106,20 +107,25 @@ export default function Privacidade() {
           ["Guardar registros de acesso por 6 meses.", "Obrigação legal (Marco Civil da Internet, art. 15)."],
           ["Manter a plataforma segura, investigar abusos e corrigir falhas.", "Legítimo interesse (art. 7º, IX)."],
           ["Responder suporte e pedidos de titulares; defender direitos em processos.", "Execução de contrato, obrigação legal e exercício regular de direitos (art. 7º, VI)."],
+          ["Responder a quem pediu contato pelo formulário do site e apresentar o Mesaí.", "Procedimentos antes do contrato, a pedido da própria pessoa (art. 7º, V)."],
+          ["Entender como as páginas de divulgação são usadas, com o Microsoft Clarity.", "Consentimento (art. 7º, I), que pode ser retirado a qualquer momento."],
           ["Mandar novidades do Mesaí ao restaurante.", "Legítimo interesse, com opção de sair em toda mensagem."],
         ]} />
       </Sec>
 
       <Sec id="aparelho">
-        <p>O Mesaí usa apenas o que é necessário para funcionar. Nada disso serve para propaganda ou para seguir a pessoa em outros sites.</p>
+        <p>O necessário para o Mesaí funcionar fica sempre ligado. Os cookies de análise só entram com o seu aceite. Nada disso serve para mostrar propaganda.</p>
         <T cab={["O que fica guardado", "Para quê", "Quanto tempo"]} linhas={[
           ["Cookies de sessão do login (sb-…)", "Manter o restaurante conectado ao painel.", "Até sair ou a sessão expirar."],
           ["Itens no carrinho da mesa", "Não perder o pedido se a tela recarregar.", "Até enviar o pedido ou limpar o navegador."],
           ["Avisos já vistos da mesa", "Não repetir o mesmo aviso de pedido pronto ou cancelado.", "Até limpar o navegador."],
           ["Plano e cupom escolhidos", "Lembrar a escolha durante o cadastro.", "Até assinar ou limpar o navegador."],
+          ["Origem da visita e passos já contados", "Somar a visita uma vez só e saber de qual site ela veio.", "Até fechar a aba."],
+          ["Escolha sobre cookies", "Não perguntar de novo.", "Até limpar o navegador."],
           ["Lista limpa da cozinha", "Esconder pedidos já entregues na tela da cozinha daquele aparelho.", "Até limpar o navegador."],
         ]} />
         <p>Como são essenciais, esses itens não dependem de consentimento. Dá para apagá-los nas configurações do navegador, mas o login e o carrinho deixam de funcionar.</p>
+        <p><b>Análise, só com o seu aceite:</b> o Microsoft Clarity usa cookies próprios (como _clck e _clsk, que duram até 1 ano) para gravar cliques, rolagem e movimentos nas páginas de divulgação. O que é digitado nos formulários fica escondido. Ele não funciona no cardápio da mesa, no painel nem na conta. Para mudar a escolha, use o link “Cookies” no rodapé da página inicial.</p>
       </Sec>
 
       <Sec id="compartilhamento">
@@ -129,6 +135,7 @@ export default function Privacidade() {
           ["Supabase", "Banco de dados, login e guarda das fotos."],
           ["Vercel", "Hospedagem do site e do painel."],
           ["Hostinger", "Registro do domínio e direcionamento do endereço."],
+          ["Microsoft (Clarity)", "Análise de uso das páginas de divulgação, só de quem aceitou os cookies. A Microsoft trata esses dados conforme a declaração de privacidade dela."],
           ["Resend", "Envio dos e-mails de login, recuperação de senha e avisos."],
           ["Empresa de pagamento", "Cobrança por Pix ou cartão, emissão de boletos e recibos. Recebe nome, CPF ou CNPJ, e-mail, celular e valor."],
           ["Contabilidade e emissão de nota", "Emitir a nota fiscal da assinatura e cumprir obrigações fiscais."],
@@ -139,7 +146,7 @@ export default function Privacidade() {
 
       <Sec id="internacional">
         <p>
-          Alguns fornecedores (como Supabase, Vercel e Resend) podem guardar ou processar dados em servidores fora do Brasil,
+          Alguns fornecedores (como Supabase, Vercel, Resend e Microsoft) podem guardar ou processar dados em servidores fora do Brasil,
           principalmente nos Estados Unidos. Essas transferências seguem o art. 33 da LGPD e as regras da ANPD sobre transferência
           internacional, com contratos que incluem cláusulas de proteção de dados e medidas de segurança equivalentes às exigidas aqui.
         </p>
@@ -152,6 +159,7 @@ export default function Privacidade() {
           ["Registros de acesso (IP, data e hora)", "6 meses, como pede o Marco Civil da Internet. Mais tempo só com ordem judicial."],
           ["Chamados de garçom e de conta", "Enquanto a assinatura existir, como histórico da casa."],
           ["Pedidos de titulares e suporte", "Até 5 anos, para provar que respondemos."],
+          ["Contato deixado no formulário do site", "Até 12 meses, se não virar cliente, ou antes, se a pessoa pedir."],
           ["O que fica no aparelho", "Até a pessoa limpar o navegador ou terminar o pedido."],
         ]} />
         <p>O restaurante pode pedir, a qualquer momento, que pedidos antigos das suas mesas sejam apagados ou anonimizados.</p>
