@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { L, PaginaLegal, S, V } from "@/components/legal/PaginaLegal";
 import { EMPRESA } from "@/lib/legal";
-import { PLANOS, reais } from "@/lib/planos";
+import { PLANOS, reais, MAX_MESAS_EXTRAS, MESA_EXTRA_CENTS, MESES_PAGOS_NO_ANO } from "@/lib/planos";
 
 export const metadata = { title: "Termos de uso · Mesaí", description: "As regras da assinatura do Mesaí: planos, cobrança, cancelamento e responsabilidades." };
 
@@ -144,7 +144,8 @@ export default function Termos() {
           "O Mesaí não recebe nem guarda o número do cartão: ele fica com a empresa de pagamento.",
           "Não existe teste grátis sem cupom: o painel e os pedidos das mesas abrem depois do primeiro pagamento. Com cupom de dias grátis, eles abrem na hora; quando os dias acabam nada é cobrado sozinho e, sem pagamento, o painel e os pedidos ficam pausados e os dados continuam guardados. Casas criadas antes desta versão dos termos mantêm o teste de 14 dias prometido no cadastro.",
           "A primeira cobrança acontece no primeiro pagamento, e o período pago começa nesse dia ou, se ainda houver dias grátis, quando eles terminarem. As seguintes, na mesma data dos meses seguintes (ou dos anos seguintes, no anual).",
-          "Mudar de plano: a subida para o Salão vale na hora, com cobrança da diferença proporcional; a descida para o Mesa vale a partir do período seguinte, desde que a casa esteja dentro do limite de mesas.",
+          "Mudar de plano: a subida para o Salão vale na hora, com cobrança da diferença proporcional; a descida para o Mesa vale a partir do período seguinte, desde que a casa esteja dentro do limite de mesas. Durante os dias grátis, a troca vale na hora e não cobra diferença.",
+          `Mesas extras: no plano Mesa, a casa pode contratar até ${MAX_MESAS_EXTRAS} mesas além das ${mesa.limiteMesas}, por ${reais(MESA_EXTRA_CENTS)} por mês cada (${reais(MESA_EXTRA_CENTS * MESES_PAGOS_NO_ANO)} por ano, no anual). A primeira cobrança é proporcional aos dias que faltam no período pago, e as mesas abrem quando o pagamento confirma. Ao retirar uma mesa extra, ela deixa de ser cobrada na mensalidade seguinte.`,
           "Os preços podem ser reajustados no máximo uma vez a cada 12 meses, com aviso de 30 dias. O novo valor vale a partir do período seguinte ao aviso, e quem não concordar pode cancelar sem multa. Um período já pago nunca muda de preço.",
         ]} />
       </Sec>

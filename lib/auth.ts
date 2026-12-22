@@ -45,6 +45,16 @@ export async function requirePanelAccess(slug: string) {
   return access;
 }
 
+/** É uma casa do próprio admin do Mesaí? Só as dele: na casa de um cliente, o admin vê e paga como o cliente. */
+export async function casaDoAdmin(slug: string, id: string) {
+  // no modo local todo mundo é admin, então a casa de teste vem pelo nome
+  if (!hasSupabase()) return (process.env.CASAS_DO_ADMIN ?? "").split(",").includes(slug);
+  const userId = await currentUserId();
+  if (!userId || !(await isMember(id, userId))) return false;
+  const { adminLogado } = await import("./admin");
+  return !!(await adminLogado());
+}
+
 /** Igual, mas para a casa travada por falta de pagamento: só a assinatura continua aberta. */
 export async function requirePanelAtivo(slug: string) {
   const access = await requirePanelAccess(slug);

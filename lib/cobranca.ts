@@ -1,8 +1,9 @@
 import "server-only";
-import { proximaCobranca, situacao } from "./assinatura";
+import { custoDasExtras, custoDaSubida, limiteDeMesas, NSU_MESAS, NSU_SUBIDA, periodoPago, proximaCobranca, situacao, ultimaPaga } from "./assinatura";
 import { ApiError } from "./erros";
 import { conferirPagamento, criarLink, infinitepayLigada } from "./infinitepay";
-import { cobrancaPorNsu, dadosDoPagador, listarCobrancas, marcarCobrancaPaga, salvarCobranca } from "./store";
+import { MAX_MESAS_EXTRAS, PLANOS, reais, type Periodo, type PlanoId } from "./planos";
+import { cobrancaPorNsu, criarMesas, dadosDoPagador, entregarMesas, getRestaurantAccess, liberarCasa, listarCobrancas, marcarCobrancaPaga, mudarPlano, salvarCobranca, somarExtras, tirarCupom } from "./store";
 import type { Restaurant } from "./types";
 
 export const SITE = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.xn--mesa-ypa.com").replace(/\/$/, "");
@@ -21,7 +22,10 @@ export async function linkDePagamento(r: Restaurant, teste = false) {
   const aberta = (await listarCobrancas(r.id)).find((c) =>
     c.status === "aberta" && c.amountCents === prox.amountCents && c.months === prox.months && Date.now() - Date.parse(c.createdAt) < 3 * 86_400_000);
   if (aberta) return aberta.url;
-  const orderNsu = `mesai-${r.id.slice(0, 8)}-${Date.now().toString(36)}`;
+  return abrirCobranca(r, `mesai-${r.id.slice(0, 8)}-${Date.now().toString(36)}`, prox);
+}
+
+async function abrirCobranca(r: Restaurant, orderNsu: string, prox: { amountCents: number; months: number; descricao: string }) {
   const pagador = await dadosDoPagador(r.id);
   const url = await criarLink({
     orderNsu, descricao: prox.descricao, amountCents: prox.amountCents,
@@ -31,6 +35,64 @@ export async function linkDePagamento(r: Restaurant, teste = false) {
   });
   await salvarCobranca(r.id, { orderNsu, description: prox.descricao, amountCents: prox.amountCents, months: prox.months, url });
   return url;
+}
+
+/**
+ * Troca de plano, como está nos Termos: subir vale na hora, pagando a diferença dos dias que faltam (o plano muda quando o
+ * pagamento confirma); descer vale na próxima mensalidade. Sem período pago correndo, muda na hora e sem cobrança.
+ * `gratis`: casa do admin do Mesaí, troca pros dois lados na hora e sem cobrar.
+ * `esperadoCents` é o valor que a tela mostrou: se mudou nesse meio tempo, a pessoa confere de novo.
+ */
+export async function trocarPlano(r: Restaurant, mesas: number, plano: PlanoId, esperadoCents: number, gratis = false): Promise<{ url?: string }> {
+  if (plano === "salao") {
+    if (r.plan === "salao") { await mudarPlano(r.id, { proximoPlano: null }); return {}; }
+    const cobrancas = await listarCobrancas(r.id);
+    const amountCents = gratis ? 0 : custoDaSubida(r, cobrancas);
+    if (amountCents !== esperadoCents) throw new ApiError(`O valor agora é ${reais(amountCents)}. Confira e confirme de novo.`, 409);
+    if (amountCents === 0) { await mudarPlano(r.id, { plan: "salao", proximoPlano: null }); return {}; }
+    const aberta = cobrancas.find((c) => c.status === "aberta" && c.orderNsu.startsWith(NSU_SUBIDA) && c.amountCents === amountCents && Date.now() - Date.parse(c.createdAt) < 86_400_000);
+    return { url: aberta?.url ?? await abrirCobranca(r, `${NSU_SUBIDA}${r.id.slice(0, 8)}-${Date.now().toString(36)}`, { amountCents, months: 0, descricao: "Mesaí · mudança pro plano Salão" }) };
+  }
+  if (r.plan === "mesa") return {};
+  const max = PLANOS.mesa.limiteMesas;
+  if (mesas > max) throw new ApiError(`O plano Mesa vai até ${max} mesas e a casa tem ${mesas}.`, 409);
+  const marcar = !gratis && periodoPago(r) && !!ultimaPaga(await listarCobrancas(r.id));
+  await mudarPlano(r.id, marcar ? { proximoPlano: "mesa" } : { plan: "mesa", proximoPlano: null });
+  return {};
+}
+
+/** As casas do próprio admin ficam sempre pagas: libera mais um ano quando falta pouco pra vencer. */
+export async function manterPagas(slugs: string[]) {
+  for (const slug of slugs) {
+    const casa = await getRestaurantAccess(slug);
+    if (!casa.isDemo && !(Date.parse(casa.paidUntil ?? "") > Date.now() + 300 * 86_400_000)) await liberarCasa(casa.id, 12);
+  }
+}
+
+/** Mensal ou anual: vale na próxima cobrança. O anual encerra o cupom (Termos, "Cupons"). */
+export async function trocarPeriodo(r: Restaurant, periodo: Periodo) {
+  if (periodo === r.billing) return;
+  if (periodo === "anual" && r.coupon) await tirarCupom(r.id);
+  await mudarPlano(r.id, { billing: periodo });
+}
+
+/**
+ * Mais mesas. Dentro do limite do plano não custam nada; no plano Mesa dá pra comprar até 5 além das 15, e elas
+ * abrem quando o pagamento confirma. Sem mensalidade paga correndo (dias grátis), abrem agora e entram na próxima cobrança.
+ */
+export async function acrescentarMesas(r: Restaurant, atuais: number, quantas: number, esperadoCents = 0, gratis = false): Promise<{ url?: string }> {
+  if (!Number.isInteger(quantas) || quantas < 1) throw new ApiError("Escolha quantas mesas quer a mais");
+  const extras = Math.max(0, atuais + quantas - limiteDeMesas(r));
+  if (!extras) { await criarMesas(r.id, quantas); return {}; }
+  if (r.plan === "salao") throw new ApiError(r.proximoPlano ? "A casa vai passar pro plano Mesa. Pra ter mais mesas, continue no Salão." : `O Salão vai até ${PLANOS.salao.limiteMesas} mesas.`, 409);
+  if ((r.mesasExtras ?? 0) + extras > MAX_MESAS_EXTRAS) throw new ApiError(`O plano Mesa vai até ${PLANOS.mesa.limiteMesas + MAX_MESAS_EXTRAS} mesas com as extras. Pra ter mais, mude pro Salão.`, 409);
+  await somarExtras(r.id, 0); // confere o banco antes de abrir uma cobrança que não daria pra entregar
+  const cobrancas = await listarCobrancas(r.id), amountCents = gratis ? 0 : custoDasExtras(r, cobrancas, extras);
+  if (!gratis && amountCents !== esperadoCents) throw new ApiError(`O valor agora é ${reais(amountCents)}. Confira e confirme de novo.`, 409);
+  if (!amountCents) { await entregarMesas(r.id, extras, quantas); return {}; }
+  const codigo = `${NSU_MESAS}${extras}-${quantas}-`;
+  const aberta = cobrancas.find((c) => c.status === "aberta" && c.orderNsu.startsWith(codigo) && c.amountCents === amountCents && Date.now() - Date.parse(c.createdAt) < 86_400_000);
+  return { url: aberta?.url ?? await abrirCobranca(r, `${codigo}${r.id.slice(0, 8)}-${Date.now().toString(36)}`, { amountCents, months: 0, descricao: `Mesaí · ${extras} ${extras === 1 ? "mesa extra" : "mesas extras"}` }) };
 }
 
 /**

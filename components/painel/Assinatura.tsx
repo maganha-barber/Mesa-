@@ -2,8 +2,11 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CreditCard, ExternalLink, Lock, CheckCircle2 } from "lucide-react";
+import { GerenciarMesas } from "@/components/painel/GerenciarMesas";
+import { TrocarPlano } from "@/components/painel/TrocarPlano";
 import { api } from "@/lib/client";
-import { proximaCobranca, situacao, type Cobranca, type Situacao } from "@/lib/assinatura";
+import { NSU_MESAS, proximaCobranca, situacao, type Cobranca, type Situacao } from "@/lib/assinatura";
+import { PLANOS, precoPlano, reais } from "@/lib/planos";
 import { brl, type Restaurant } from "@/lib/types";
 
 const data = (iso: string) => new Date(iso).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
@@ -34,6 +37,35 @@ function BotaoPagar({ slug, valorCents, claro = false }: { slug: string; valorCe
         <CreditCard className="size-4" /> {indo ? "Abrindo o pagamento…" : `Pagar ${brl(valorCents)}`}
       </button>
       {erro && <span className="text-sm font-semibold">{erro}</span>}
+    </div>
+  );
+}
+
+/** Na tela travada: escolhe o plano antes de pagar, sem precisar pagar o antigo primeiro. */
+function EscolherPlano({ slug, restaurant: r, onMudou }: { slug: string; restaurant: Restaurant; onMudou: () => void }) {
+  const [indo, setIndo] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const atual = r.proximoPlano ?? r.plan;
+  async function escolher(plano: Restaurant["plan"]) {
+    if (indo || plano === atual) return;
+    setIndo(true); setErro(null);
+    try { await api(`/api/painel/${slug}/assinatura`, { action: "plano", plano, esperadoCents: 0 }); onMudou(); }
+    catch (e) { setErro((e as Error).message); }
+    setIndo(false);
+  }
+  return (
+    <div className="mt-6">
+      <div role="group" aria-label="Plano" className="grid grid-cols-2 gap-3">
+        {(["mesa", "salao"] as const).map((id) => (
+          <button key={id} type="button" aria-pressed={atual === id} disabled={indo} onClick={() => escolher(id)}
+            className={`rounded-[14px] p-4 text-left transition active:scale-[0.98] disabled:opacity-60 ${atual === id ? "bg-white text-jabuticaba" : "bg-jabuticaba-2 text-white"}`}>
+            <b className="block font-display text-lg">{PLANOS[id].nome}</b>
+            <span className="block">{reais(precoPlano(id, r.billing).cobradoCents)} por {r.billing === "anual" ? "ano" : "mês"}</span>
+            <span className="block text-sm opacity-80">{PLANOS[id].resumo}</span>
+          </button>
+        ))}
+      </div>
+      {erro && <p role="alert" className="mt-3 font-semibold">{erro}</p>}
     </div>
   );
 }
@@ -90,6 +122,7 @@ export function FaixaAssinatura({ slug, restaurant, onPago }: { slug: string; re
         <Lock className="mx-auto size-10 text-manga" />
         <h2 className="mt-4 font-display text-3xl font-extrabold">{s.nuncaPagou ? "Falta só a assinatura" : "Painel travado"}</h2>
         <p className="mt-3 text-lg text-white/85">{s.nuncaPagou ? "Pague a assinatura e o painel abre na hora." : `A mensalidade venceu em ${data(s.ate)}. Pague pra voltar a receber os pedidos.`} {s.nuncaPagou ? "O cardápio e as mesas ficam guardados." : "Nada foi apagado: cardápio, mesas e histórico estão guardados."} Até lá, as mesas veem o cardápio, mas não fazem pedidos.</p>
+        <EscolherPlano slug={slug} restaurant={restaurant} onMudou={onPago} />
         <div className="mt-6 flex justify-center"><BotaoPagar slug={slug} valorCents={valor} /></div>
         <Link href="/painel?lista" className="mt-5 inline-block font-semibold underline underline-offset-4">Ver as minhas casas</Link>
         {aviso === "nao" && <p className="mt-4 text-sm">Ainda não recebemos a confirmação. Se você já pagou, ela chega em alguns minutos.</p>}
@@ -113,25 +146,27 @@ export function FaixaAssinatura({ slug, restaurant, onPago }: { slug: string; re
 
 const METODO: Record<string, string> = { pix: "Pix", credit_card: "Cartão" };
 
-/** Cartão da aba Finanças: situação, próxima cobrança e histórico. */
-export function CartaoAssinatura({ slug, restaurant }: { slug: string; restaurant: Restaurant }) {
-  const [info, setInfo] = useState<{ ligado: boolean; cobrancas: Cobranca[] } | null>(null);
+/** Seção Assinatura: situação, próxima cobrança, mesas, troca de plano e histórico. */
+export function CartaoAssinatura({ slug, restaurant, mesas, onMudou }: { slug: string; restaurant: Restaurant; mesas: number; onMudou: () => void }) {
+  const [info, setInfo] = useState<{ ligado: boolean; cobrancas: Cobranca[]; gratis?: boolean } | null>(null);
   useEffect(() => {
     if (restaurant.isDemo) return;
-    api<{ ligado: boolean; cobrancas: Cobranca[] }>(`/api/painel/${slug}/assinatura`).then(setInfo).catch(() => setInfo({ ligado: false, cobrancas: [] }));
+    api<{ ligado: boolean; cobrancas: Cobranca[]; gratis?: boolean }>(`/api/painel/${slug}/assinatura`).then(setInfo).catch(() => setInfo({ ligado: false, cobrancas: [] }));
   }, [slug, restaurant.isDemo, restaurant.paidUntil]);
   if (restaurant.isDemo) return null;
   const s = situacao(restaurant);
   const prox = proximaCobranca(restaurant);
+  const gratis = !!info?.gratis;
   const pagas = info?.cobrancas.filter((c) => c.status === "paga") ?? [];
   return (
+    <>
     <section className="mb-6 rounded-[20px] bg-white p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="font-display text-2xl font-extrabold tracking-[-0.02em]">Plano {restaurant.plan === "salao" ? "Salão" : "Mesa"}, {restaurant.billing}</h2>
           <p className="mt-1 text-lg">
-            {s.tipo === "pendente" ? "Ainda não ativada." : s.tipo === "teste" ? `Teste grátis até ${data(s.ate)}.` : s.tipo === "bloqueada" && s.nuncaPagou ? "Ainda não assinada." : s.tipo === "bloqueada" || s.tipo === "atrasada" ? `Venceu em ${data(s.ate)}.` : `Paga até ${data(s.ate)}.`}
-            {" "}Próxima: <b>{brl(prox.amountCents)}</b> {prox.months === 12 ? "por 12 meses" : "por 1 mês"}{prox.comDesconto ? " com desconto" : ""}.
+            {gratis ? "Conta de admin: sempre paga, sem cobrança. " : ""}{s.tipo === "pendente" ? "Ainda não ativada." : s.tipo === "teste" ? `Teste grátis até ${data(s.ate)}.` : s.tipo === "bloqueada" && s.nuncaPagou ? "Ainda não assinada." : s.tipo === "bloqueada" || s.tipo === "atrasada" ? `Venceu em ${data(s.ate)}.` : `Paga até ${data(s.ate)}.`}
+            {" "}Próxima: <b>{brl(prox.amountCents)}</b> {prox.months === 12 ? "por 12 meses" : "por 1 mês"}{prox.comDesconto ? " com desconto" : ""}{restaurant.proximoPlano && restaurant.proximoPlano !== restaurant.plan ? ", já no plano Mesa" : ""}.
           </p>
         </div>
         <BotaoPagar slug={slug} valorCents={prox.amountCents} />
@@ -140,7 +175,7 @@ export function CartaoAssinatura({ slug, restaurant }: { slug: string; restauran
         <ul className="mt-5 divide-y divide-loucca-3">
           {pagas.map((c) => (
             <li key={c.orderNsu} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-              <span>{data(c.paidAt ?? c.createdAt)} · {c.months === 12 ? "12 meses" : "1 mês"} · {METODO[c.captureMethod ?? ""] ?? "InfinitePay"}</span>
+              <span>{data(c.paidAt ?? c.createdAt)} · {c.orderNsu.startsWith(NSU_MESAS) ? "Mesas extras" : c.months === 0 ? "Mudança pro Salão" : c.months === 12 ? "12 meses" : "1 mês"} · {METODO[c.captureMethod ?? ""] ?? "InfinitePay"}</span>
               <span className="flex items-center gap-3 font-semibold">{brl(c.paidAmountCents ?? c.amountCents)}
                 {c.receiptUrl && <a href={c.receiptUrl} target="_blank" rel="noreferrer" className="flex items-center gap-1 text-sm text-goiabada underline">Recibo <ExternalLink className="size-3.5" /></a>}
               </span>
@@ -150,5 +185,8 @@ export function CartaoAssinatura({ slug, restaurant }: { slug: string; restauran
       )}
       {info && !info.ligado && <p className="mt-4 text-sm text-tinta-2">O pagamento ainda não está ligado neste servidor.</p>}
     </section>
+    {info && <GerenciarMesas slug={slug} restaurant={restaurant} mesas={mesas} cobrancas={info.cobrancas} gratis={gratis} onMudou={onMudou} />}
+    {info && <TrocarPlano slug={slug} restaurant={restaurant} mesas={mesas} cobrancas={info.cobrancas} gratis={gratis} onMudou={onMudou} />}
+    </>
   );
 }

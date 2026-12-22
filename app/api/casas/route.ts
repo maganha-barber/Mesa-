@@ -1,4 +1,5 @@
 import { requireUser } from "@/lib/auth";
+import { manterPagas } from "@/lib/cobranca";
 import { ipDe, limitar } from "@/lib/limite";
 import { ApiError } from "@/lib/erros";
 import { cupomDoCadastro } from "@/lib/cupons";
@@ -23,7 +24,13 @@ export async function GET() {
   return handle(async () => {
     const userId = await requireUser();
     const { adminLogado } = await import("@/lib/admin");
-    return { local: !hasSupabase(), admin: !!(await adminLogado()), restaurants: await listMyRestaurants(userId) };
+    const admin = !!(await adminLogado()), restaurants = await listMyRestaurants(userId);
+    if (admin) {
+      const minhas = restaurants.map((r) => r.slug).filter((s) => hasSupabase() || (process.env.CASAS_DO_ADMIN ?? "").split(",").includes(s));
+      // se falhar, a lista das casas abre do mesmo jeito
+      await manterPagas(minhas).catch((e) => console.error("[admin] manter pagas", e));
+    }
+    return { local: !hasSupabase(), admin, restaurants };
   });
 }
 

@@ -39,7 +39,7 @@ const TITULO: Record<Tab, [string, string]> = {
   qr: ["QR e tablet", "Plaquinhas pra imprimir e o tablet fixo na mesa."],
   taxas: ["Taxas e rodízio", "O que entra na conta do cliente além dos pratos."],
   financas: ["Finanças", "Quanto a casa vendeu e o que mais sai."],
-  assinatura: ["Assinatura", "Sua mensalidade do Mesaí."],
+  assinatura: ["Assinatura", "Seu plano, suas mesas e a mensalidade do Mesaí."],
 };
 
 export default function PainelPage() {
@@ -214,9 +214,9 @@ export default function PainelPage() {
           {!soComandas && <PrimeirosPassos data={data} slug={slug} irPara={setTab} />}
           <Pedidos slug={slug} orders={data.orders} tables={data.tables} comRodizio={!!casa.rodizio?.on} soComandas={soComandas} onStatus={(orderId, status, reason) => act({ action: "orderStatus", orderId, status, reason })} />
         </>}
-        {tab === "mesas" && <Salao data={data} act={act} />}
+        {tab === "mesas" && <Salao data={data} act={act} slug={slug} refresh={refresh} />}
         {tab === "financas" && <Financas slug={slug} irPara={setTab} />}
-        {tab === "assinatura" && <CartaoAssinatura slug={slug} restaurant={casa} />}
+        {tab === "assinatura" && <CartaoAssinatura slug={slug} restaurant={casa} mesas={data.tables.length} onMudou={refresh} />}
         {tab === "estoque" && <Estoque data={data} slug={slug} refresh={refresh} />}
         {tab === "qr" && <QrTablet restaurant={casa} tables={data.tables} act={act} />}
         {tab === "taxas" && <>

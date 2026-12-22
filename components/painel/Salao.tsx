@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
-import { ArrowLeftRight, BellRing, Check, ChefHat, ExternalLink, Receipt } from "lucide-react";
+import { ArrowLeftRight, BellRing, Check, ChefHat, ExternalLink, Receipt, Settings2 } from "lucide-react";
 import { DividirConta } from "@/components/DividirConta";
+import { MesasDaCasa } from "@/components/painel/GerenciarMesas";
 import { Sheet } from "@/components/Sheet";
 import { brl, contaDaMesa, couvertDaMesa, mesasOcupadas, pct, type Call, type Order, type PanelView, type Table } from "@/lib/types";
 import { minutesAgo } from "./tempo";
@@ -17,8 +18,9 @@ const ESTADO: Record<Estado, { nome: string; cor: string }> = {
 type Filtro = "todas" | "ocupadas" | "livres";
 
 /** O salão ao vivo: cada mesa, em que pé está e quanto já deu. Tocar abre a conta. */
-export function Salao({ data, act }: { data: PanelView; act: (b: Record<string, unknown>) => Promise<boolean> }) {
+export function Salao({ data, act, slug, refresh }: { slug: string; refresh: () => void; data: PanelView; act: (b: Record<string, unknown>) => Promise<boolean> }) {
   const [filtro, setFiltro] = useState<Filtro>("todas");
+  const [gerir, setGerir] = useState(false);
   const [abertaId, setAbertaId] = useState<string | null>(null);
   const ocupadas = mesasOcupadas(data.tables, data.orders);
   const mesas: MesaAgora[] = data.tables.map((mesa) => {
@@ -48,8 +50,16 @@ export function Salao({ data, act }: { data: PanelView; act: (b: Record<string, 
             </button>
           ))}
         </div>
-        <p className="text-lg">Em aberto no salão: <b className="preco font-display text-2xl font-extrabold">{brl(emAberto)}</b></p>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+          <p className="text-lg">Em aberto no salão: <b className="preco font-display text-2xl font-extrabold">{brl(emAberto)}</b></p>
+          {!data.restaurant.isDemo && (
+            <button onClick={() => setGerir(!gerir)} aria-expanded={gerir} className="flex items-center gap-2 rounded-[12px] bg-jabuticaba px-4 py-2.5 font-display font-bold text-white transition hover:bg-jabuticaba-2 active:scale-95">
+              <Settings2 className="size-5" /> {gerir ? "Fechar" : "Gerenciar mesas"}
+            </button>
+          )}
+        </div>
       </div>
+      {gerir && <MesasDaCasa slug={slug} restaurant={data.restaurant} mesas={data.tables.length} onMudou={refresh} />}
       {vistas.length === 0 && <p className="rounded-[20px] bg-white p-8 text-center text-lg text-tinta-2">{filtro === "livres" ? "Casa cheia: nenhuma mesa livre." : "Nenhuma mesa ocupada agora."}</p>}
       <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
         {vistas.map((m) => {
