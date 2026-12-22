@@ -52,7 +52,7 @@ const uid = () => crypto.randomUUID();
 
 function seed(): Db {
   const r: Restaurant = { id: uid(), slug: "demo", name: "Cantina da Praça", tagline: "Massa fresca e chope gelado",
-    coverPhoto: "/fotos/lasanha.jpg", address: "Praça da Matriz, 41", hours: "Ter a dom · 11h30 às 23h", isDemo: true, serviceFeePct: 10, plan: "salao", billing: "mensal", hasStaffPin: false, couvertCents: 1500, couvertOn: false, tema: null, rodizio: RODIZIO_DEMO };
+    coverPhoto: "/fotos/lasanha-bolonhesa.jpg", address: "Praça da Matriz, 41", hours: "Ter a dom · 11h30 às 23h", isDemo: true, serviceFeePct: 10, plan: "salao", billing: "mensal", hasStaffPin: false, couvertCents: 1500, couvertOn: false, tema: null, rodizio: RODIZIO_DEMO };
   const tables: Table[] = Array.from({ length: 8 }, (_, i) => ({
     id: uid(), restaurantId: r.id, number: i + 1, token: `demo-${i + 1}`, openedAt: null, people: null,
   }));
@@ -72,10 +72,13 @@ function seed(): Db {
       it(entradas, "Batata rústica", "Com alecrim e maionese da casa", 3290, "batata.webp"),
       it(entradas, "Bolinho de bacalhau", "6 unidades", 3990, "bolinho.jpg"),
       it(pratos, "Massa do seu jeito", "Escolha a massa, o molho e os adicionais", 4490, "fettuccine.jpg"),
-      it(pratos, "Fettuccine Alfredo", "Molho de creme de leite e parmesão", 5890, "fettuccine.jpg"),
-      it(pratos, "Lasanha à bolonhesa", "Massa fresca, ragu de carne e queijo gratinado", 6290, "lasanha.jpg"),
+      it(pratos, "Fettuccine Alfredo", "Molho de creme de leite e parmesão", 5890, "fettuccine-alfredo.jpg"),
+      it(pratos, "Lasanha à bolonhesa", "Massa fresca, ragu de carne e queijo gratinado", 6290, "lasanha-bolonhesa.jpg"),
       it(pratos, "Risoto de cogumelos", "Arbóreo, mix de cogumelos e grana padano", 6490, "risoto.jpg"),
       it(pratos, "Frango à parmegiana", "Com espaguete na manteiga e manjericão", 6990, "parmegiana.jpg"),
+      it(pratos, "Strogonoff", "Com arroz branco e batata palha", 5490, "strogonoff.jpg"),
+      it(pratos, "Hambúrguer da casa", "Queijo, bacon e batata frita", 4490, "hamburguer.jpg"),
+      it(pratos, "Churrasco misto", "Com arroz, farofa e legumes", 6990, "churrasco.jpg"),
       it(bebidas, "Água sem gás", "500 ml", 600, "agua.png"),
       it(bebidas, "Água com gás", "500 ml", 650, "agua-gas.webp"),
       it(bebidas, "Refrigerante lata", "350 ml", 690, "refri.webp"),

@@ -7,10 +7,10 @@ import { Acento } from "@/components/Marca";
  */
 const CATS = ["Entradas", "Pratos", "Bebidas", "Sobremesas"];
 const PRATOS = [
-  { nome: "Bruschetta", desc: "Tomate, manjericão e azeite", preco: "R$ 28,90", foto: "/fotos/bruschetta.jpg" },
-  { nome: "Batata rústica", desc: "Alecrim e maionese da casa", preco: "R$ 32,90", foto: "/fotos/batata.webp" },
-  { nome: "Bolinho de bacalhau", desc: "6 unidades", preco: "R$ 39,90", foto: "/fotos/bolinho.jpg" },
-  { nome: "Lasanha à bolonhesa", desc: "Massa fresca e ragu", preco: "R$ 62,90", foto: "/fotos/lasanha.jpg" },
+  { nome: "Hambúrguer da casa", desc: "Queijo, bacon e batata frita", preco: "R$ 44,90", foto: "/fotos/hamburguer.jpg" },
+  { nome: "Strogonoff", desc: "Arroz branco e batata palha", preco: "R$ 54,90", foto: "/fotos/strogonoff.jpg" },
+  { nome: "Churrasco misto", desc: "Arroz, farofa e legumes", preco: "R$ 69,90", foto: "/fotos/churrasco.jpg" },
+  { nome: "Lasanha à bolonhesa", desc: "Massa fresca e ragu", preco: "R$ 62,90", foto: "/fotos/lasanha-bolonhesa.jpg" },
 ];
 
 export function TabletHero() {
@@ -31,21 +31,21 @@ export function TabletHero() {
             </span>
             <span className="rounded-[6px] bg-white px-2 py-1.5 font-display text-[10px] font-bold text-jabuticaba">Pedir a conta</span>
             <span className="flex items-center gap-1.5 rounded-[6px] bg-manga px-2 py-1.5 font-display text-[10px] font-bold text-jabuticaba">
-              Meu pedido <span className="preco">R$ 71,80</span>
+              Meu pedido <span className="preco">R$ 99,80</span>
             </span>
           </div>
           <div className="grid h-full grid-cols-[22%_1fr]">
             {/* categorias */}
             <div className="space-y-1 bg-jabuticaba-2 p-1.5">
               {CATS.map((c, i) => (
-                <div key={c} className={`flex items-center gap-1.5 rounded-[7px] px-2 py-2.5 font-display text-[11px] font-bold ${i === 0 ? "bg-manga text-jabuticaba" : "text-white"}`}>
-                  <Acento className={`w-3 shrink-0 ${i === 0 ? "text-jabuticaba" : "text-white/25"}`} /> {c}
+                <div key={c} className={`flex items-center gap-1.5 rounded-[7px] px-2 py-2.5 font-display text-[11px] font-bold ${i === 1 ? "bg-manga text-jabuticaba" : "text-white"}`}>
+                  <Acento className={`w-3 shrink-0 ${i === 1 ? "text-jabuticaba" : "text-white/25"}`} /> {c}
                 </div>
               ))}
             </div>
             {/* pratos */}
             <div className="p-2.5">
-              <div className="font-display text-[15px] font-extrabold">Entradas</div>
+              <div className="font-display text-[15px] font-extrabold">Pratos</div>
               <div className="mt-1.5 grid grid-cols-2 gap-1.5">
                 {PRATOS.map((p) => (
                   <div key={p.nome} className="flex overflow-hidden rounded-[8px] bg-white">
