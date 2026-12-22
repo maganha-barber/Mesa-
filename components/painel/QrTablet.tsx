@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { ExternalLink, Lock, Printer } from "lucide-react";
+import { ExternalLink, Lock, Play, Printer } from "lucide-react";
 import { Logo } from "@/components/Marca";
 import { Pagination, usePagination } from "@/components/Pagination";
 import type { Restaurant, Table } from "@/lib/types";
@@ -88,6 +88,37 @@ function SenhaTablet({ tem, onSalvar }: { tem: boolean; onSalvar: (pin: string) 
   );
 }
 
+/** Partes do vídeo, em segundos. Mudou o vídeo, confira os tempos. */
+const PARTES = [["Começo", 0], ["iPad", 25.7], ["Android", 84.5], ["Cozinha", 125.7]] as const;
+
+/** O vídeo que mostra o tablet sendo preparado. Só baixa quando alguém aperta o play. */
+function VideoTablet() {
+  const video = useRef<HTMLVideoElement>(null);
+  function irPara(s: number) {
+    const v = video.current;
+    if (!v) return;
+    v.currentTime = s;
+    void v.play().catch(() => { /* o navegador pode pedir o toque no play */ });
+  }
+  return (
+    <div>
+      <video ref={video} controls playsInline preload="none" poster="/video/tablet-na-mesa.jpg" aria-label="Como preparar o tablet da mesa e o da cozinha"
+        className="aspect-video w-full rounded-[14px] bg-jabuticaba">
+        <source src="/video/tablet-na-mesa.mp4" type="video/mp4" />
+      </video>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {PARTES.map(([nome, s]) => (
+          <button key={nome} type="button" onClick={() => irPara(s)}
+            className="flex items-center gap-1.5 rounded-[10px] bg-loucca-2 px-3.5 py-2.5 font-display font-bold transition hover:bg-loucca-3 active:scale-95">
+            <Play className="size-4" /> {nome}
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 text-sm text-tinta-2">No vídeo, a aba das plaquinhas aparece como “Mesas”. Agora ela é esta aqui: “QR e tablet”.</p>
+    </div>
+  );
+}
+
 /** Passo a passo pra deixar o tablet só no cardápio: app na tela de início + trava do próprio sistema. */
 function TabletTravado() {
   const [sistema, setSistema] = useState<"ipad" | "android">("ipad");
@@ -118,7 +149,9 @@ function TabletTravado() {
           ))}
         </div>
       </div>
-      <ol className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-5 grid grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[1.15fr_1fr]">
+      <VideoTablet />
+      <ol className="grid content-start gap-3 sm:grid-cols-2">
         {passos.map(([t, d], i) => (
           <li key={t} className="flex gap-3 rounded-[14px] bg-loucca p-4">
             <span className="preco grid size-8 shrink-0 place-items-center rounded-[9px] bg-manga font-extrabold text-jabuticaba">{i + 1}</span>
@@ -126,6 +159,7 @@ function TabletTravado() {
           </li>
         ))}
       </ol>
+      </div>
     </section>
   );
 }
