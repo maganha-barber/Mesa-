@@ -7,7 +7,7 @@ export const DIAS_AVISO = 5;
 /** Dias depois de vencer até o painel travar (está nos Termos de uso, seção de atraso). */
 export const DIAS_TOLERANCIA = 15;
 /** Teste grátis só com cupom. Casa criada até esta data entrou com 14 dias prometidos e continua com eles. */
-export const TESTE_SEM_CUPOM_ATE = "2026-12-22T20:50:00.000Z";
+export const TESTE_SEM_CUPOM_ATE = "2026-12-22T20:23:00.000Z";
 const DIAS_TESTE_ANTIGO = 14;
 /** O teste das casas antigas conta a partir daqui, pra ninguém travar sem aviso. */
 const TESTE_DESDE = "2027-01-01T03:00:00.000Z";
