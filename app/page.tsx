@@ -11,6 +11,7 @@ import { PLANOS, reais } from "@/lib/planos";
 import { ArrowUpRight, BellRing, ChefHat, Smartphone } from "lucide-react";
 import { Botao } from "@/components/landing/Botao";
 import { Precos } from "@/components/landing/Precos";
+import { CupomInstagram, INSTAGRAM } from "@/components/landing/CupomInstagram";
 import { Contato } from "@/components/landing/Contato";
 import { PreferenciasCookies } from "@/components/Cookies";
 import { AcentoReticula, Cruzes, Grao, Manchas } from "@/components/landing/Decor";
@@ -286,6 +287,8 @@ export default async function Home() {
       {/* Preço: dois planos, mensal ou anual */}
       <Precos />
 
+      <CupomInstagram />
+
       <Contato />
 
       <footer className="relative isolate overflow-hidden px-5 pb-8 pt-28 md:px-8">
@@ -299,7 +302,8 @@ export default async function Home() {
           <Logo className="mt-20 text-[clamp(4.5rem,24vw,21rem)]" />
           <div className="mt-8 grid gap-4 text-base md:grid-cols-[1fr_auto_1fr] md:items-center">
             <span className="text-white/80">Cardápio e pedido direto da mesa</span>
-            <span className="flex gap-6 font-semibold">
+            <span className="flex flex-wrap gap-x-6 gap-y-2 font-semibold">
+              <a href={INSTAGRAM} target="_blank" rel="noopener" className="link-linha hover:text-manga">Instagram</a>
               <a href="#ao-vivo" className="link-linha hover:text-manga">Testar</a>
               <a href="#preco" className="link-linha hover:text-manga">Preço</a>
               <a href="/entrar" className="link-linha hover:text-manga">Entrar</a>
