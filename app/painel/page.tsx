@@ -96,7 +96,16 @@ export default function MinhasCasas() {
     try {
       const { slug } = await api<{ slug: string }>("/api/casas", { name: nome, tables: mesas, plan: escolha.plano, billing: escolha.periodo, cupom: cupomOk?.codigo ?? "", dados, termos: aceite ? VERSAO_TERMOS : "" });
       salvarCupom(null);
-      // casa criada: começa nos dias grátis. O botão de pagar fica no topo do painel.
+      // com cupom de dias, entra direto no painel; sem ele, vai pro checkout da InfinitePay
+      if (!cupomOk?.dias) {
+        const link = await api<{ url: string }>(`/api/painel/${slug}/assinatura`, { action: "pagar" }).catch(() => null);
+        if (link?.url) {
+          window.history.replaceState(null, "", `/painel/${slug}`); // voltar do checkout cai no painel, não no cadastro
+          window.location.href = link.url;
+          return;
+        }
+      }
+      // sem link (InfinitePay fora do ar), o painel abre travado com o botão de pagar
       router.replace(`/painel/${slug}`);
     } catch (err) {
       setErro((err as Error).message);
@@ -299,7 +308,7 @@ export default function MinhasCasas() {
                 <button disabled={criando}
                   className="flex flex-1 items-center justify-center gap-2.5 rounded-[12px] bg-manga px-6 py-4 font-display text-lg font-bold text-jabuticaba transition hover:bg-[#ffbd26] active:scale-[0.98] disabled:opacity-60">
                   <Acento className="w-5 text-jabuticaba" />
-                  {etapa < 4 ? "Continuar" : criando ? "Montando…" : diasGratis ? `Começar ${diasGratis} ${diasGratis === 1 ? "dia" : "dias"} grátis` : "Criar casa e pagar"}
+                  {etapa < 4 ? "Continuar" : criando ? (diasGratis ? "Montando…" : "Abrindo o pagamento…") : diasGratis ? `Começar ${diasGratis} ${diasGratis === 1 ? "dia" : "dias"} grátis` : "Criar casa e pagar"}
                 </button>
               </div>
             </form>
