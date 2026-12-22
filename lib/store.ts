@@ -64,3 +64,5 @@ export const apagarLead: typeof memoria.apagarLead = (...a) => impl().apagarLead
 export const limparLeads: typeof memoria.limparLeads = (...a) => impl().limparLeads(...a);
 export const contarEvento: typeof memoria.contarEvento = (...a) => impl().contarEvento(...a);
 export const contagens: typeof memoria.contagens = (...a) => impl().contagens(...a);
+export const lerGuardado: typeof memoria.lerGuardado = (...a) => impl().lerGuardado(...a);
+export const guardar: typeof memoria.guardar = (...a) => impl().guardar(...a);

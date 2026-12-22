@@ -72,6 +72,7 @@ export function Cookies() {
   function escolher(sim: boolean) {
     try { localStorage.setItem(CHAVE, sim ? "sim" : "nao"); } catch { /* sem localStorage: pergunta de novo na próxima */ }
     setAberto(false);
+    contar(sim ? "cookies_sim" : "cookies_nao");
     if (sim) return carregarClarity();
     // tinha aceitado e mudou de ideia: apaga os cookies do Clarity e recarrega sem ele
     if (carregado()) { janela().clarity?.("consent", false); setTimeout(() => location.reload(), 300); }

@@ -852,3 +852,15 @@ export async function contagens(desdeDia: string): Promise<ContagemDia[]> {
   }
   return out;
 }
+
+/* ───── Respostas guardadas do admin (migração 17) ───── */
+
+const FALTA_17 = "Falta rodar a migração 17 (admin) no Supabase.";
+export async function lerGuardado(chave: string): Promise<unknown> {
+  const res = await db().from("guardados").select("valor").eq("chave", chave).maybeSingle();
+  if (semLeads(res.error)) throw new ApiError(FALTA_17, 503);
+  return check(res, "ler guardado")?.valor ?? null;
+}
+export async function guardar(chave: string, valor: unknown): Promise<void> {
+  check(await db().from("guardados").upsert({ chave, valor, em: new Date().toISOString() }), "guardar");
+}
