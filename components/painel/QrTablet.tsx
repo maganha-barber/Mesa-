@@ -19,6 +19,7 @@ export function QrTablet({ restaurant, tables, act }: { restaurant: Restaurant; 
               <Printer className="size-5" /> Imprimir plaquinhas
             </button>
             <span className="text-base text-tinta-2">{tables.length === 1 ? "1 mesa" : `Saem as ${tables.length} mesas`}</span>
+            {!restaurant.isDemo && <a href="#mesas" className="font-semibold underline underline-offset-4">Adicionar mesas</a>}
           </div>
         </div>
         {restaurant.isDemo ? (

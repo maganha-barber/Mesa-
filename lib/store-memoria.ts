@@ -3,10 +3,10 @@ import type { InfoCasa } from "./regras";
 import { ApiError } from "./erros";
 import { lerOpcoes, SEM_OPCOES } from "./opcoes";
 import { OPCOES_DEMO } from "./opcoes-demo";
-import { novoPagoAte, type Cobranca, baseDoPeriodo, cupomNaCasa, testeDaCasa, travada } from "./assinatura";
+import { lerNsuMesas, limiteDeMesas, novoPagoAte, NSU_SUBIDA, planoDaCobranca, type Cobranca, baseDoPeriodo, cupomNaCasa, testeDaCasa, travada } from "./assinatura";
 import { CUPOM_JA_USADO, chaveNome } from "./cupomUso";
 import type { AdminDados } from "./adminStats";
-import { type Cupom, type Periodo, type PlanoId } from "./planos";
+import { PLANOS, type Cupom, type Periodo, type PlanoId } from "./planos";
 import { type DadosCobranca, hashPin, PIN_DEMO, pinConfere, slugify, tableToken, validateOrderLines, type ItemInput, type RawLine } from "./regras";
 import type {
   Call, CallType, Category, MenuItem, MyRestaurant, Order, OrderStatus,
@@ -322,7 +322,7 @@ export async function setItemAvailable(slug: string, itemId: string, available: 
 
 export async function getRestaurantAccess(slug: string) {
   const r = restaurantBySlug(slug);
-  return { id: r.id, isDemo: r.isDemo, travada: travada(r) };
+  return { id: r.id, isDemo: r.isDemo, travada: travada(r), paidUntil: r.paidUntil ?? null };
 }
 
 export async function isMember(restaurantId: string, userId: string) {
@@ -527,14 +527,57 @@ export async function marcarCobrancaPaga(orderNsu: string, info: { invoiceSlug: 
   if (!p) return false;
   Object.assign(p, { status: "paga", paidAt: new Date().toISOString(), captureMethod: info.metodo, paidAmountCents: info.paidAmountCents, receiptUrl: info.receiptUrl });
   const r = db.restaurants.find((x) => x.id === p.restaurantId);
-  if (r) r.paidUntil = novoPagoAte(baseDoPeriodo(r), p.months);
+  const mesas = lerNsuMesas(orderNsu);
+  if (r && mesas) await entregarMesas(r.id, mesas.extras, mesas.quantas);
+  else if (r && orderNsu.startsWith(NSU_SUBIDA)) Object.assign(r, { plan: "salao", proximoPlano: null, mesasExtras: 0 });
+  else if (r) Object.assign(r, { paidUntil: novoPagoAte(baseDoPeriodo(r), p.months), plan: planoDaCobranca(p.description) ?? r.proximoPlano ?? r.plan, proximoPlano: null });
   return true;
+}
+
+export async function mudarPlano(restaurantId: string, muda: { plan?: PlanoId; billing?: Periodo; proximoPlano?: PlanoId | null }) {
+  const r = db.restaurants.find((x) => x.id === restaurantId);
+  if (!r) throw new ApiError("Casa não encontrada", 404);
+  Object.assign(r, muda, muda.plan === "salao" ? { mesasExtras: 0 } : {});
+}
+
+/** Soma mesas extras na casa. Com 0, só confere se o banco já tem a coluna. */
+export async function somarExtras(restaurantId: string, extras: number) {
+  const r = db.restaurants.find((x) => x.id === restaurantId);
+  if (!r) throw new ApiError("Casa não encontrada", 404);
+  r.mesasExtras = (r.mesasExtras ?? 0) + extras;
+}
+
+/** Libera as extras pagas e cria as mesas, sem passar do novo limite. */
+export async function entregarMesas(restaurantId: string, extras: number, quantas: number) {
+  const r = db.restaurants.find((x) => x.id === restaurantId);
+  if (!r) return;
+  if (r.plan === "mesa") await somarExtras(restaurantId, extras);
+  await criarMesas(restaurantId, Math.max(0, Math.min(quantas, limiteDeMesas(r) - db.tables.filter((t) => t.restaurantId === restaurantId).length)));
+}
+
+/** Tira a última mesa da casa. As vendas dela ficam no histórico. */
+export async function tirarUltimaMesa(restaurantId: string) {
+  const r = db.restaurants.find((x) => x.id === restaurantId), minhas = db.tables.filter((t) => t.restaurantId === restaurantId).sort((a, b) => b.number - a.number);
+  const t = minhas[0];
+  if (!r || minhas.length <= 1) throw new ApiError("A casa precisa de pelo menos uma mesa", 409);
+  if (daSessao(t).some((o) => o.status !== "cancelado")) throw new ApiError(`A mesa ${t.number} está com a conta aberta. Feche a conta antes.`, 409);
+  for (const o of db.orders) if (o.tableId === t.id) o.tableId = "";
+  db.calls = db.calls.filter((c) => c.tableId !== t.id);
+  db.tables = db.tables.filter((x) => x.id !== t.id);
+  r.mesasExtras = Math.min(r.mesasExtras ?? 0, Math.max(0, minhas.length - 1 - PLANOS.mesa.limiteMesas));
+  return { numero: t.number };
+}
+
+/** Continua a numeração das mesas que a casa já tem. */
+export async function criarMesas(restaurantId: string, quantas: number) {
+  const ultima = Math.max(0, ...db.tables.filter((t) => t.restaurantId === restaurantId).map((t) => t.number));
+  for (let i = 1; i <= quantas; i++) db.tables.push({ id: uid(), restaurantId, number: ultima + i, token: tableToken(), openedAt: null, people: null });
 }
 
 /* ───── Admin do Mesaí ───── */
 export async function dadosDoAdmin(desde: string): Promise<AdminDados> {
   return {
-    restaurants: db.restaurants.map((r) => ({ id: r.id, slug: r.slug, name: r.name, isDemo: r.isDemo, plan: r.plan, billing: r.billing, createdAt: criadas.get(r.id) ?? null, paidUntil: r.paidUntil ?? null, billingName: cobrancas.get(r.id)?.nome ?? "", billingPhone: cobrancas.get(r.id)?.telefone ?? "", cupomAte: r.coupon?.ate ?? null, cupomDescontoCents: r.coupon?.descontoCents ?? 0, suspeita: usosCupom.find((u) => u.restaurantId === r.id)?.suspeita ?? null })),
+    restaurants: db.restaurants.map((r) => ({ id: r.id, slug: r.slug, name: r.name, isDemo: r.isDemo, plan: r.plan, billing: r.billing, mesasExtras: r.mesasExtras ?? 0, createdAt: criadas.get(r.id) ?? null, paidUntil: r.paidUntil ?? null, billingName: cobrancas.get(r.id)?.nome ?? "", billingPhone: cobrancas.get(r.id)?.telefone ?? "", cupomAte: r.coupon?.ate ?? null, cupomDescontoCents: r.coupon?.descontoCents ?? 0, suspeita: usosCupom.find((u) => u.restaurantId === r.id)?.suspeita ?? null })),
     tables: db.tables.map((t) => ({ id: t.id, restaurantId: t.restaurantId, number: t.number, token: t.token })),
     orders: db.orders.filter((o) => o.createdAt >= desde).map((o) => ({ restaurantId: o.restaurantId, tableId: o.tableId, status: o.status, totalCents: o.totalCents, createdAt: o.createdAt })),
     members: db.members.map((m) => ({ restaurantId: m.restaurantId, userId: m.userId, role: m.role })),

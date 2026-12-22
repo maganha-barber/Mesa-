@@ -6,8 +6,8 @@ import { type DadosCobranca, CALL_TYPES, ORDER_STATUSES, slugify, tableToken, va
 import { hashPin, PIN_DEMO, pinConfere } from "./regras";
 import { supabaseAdmin } from "./supabaseAdmin";
 import { lerOpcoes, type OpcoesPrato } from "./opcoes";
-import { type Cupom, type Periodo, type PlanoId } from "./planos";
-import { novoPagoAte, type Cobranca, baseDoPeriodo, cupomNaCasa, testeDaCasa, travada } from "./assinatura";
+import { PLANOS, type Cupom, type Periodo, type PlanoId } from "./planos";
+import { lerNsuMesas, limiteDeMesas, NSU_SUBIDA, novoPagoAte, planoDaCobranca, type Cobranca, baseDoPeriodo, cupomNaCasa, testeDaCasa, travada } from "./assinatura";
 import { CUPOM_JA_USADO, chaveNome, hashDoc, hashIp, hashTel } from "./cupomUso";
 import type { AdminDados } from "./adminStats";
 import type {
@@ -36,6 +36,7 @@ const toRestaurant = (r: any): Restaurant => ({
   id: r.id, slug: r.slug, name: r.name, tagline: r.tagline, coverPhoto: r.cover_photo,
   address: r.address, hours: r.hours, isDemo: r.is_demo, serviceFeePct: Number(r.service_fee_pct ?? 0),
   plan: r.plan === "salao" ? "salao" : "mesa", billing: r.billing === "anual" ? "anual" : "mensal",
+  proximoPlano: r.next_plan === "mesa" || r.next_plan === "salao" ? r.next_plan : null, mesasExtras: Number(r.extra_tables ?? 0),
   hasStaffPin: !!r.staff_pin_hash,
   couvertCents: Number(r.couvert_cents ?? 0), couvertOn: !!r.couvert_on, tema: lerTema(r.tema), rodizio: lerRodizio(r.rodizio),
   boasVindas: r.boas_vindas ? lerBoasVindas(r.boas_vindas) : null,
@@ -53,7 +54,7 @@ const toIngrediente = (g: any): Ingrediente => ({
   qty: Number(g.qty ?? 0), minQty: Number(g.min_qty ?? 0),
 });
 const toOrder = (o: any): Order => ({
-  id: o.id, restaurantId: o.restaurant_id, tableId: o.table_id, tableNumber: o.table_number, lines: o.lines,
+  id: o.id, restaurantId: o.restaurant_id, tableId: o.table_id ?? "", tableNumber: o.table_number, lines: o.lines,
   totalCents: o.total_cents, status: o.status, cancelReason: o.cancel_reason ?? "", unpaidReason: o.unpaid_reason ?? "", estoqueBaixado: !!o.estoque_baixado, createdAt: o.created_at,
 });
 const toCall = (c: any): Call => ({
@@ -344,7 +345,7 @@ export async function setItemAvailable(slug: string, itemId: string, available: 
 
 export async function getRestaurantAccess(slug: string) {
   const r = await restaurantBySlug(slug);
-  return { id: r.id, isDemo: r.isDemo, travada: travada(r) };
+  return { id: r.id, isDemo: r.isDemo, travada: travada(r), paidUntil: r.paidUntil ?? null };
 }
 
 export async function isMember(restaurantId: string, userId: string) {
@@ -625,7 +626,7 @@ export async function dadosDoPagador(restaurantId: string) {
 }
 
 export async function listarCobrancas(restaurantId: string): Promise<Cobranca[]> {
-  const res = await db().from("payments").select("*").eq("restaurant_id", restaurantId).order("created_at", { ascending: false }).limit(24);
+  const res = await db().from("payments").select("*").eq("restaurant_id", restaurantId).order("created_at", { ascending: false }).limit(100);
   if (semTabelaPagamentos(res.error)) return [];
   return check(res, "cobranças").map(toCobranca);
 }
@@ -650,13 +651,87 @@ export async function marcarCobrancaPaga(orderNsu: string, info: { invoiceSlug: 
   const res = await db().from("payments").update({
     status: "paga", paid_at: new Date().toISOString(), invoice_slug: info.invoiceSlug, transaction_nsu: info.transactionNsu,
     capture_method: info.metodo, paid_amount_cents: info.paidAmountCents, receipt_url: info.receiptUrl,
-  }).eq("order_nsu", orderNsu).eq("status", "aberta").select("restaurant_id, months");
+  }).eq("order_nsu", orderNsu).eq("status", "aberta").select("restaurant_id, months, description");
   const linhas = check(res, "marcar paga") as any[];
   if (!linhas.length) return false;
-  const { restaurant_id, months } = linhas[0];
+  const { restaurant_id, months, description } = linhas[0];
+  const mesas = lerNsuMesas(orderNsu);
+  if (mesas) {
+    await entregarMesas(restaurant_id, mesas.extras, mesas.quantas);
+    return true;
+  }
+  if (orderNsu.startsWith(NSU_SUBIDA)) {
+    await mudarPlano(restaurant_id, { plan: "salao", proximoPlano: null });
+    return true;
+  }
   const casa: any = check(await db().from("restaurants").select("*").eq("id", restaurant_id).maybeSingle(), "casa paga");
-  check(await db().from("restaurants").update({ paid_until: novoPagoAte(casa ? baseDoPeriodo(toRestaurant(casa)) : null, months), payment_status: "ativo" }).eq("id", restaurant_id), "liberar casa");
+  const plano = planoDaCobranca(description ?? "") ?? casa?.next_plan;
+  check(await db().from("restaurants").update({
+    paid_until: novoPagoAte(casa ? baseDoPeriodo(toRestaurant(casa)) : null, months), payment_status: "ativo",
+    ...(plano ? { plan: plano } : {}), ...(casa?.next_plan ? { next_plan: null } : {}), // a descida marcada começa agora
+  }).eq("id", restaurant_id), "liberar casa");
   return true;
+}
+
+const FALTA_20 = "Falta rodar a migração 20 (plano e mesas) no Supabase.";
+
+export async function mudarPlano(restaurantId: string, { plan, billing, proximoPlano }: { plan?: PlanoId; billing?: Periodo; proximoPlano?: PlanoId | null }) {
+  if (plan || billing) check(await db().from("restaurants").update({ ...(plan ? { plan } : {}), ...(billing ? { billing } : {}) }).eq("id", restaurantId), "mudar plano");
+  if (plan === "salao") {
+    const res = await db().from("restaurants").update({ extra_tables: 0 }).eq("id", restaurantId); // no Salão não existe mesa extra
+    if (!semColuna(res.error)) check(res, "zerar extras");
+  }
+  if (proximoPlano === undefined) return;
+  const res = await db().from("restaurants").update({ next_plan: proximoPlano }).eq("id", restaurantId);
+  if (semColuna(res.error)) {
+    if (proximoPlano === null) return; // sem a migração 20 não existe descida marcada pra limpar
+    throw new ApiError(FALTA_20, 503);
+  }
+  check(res, "próximo plano");
+}
+
+/** Continua a numeração das mesas que a casa já tem. Dois cliques juntos: o banco recusa o número repetido. */
+export async function criarMesas(restaurantId: string, quantas: number) {
+  const ult = check(await db().from("tables").select("number").eq("restaurant_id", restaurantId).order("number", { ascending: false }).limit(1), "última mesa") as { number: number }[];
+  const res = await db().from("tables").insert(Array.from({ length: quantas }, (_, i) => ({ restaurant_id: restaurantId, number: (ult[0]?.number ?? 0) + i + 1, token: tableToken() })));
+  if (res.error?.code === "23505") throw new ApiError("As mesas mudaram agora há pouco. Confira e tente de novo.", 409);
+  check(res, "novas mesas");
+}
+
+/** Soma mesas extras na casa. Com 0, só confere se o banco já tem a coluna. */
+export async function somarExtras(restaurantId: string, extras: number) {
+  const res = await db().from("restaurants").select("extra_tables").eq("id", restaurantId).maybeSingle();
+  if (semColuna(res.error)) throw new ApiError(FALTA_20, 503);
+  const casa: any = check(res, "extras");
+  if (!casa) throw new ApiError("Casa não encontrada", 404);
+  if (extras) check(await db().from("restaurants").update({ extra_tables: (casa.extra_tables ?? 0) + extras }).eq("id", restaurantId), "somar extras");
+}
+
+const contarMesas = async (restaurantId: string) => {
+  const res = await db().from("tables").select("id", { count: "exact", head: true }).eq("restaurant_id", restaurantId);
+  check(res, "contar mesas");
+  return res.count ?? 0;
+};
+
+/** Libera as extras pagas e cria as mesas, sem passar do novo limite. */
+export async function entregarMesas(restaurantId: string, extras: number, quantas: number) {
+  const ler = async () => toRestaurant(check(await db().from("restaurants").select("*").eq("id", restaurantId).single(), "casa das mesas"));
+  if ((await ler()).plan === "mesa") await somarExtras(restaurantId, extras);
+  const criar = Math.min(quantas, limiteDeMesas(await ler()) - (await contarMesas(restaurantId)));
+  if (criar > 0) await criarMesas(restaurantId, criar);
+}
+
+/** Tira a última mesa da casa. As vendas dela ficam no histórico (migração 20). */
+export async function tirarUltimaMesa(restaurantId: string) {
+  await somarExtras(restaurantId, 0); // sem a migração 20, apagar a mesa levaria as vendas junto
+  const linhas = check(await db().from("tables").select("*").eq("restaurant_id", restaurantId).order("number", { ascending: false }).limit(2), "última mesa") as any[];
+  if (linhas.length < 2) throw new ApiError("A casa precisa de pelo menos uma mesa", 409);
+  const t = toTable(linhas[0]);
+  if ((await pedidosDaSessao(t)).some((o) => o.status !== "cancelado")) throw new ApiError(`A mesa ${t.number} está com a conta aberta. Feche a conta antes.`, 409);
+  check(await db().from("tables").delete().eq("id", t.id).eq("restaurant_id", restaurantId), "tirar mesa");
+  const cabem = Math.max(0, (await contarMesas(restaurantId)) - PLANOS.mesa.limiteMesas);
+  check(await db().from("restaurants").update({ extra_tables: cabem }).eq("id", restaurantId).gt("extra_tables", cabem), "extras");
+  return { numero: t.number };
 }
 
 /* ───── Admin do Mesaí ───── */
@@ -694,13 +769,13 @@ export async function dadosDoAdmin(desde: string): Promise<AdminDados> {
   }
   return {
     restaurants: restaurants.map((r) => ({
-      id: r.id, slug: r.slug, name: r.name, isDemo: !!r.is_demo, plan: r.plan === "salao" ? "salao" : "mesa", billing: r.billing === "anual" ? "anual" : "mensal",
+      id: r.id, slug: r.slug, name: r.name, isDemo: !!r.is_demo, plan: r.plan === "salao" ? "salao" : "mesa", billing: r.billing === "anual" ? "anual" : "mensal", mesasExtras: Number(r.extra_tables ?? 0),
       createdAt: r.created_at ?? null, paidUntil: r.paid_until ?? null, billingName: r.billing_name ?? "", billingPhone: r.billing_phone ?? "",
       cupomAte: r.coupon_code ? r.coupon_until ?? null : null, cupomDescontoCents: r.coupon_code ? r.coupon_discount_cents ?? 0 : 0,
       suspeita: suspeitas[r.id] ?? null,
     })),
     tables: tables.map((t) => ({ id: t.id, restaurantId: t.restaurant_id, number: t.number, token: t.token })),
-    orders: orders.map((o) => ({ restaurantId: o.restaurant_id, tableId: o.table_id, status: o.status, totalCents: o.total_cents, createdAt: o.created_at })),
+    orders: orders.map((o) => ({ restaurantId: o.restaurant_id, tableId: o.table_id ?? "", status: o.status, totalCents: o.total_cents, createdAt: o.created_at })),
     members: members.map((m) => ({ restaurantId: m.restaurant_id, userId: m.user_id, role: m.role })),
     emails,
     payments: payments.map((p) => ({ restaurantId: p.restaurant_id, amountCents: p.amount_cents, paidAmountCents: p.paid_amount_cents, status: p.status, paidAt: p.paid_at, createdAt: p.created_at, captureMethod: p.capture_method })),

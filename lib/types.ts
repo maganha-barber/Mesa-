@@ -19,6 +19,10 @@ export interface Restaurant {
   serviceFeePct: number; // taxa de serviço, em %, de 0 a 30
   plan: "mesa" | "salao";
   billing: "mensal" | "anual";
+  /** plano que passa a valer na próxima mensalidade (descida marcada); null = segue o mesmo */
+  proximoPlano?: "mesa" | "salao" | null;
+  /** mesas compradas além do limite do plano Mesa */
+  mesasExtras?: number;
   hasStaffPin: boolean; // a senha dos garçons nunca sai do servidor, só se existe
   /** cupom da assinatura. Com desconto: tira por mês até `ate`. Sem desconto (0): dias grátis, e `ate` é o último deles */
   coupon?: { codigo: string; descontoCents: number; ate: string } | null;
@@ -129,7 +133,7 @@ export interface Call {
  * O que o cliente da mesa pode ver da casa: tira o que é da assinatura (plano, período, cupom) e o endereço do painel.
  * Tudo que vai pra mesa passa por aqui.
  */
-export const casaPraMesa = (r: Restaurant): Restaurant => ({ ...r, slug: "", plan: "mesa", billing: "mensal", coupon: null, paidUntil: null, testeAte: null });
+export const casaPraMesa = (r: Restaurant): Restaurant => ({ ...r, slug: "", plan: "mesa", billing: "mensal", proximoPlano: null, mesasExtras: 0, coupon: null, paidUntil: null, testeAte: null });
 
 /** Pedidos seguidos que uma mesa pode mandar por minuto (evita alguém inundar a cozinha). */
 export const PEDIDOS_POR_MINUTO = 6;

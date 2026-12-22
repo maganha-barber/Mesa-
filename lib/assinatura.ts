@@ -1,5 +1,5 @@
 /* Mensalidade do Mesaí: quanto custa a próxima cobrança e em que pé está a casa. Roda no navegador e no servidor. */
-import { PLANOS, precoPlano, type Cupom } from "./planos";
+import { MESA_EXTRA_CENTS, MESES_PAGOS_NO_ANO, PLANOS, precoPlano, type Cupom } from "./planos";
 import type { Restaurant } from "./types";
 
 /** Dias antes de vencer em que o painel começa a avisar. */
@@ -77,18 +77,80 @@ export const travada = (r: Datas & Pick<Restaurant, "isDemo">, agora = Date.now(
 /** De onde começa a contar o próximo período: quem paga durante o teste não perde os dias grátis. */
 export const baseDoPeriodo = (r: Datas) => r.paidUntil ?? r.testeAte ?? null;
 
+/** O plano da próxima mensalidade: o de agora, ou a descida já marcada. */
+export const planoQueVem = (r: Pick<Restaurant, "plan" | "proximoPlano">) => r.proximoPlano ?? r.plan;
+
+/** Quantas mesas a casa pode ter. Com a descida marcada já vale o limite menor, senão a casa passaria dele antes de descer. */
+export const limiteDeMesas = (r: Pick<Restaurant, "plan" | "proximoPlano" | "mesasExtras">) => PLANOS[planoQueVem(r)].limiteMesas + extrasQueVem(r);
+
+/** Mesas extras que entram na próxima mensalidade. No Salão não existe extra. */
+export const extrasQueVem = (r: Pick<Restaurant, "plan" | "proximoPlano" | "mesasExtras">) => (planoQueVem(r) === "mesa" ? r.mesasExtras ?? 0 : 0);
+
+/** Tem período pago correndo? (fora dele, trocar de plano não tem diferença a cobrar) */
+export const periodoPago = (r: Datas, agora = Date.now()) => ["ativa", "vencendo"].includes(situacao(r, agora).tipo);
+
+/** Começo do código das cobranças de subida de plano: pagas, mudam o plano e não somam meses. */
+export const NSU_SUBIDA = "mesai-salao-";
+
+/** Dias pagos que ainda faltam: é só por eles que a subida de plano cobra. Os dias grátis não entram. */
+export function diasPagos(r: Datas, agora = Date.now()): number {
+  if (!periodoPago(r, agora)) return 0;
+  const inicio = Math.max(agora, r.testeAte ? Date.parse(r.testeAte) || 0 : 0);
+  return Math.max(0, Math.ceil((Date.parse(r.paidUntil!) - inicio) / DIA));
+}
+
+type Paga = Pick<Cobranca, "status" | "months" | "paidAt" | "amountCents">;
+
+/** A última mensalidade que a casa pagou de verdade. Sem nenhuma (cortesia, ou só o teste de R$ 1,00), não há diferença a cobrar. */
+export const ultimaPaga = (cobrancas: Paga[]) =>
+  cobrancas.filter((c) => c.status === "paga" && c.months > 0 && c.amountCents > 100).sort((a, b) => (b.paidAt ?? "").localeCompare(a.paidAt ?? ""))[0];
+
+/** O plano que a cobrança pagou. Um link antigo, aberto antes de trocar, vale pelo plano que está escrito nele. */
+export const planoDaCobranca = (descricao: string): Restaurant["plan"] | null =>
+  /plano Salão/.test(descricao) ? "salao" : /plano Mesa/.test(descricao) ? "mesa" : null;
+
+/**
+ * Diferença por mês cobrada só pelos dias pagos que faltam (Termos, "Mudar de plano"). Os dias grátis não entram na conta.
+ * 0 = muda sem cobrar nada, a próxima mensalidade já vem no preço novo.
+ */
+function proporcional(r: Datas, cobrancas: Paga[], porMesCents: number, agora: number): number {
+  const dias = diasPagos(r, agora), ultima = ultimaPaga(cobrancas);
+  if (!dias || !ultima || porMesCents <= 0) return 0;
+  // nunca passa da diferença cheia do período (um mês de 31 dias não sai mais caro)
+  const cents = ultima.months === 12
+    ? Math.min((porMesCents * MESES_PAGOS_NO_ANO * dias) / 365, porMesCents * MESES_PAGOS_NO_ANO * Math.ceil(dias / 366))
+    : Math.min((porMesCents * 12 * dias) / 365, porMesCents * Math.ceil(dias / 31));
+  return Math.max(100, Math.round(cents));
+}
+
+/** Subir pro Salão agora. As mesas extras que a casa já paga descontam da diferença. */
+export const custoDaSubida = (r: Datas & Pick<Restaurant, "mesasExtras">, cobrancas: Paga[], agora = Date.now()) =>
+  proporcional(r, cobrancas, PLANOS.salao.mensalCents - PLANOS.mesa.mensalCents - (r.mesasExtras ?? 0) * MESA_EXTRA_CENTS, agora);
+
+/** Mais `extras` mesas além do limite do plano Mesa, a partir de agora. */
+export const custoDasExtras = (r: Datas, cobrancas: Paga[], extras: number, agora = Date.now()) =>
+  proporcional(r, cobrancas, extras * MESA_EXTRA_CENTS, agora);
+
+/** Cobrança de mesas extras: o código leva quantas extras foram pagas e quantas mesas criar. */
+export const NSU_MESAS = "mesai-mesas-";
+export function lerNsuMesas(nsu: string) {
+  const m = /^mesai-mesas-(\d+)-(\d+)-/.exec(nsu);
+  return m ? { extras: Number(m[1]), quantas: Number(m[2]) } : null;
+}
+
 /** A próxima cobrança: começa quando a atual acaba (ou hoje). O cupom vale nos meses que começam antes do fim dele. */
-export function proximaCobranca(r: Pick<Restaurant, "plan" | "billing" | "coupon" | "paidUntil" | "testeAte">, agora = Date.now()) {
+export function proximaCobranca(r: Pick<Restaurant, "plan" | "proximoPlano" | "mesasExtras" | "billing" | "coupon" | "paidUntil" | "testeAte">, agora = Date.now()) {
   const base = baseDoPeriodo(r);
   const fim = base ? Date.parse(base) : NaN;
   const inicio = Number.isFinite(fim) && fim > agora ? fim : agora;
-  const plano = PLANOS[r.plan];
+  const plano = PLANOS[planoQueVem(r)], n = extrasQueVem(r);
+  const extrasCents = n * MESA_EXTRA_CENTS, comExtras = n ? ` + ${n} ${n === 1 ? "mesa extra" : "mesas extras"}` : "";
   if (r.billing === "anual") {
-    return { amountCents: precoPlano(r.plan, "anual").cobradoCents, months: 12, comDesconto: false, descricao: `Mesaí · plano ${plano.nome} · 12 meses` };
+    return { amountCents: precoPlano(planoQueVem(r), "anual").cobradoCents + extrasCents * MESES_PAGOS_NO_ANO, months: 12, comDesconto: false, descricao: `Mesaí · plano ${plano.nome}${comExtras} · 12 meses` };
   }
   const cupom = r.coupon?.descontoCents && Date.parse(r.coupon.ate) > inicio ? r.coupon : null;
-  const amountCents = Math.max(100, plano.mensalCents - (cupom?.descontoCents ?? 0));
-  return { amountCents, months: 1, comDesconto: !!cupom, descricao: `Mesaí · plano ${plano.nome} · 1 mês${cupom ? " com desconto" : ""}` };
+  const amountCents = Math.max(100, plano.mensalCents + extrasCents - (cupom?.descontoCents ?? 0));
+  return { amountCents, months: 1, comDesconto: !!cupom, descricao: `Mesaí · plano ${plano.nome}${comExtras} · 1 mês${cupom ? " com desconto" : ""}` };
 }
 
 /** Soma meses a partir de quando a casa está paga (ou de hoje, se já venceu). */

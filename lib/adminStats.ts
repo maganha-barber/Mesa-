@@ -1,9 +1,9 @@
 /* Números do painel de admin, calculados a partir dos dados crus do banco. */
 import { semPagar, situacao, testeDaCasa, type Situacao } from "./assinatura";
-import { PLANOS, precoPlano } from "./planos";
+import { MESA_EXTRA_CENTS, MESES_PAGOS_NO_ANO, PLANOS, precoPlano } from "./planos";
 
 export interface AdminDados {
-  restaurants: { id: string; slug: string; name: string; isDemo: boolean; plan: "mesa" | "salao"; billing: "mensal" | "anual"; createdAt: string | null; paidUntil: string | null; billingName: string; billingPhone: string; cupomAte: string | null; cupomDescontoCents: number; suspeita: string | null }[];
+  restaurants: { id: string; slug: string; name: string; isDemo: boolean; plan: "mesa" | "salao"; billing: "mensal" | "anual"; mesasExtras: number; createdAt: string | null; paidUntil: string | null; billingName: string; billingPhone: string; cupomAte: string | null; cupomDescontoCents: number; suspeita: string | null }[];
   tables: { id: string; restaurantId: string; number: number; token: string }[];
   orders: { restaurantId: string; tableId: string; status: string; totalCents: number; createdAt: string }[];
   members: { restaurantId: string; userId: string; role: string }[];
@@ -64,7 +64,7 @@ export function calcularAdmin(d: AdminDados, desde: string, admins: Set<string>,
       donos: d.members.filter((m) => m.restaurantId === r.id).map((m) => d.emails[m.userId] ?? m.userId.slice(0, 8)),
       pagador: r.billingName, telefone: r.billingPhone,
       cupomAte: r.cupomAte, cupomDescontoCents: r.cupomDescontoCents, suspeita: r.suspeita,
-      situacao: s, mensalCents: p.porMesCents, jaPagou, cortesia: !jaPagou && !semPagar(s) && (s.tipo === "ativa" || s.tipo === "vencendo"),
+      situacao: s, mensalCents: p.porMesCents + (r.plan === "mesa" ? Math.round(r.mesasExtras * MESA_EXTRA_CENTS * (r.billing === "anual" ? MESES_PAGOS_NO_ANO / 12 : 1)) : 0), jaPagou, cortesia: !jaPagou && !semPagar(s) && (s.tipo === "ativa" || s.tipo === "vencendo"),
       pedidosAgora: validos.filter((o) => agora - Date.parse(o.createdAt) < INTERVALO_CONTA_MS).length,
       mesas, contas: mesas.reduce((s, m) => s + m.contas, 0), pedidos: validos.length, cancelados: pedidosCasa.length - validos.length,
       faturadoCents: validos.reduce((s, o) => s + o.totalCents, 0), ultimoPedido: validos.at(-1)?.createdAt ?? null,

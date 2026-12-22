@@ -21,6 +21,10 @@ export const PLANOS: Record<PlanoId, { nome: string; mensalCents: number; limite
 
 export const MESES_PAGOS_NO_ANO = 10;
 
+/** Mesa além das 15 do plano Mesa, por mês. Com as 5 extras a casa paga R$ 189: por R$ 10 a mais, o Salão não tem limite. */
+export const MESA_EXTRA_CENTS = 1200;
+export const MAX_MESAS_EXTRAS = 5;
+
 export function precoPlano(id: PlanoId, periodo: Periodo) {
   const p = PLANOS[id];
   const anualCents = p.mensalCents * MESES_PAGOS_NO_ANO;
