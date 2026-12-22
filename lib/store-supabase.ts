@@ -10,6 +10,9 @@ import { PLANOS, type Cupom, type Periodo, type PlanoId } from "./planos";
 import { limiteDeMesas, maisDias, mesaForaDoPlano, novoPagoAte, type Libera, type Cobranca, baseDoPeriodo, cupomNaCasa, testeDaCasa, travada } from "./assinatura";
 import { CUPOM_JA_USADO, chaveNome, hashDoc, hashIp, hashTel } from "./cupomUso";
 import type { AdminDados } from "./adminStats";
+import type { Cancelamento } from "./cancelamento";
+import { EMPRESA } from "./legal";
+import type { NovoCancelamento } from "./store-memoria";
 import type {
   Call, CallType, Category, MenuItem, MyRestaurant, Order, OrderStatus, PanelView, Restaurant, Table, TableView,
 } from "./types";
@@ -41,7 +44,7 @@ const toRestaurant = (r: any): Restaurant => ({
   couvertCents: Number(r.couvert_cents ?? 0), couvertOn: !!r.couvert_on, tema: lerTema(r.tema), rodizio: lerRodizio(r.rodizio),
   boasVindas: r.boas_vindas ? lerBoasVindas(r.boas_vindas) : null,
   coupon: r.coupon_code ? { codigo: r.coupon_code, descontoCents: r.coupon_discount_cents ?? 0, ate: r.coupon_until } : null,
-  paidUntil: r.paid_until ?? null, testeAte: testeDaCasa(r.created_at, r.coupon_until, r.coupon_discount_cents),
+  paidUntil: r.paid_until ?? null, cancelaEm: r.cancel_at ?? null, testeAte: testeDaCasa(r.created_at, r.coupon_until, r.coupon_discount_cents),
 });
 const toTable = (t: any): Table => ({ id: t.id, restaurantId: t.restaurant_id, number: t.number, token: t.token, openedAt: t.opened_at ?? null, people: t.people ?? null });
 const toCategory = (c: any): Category => ({ id: c.id, restaurantId: c.restaurant_id, name: c.name, position: c.position });
@@ -718,6 +721,7 @@ async function liberar(restaurantId: string, libera: Libera) {
     const base = baseDoPeriodo(toRestaurant(casa)), plano = libera.plano ?? (libera.tipo === "meses" ? casa.next_plan : null);
     const muda = db().from("restaurants").update({
       paid_until: libera.tipo === "meses" ? novoPagoAte(base, libera.meses) : maisDias(base, libera.dias), payment_status: "ativo",
+      ...(casa.cancel_at ? { cancel_at: null } : {}), // pagou de novo: a assinatura volta
       ...(plano ? { plan: plano } : {}), ...(plano && casa.next_plan ? { next_plan: null } : {}), // a descida marcada começa agora
       ...(plano === "salao" && casa.extra_tables ? { extra_tables: 0 } : {}),
     }).eq("id", restaurantId);
@@ -816,6 +820,8 @@ export async function dadosDoAdmin(desde: string): Promise<AdminDados> {
     todasAsLinhas((a, b) => db().from("restaurant_members").select("restaurant_id, user_id, role").range(a, b), "donos"),
     todasAsLinhas((a, b) => db().from("payments").select("restaurant_id, amount_cents, paid_amount_cents, status, paid_at, created_at, capture_method").range(a, b), "pagamentos"),
   ]);
+  const cancelados = await db().from("cancelamentos").select("*").order("criado_em", { ascending: false }).limit(1000);
+  if (cancelados.error && !semTabelaPagamentos(cancelados.error)) check(cancelados, "cancelamentos");
   // cupons marcados (migração 12); sem a tabela, ninguém aparece como suspeito
   const suspeitas: Record<string, string> = {};
   const usos = await db().from("coupon_uses").select("restaurant_id, suspeita").not("suspeita", "is", null).limit(1000);
@@ -830,14 +836,14 @@ export async function dadosDoAdmin(desde: string): Promise<AdminDados> {
   return {
     restaurants: restaurants.map((r) => ({
       id: r.id, slug: r.slug, name: r.name, isDemo: !!r.is_demo, plan: r.plan === "salao" ? "salao" : "mesa", billing: r.billing === "anual" ? "anual" : "mensal", mesasExtras: Number(r.extra_tables ?? 0),
-      createdAt: r.created_at ?? null, paidUntil: r.paid_until ?? null, billingName: r.billing_name ?? "", billingPhone: r.billing_phone ?? "",
+      createdAt: r.created_at ?? null, paidUntil: r.paid_until ?? null, cancelaEm: r.cancel_at ?? null, billingName: r.billing_name ?? "", billingPhone: r.billing_phone ?? "",
       cupomAte: r.coupon_code ? r.coupon_until ?? null : null, cupomDescontoCents: r.coupon_code ? r.coupon_discount_cents ?? 0 : 0,
       suspeita: suspeitas[r.id] ?? null,
     })),
     tables: tables.map((t) => ({ id: t.id, restaurantId: t.restaurant_id, number: t.number, token: t.token })),
     orders: orders.map((o) => ({ restaurantId: o.restaurant_id, tableId: o.table_id ?? "", status: o.status, totalCents: o.total_cents, createdAt: o.created_at })),
     members: members.map((m) => ({ restaurantId: m.restaurant_id, userId: m.user_id, role: m.role })),
-    emails,
+    emails, cancelamentos: (cancelados.data ?? []).map(toCancelamento),
     payments: payments.map((p) => ({ restaurantId: p.restaurant_id, amountCents: p.amount_cents, paidAmountCents: p.paid_amount_cents, status: p.status, paidAt: p.paid_at, createdAt: p.created_at, captureMethod: p.capture_method })),
   };
 }
@@ -893,8 +899,57 @@ export async function liberarCasa(restaurantId: string, meses: number) {
   const casa: any = check(res, "casa");
   if (!casa) throw new ApiError("Casa não encontrada", 404);
   const ate = meses > 0 ? novoPagoAte(baseDoPeriodo(toRestaurant(casa)), meses) : null;
-  check(await db().from("restaurants").update({ paid_until: ate, payment_status: ate ? "ativo" : "pendente" }).eq("id", restaurantId), "liberar");
+  check(await db().from("restaurants").update({ paid_until: ate, payment_status: ate ? "ativo" : "pendente", ...(ate && casa.cancel_at ? { cancel_at: null } : {}) }).eq("id", restaurantId), "liberar");
   return { paidUntil: ate };
+}
+
+/* ───── Cancelamento (migração 22) ───── */
+
+const toCancelamento = (c: any): Cancelamento => ({
+  id: c.id, restaurantId: c.restaurant_id, casa: c.casa, protocolo: c.protocolo, tipo: c.tipo, motivo: c.motivo ?? "", ate: c.ate,
+  devolverCents: c.devolver_cents, metodo: c.metodo ?? null, criadoEm: c.criado_em, devolvidoEm: c.devolvido_em ?? null, desfeitoEm: c.desfeito_em ?? null,
+});
+
+export async function cancelamentosDaCasa(restaurantId: string): Promise<Cancelamento[]> {
+  const res = await db().from("cancelamentos").select("*").eq("restaurant_id", restaurantId).order("criado_em", { ascending: false }).limit(50);
+  if (semTabelaPagamentos(res.error)) return [];
+  return check(res, "cancelamentos").map(toCancelamento);
+}
+
+/** Cancela uma vez só: se a casa já foi cancelada ou pagou nesse meio tempo, recusa. */
+export async function cancelarCasa(casa: Restaurant, c: NovoCancelamento): Promise<Cancelamento> {
+  const muda = db().from("restaurants").update({ cancel_at: c.ate, ...(c.devolverCents ? { paid_until: c.ate } : {}) }).eq("id", casa.id).is("cancel_at", null);
+  const res = await (casa.paidUntil ? muda.eq("paid_until", casa.paidUntil) : muda.is("paid_until", null)).select("id");
+  if (semColuna(res.error)) {
+    console.error("[cancelamento] falta rodar a migração 22 no Supabase");
+    throw new ApiError(`O cancelamento pelo painel está fora do ar. Escreva pra ${EMPRESA.email} que a gente cancela com a data de hoje.`, 503);
+  }
+  if (!check(res, "cancelar").length) throw new ApiError("A assinatura mudou agora há pouco. Confira e tente de novo.", 409);
+  const novo = await db().from("cancelamentos").insert({
+    restaurant_id: casa.id, casa: c.casa, protocolo: c.protocolo, tipo: c.tipo, motivo: c.motivo, ate: c.ate, devolver_cents: c.devolverCents, metodo: c.metodo,
+  }).select("*").single();
+  if (novo.error) // sem registro não há comprovante nem devolução: volta como estava
+    await db().from("restaurants").update({ cancel_at: null, ...(c.devolverCents ? { paid_until: casa.paidUntil } : {}) }).eq("id", casa.id).eq("cancel_at", c.ate);
+  return toCancelamento(check(novo, "registrar cancelamento"));
+}
+
+export async function desfazerCancelamento(restaurantId: string, id: string) {
+  const res = await db().from("restaurants").update({ cancel_at: null }).eq("id", restaurantId).gt("cancel_at", new Date().toISOString()).select("id");
+  if (!check(res, "voltar atrás").length) throw new ApiError("Essa assinatura não está cancelada.", 409);
+  check(await db().from("cancelamentos").update({ desfeito_em: new Date().toISOString() }).eq("id", id), "registrar volta");
+}
+
+/** O admin marcou que já devolveu o dinheiro. */
+export async function marcarDevolvido(id: string) {
+  const res = await db().from("cancelamentos").update({ devolvido_em: new Date().toISOString() }).eq("id", id).gt("devolver_cents", 0).is("devolvido_em", null).is("desfeito_em", null).select("id");
+  if (!check(res, "marcar devolvido").length) throw new ApiError("Essa devolução já foi marcada.", 409);
+  return { ok: true };
+}
+
+export async function emailsDosDonos(restaurantId: string): Promise<string[]> {
+  const donos = check(await db().from("restaurant_members").select("user_id").eq("restaurant_id", restaurantId).eq("role", "dono"), "donos") as any[];
+  const usuarios = await Promise.all(donos.map((d) => db().auth.admin.getUserById(d.user_id)));
+  return usuarios.flatMap((u) => u.data.user?.email ?? []);
 }
 
 /* ───── Lembretes de vencimento (migração 11) ───── */
@@ -915,13 +970,7 @@ export async function casasPraLembrete() {
   const linhas = [...(check(res, "casas pro lembrete") as any[]), ...semPagamento];
   const out: { restaurant: Restaurant; lastReminder: string | null; emails: string[] }[] = [];
   for (const r of linhas) {
-    const donos = check(await db().from("restaurant_members").select("user_id").eq("restaurant_id", r.id).eq("role", "dono"), "donos") as any[];
-    const emails: string[] = [];
-    for (const d of donos) {
-      const { data } = await db().auth.admin.getUserById(d.user_id);
-      if (data.user?.email) emails.push(data.user.email);
-    }
-    out.push({ restaurant: toRestaurant(r), lastReminder: r.last_reminder ?? null, emails });
+    out.push({ restaurant: toRestaurant(r), lastReminder: r.last_reminder ?? null, emails: await emailsDosDonos(r.id) });
   }
   return out;
 }

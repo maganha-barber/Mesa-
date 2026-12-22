@@ -48,11 +48,18 @@ export type Situacao =
   | { tipo: "ativa"; ate: string }
   | { tipo: "vencendo"; ate: string; dias: number }
   | { tipo: "atrasada"; ate: string; dias: number; travaEm: number }
-  | { tipo: "bloqueada"; ate: string; nuncaPagou: boolean };
+  | { tipo: "cancelada"; ate: string }                   // cancelou e o acesso ainda corre
+  | { tipo: "bloqueada"; ate: string; nuncaPagou: boolean; cancelou?: boolean };
 
-type Datas = Pick<Restaurant, "paidUntil" | "testeAte">;
+type Datas = Pick<Restaurant, "paidUntil" | "testeAte" | "cancelaEm">;
 
 export function situacao(r: Datas, agora = Date.now()): Situacao {
+  // cancelada: sem aviso de vencimento e sem os dias de tolerância, acaba na data combinada
+  const fimCancelada = r.cancelaEm ? Date.parse(r.cancelaEm) : NaN;
+  if (Number.isFinite(fimCancelada)) {
+    const iso = new Date(fimCancelada).toISOString();
+    return agora < fimCancelada ? { tipo: "cancelada", ate: iso } : { tipo: "bloqueada", ate: iso, nuncaPagou: !r.paidUntil, cancelou: true };
+  }
   const ate = r.paidUntil ? Date.parse(r.paidUntil) : NaN;
   if (!Number.isFinite(ate)) {
     const fim = r.testeAte ? Date.parse(r.testeAte) : NaN;
@@ -69,7 +76,7 @@ export function situacao(r: Datas, agora = Date.now()): Situacao {
 }
 
 /** A casa ainda não fez nenhum pagamento? */
-export const semPagar = (s: Situacao) => s.tipo === "pendente" || s.tipo === "teste" || (s.tipo === "bloqueada" && s.nuncaPagou);
+export const semPagar = (s: Situacao) => s.tipo === "pendente" || s.tipo === "teste" || (s.tipo === "bloqueada" && s.nuncaPagou && !s.cancelou);
 
 /** Painel e pedidos parados por falta de pagamento. O exemplo nunca trava. */
 export const travada = (r: Datas & Pick<Restaurant, "isDemo">, agora = Date.now()) => !r.isDemo && situacao(r, agora).tipo === "bloqueada";
@@ -87,7 +94,7 @@ export const limiteDeMesas = (r: Pick<Restaurant, "plan" | "proximoPlano" | "mes
 export const extrasQueVem = (r: Pick<Restaurant, "plan" | "proximoPlano" | "mesasExtras">) => (planoQueVem(r) === "mesa" ? r.mesasExtras ?? 0 : 0);
 
 /** Tem período pago correndo? (fora dele, trocar de plano não tem diferença a cobrar) */
-export const periodoPago = (r: Datas, agora = Date.now()) => ["ativa", "vencendo"].includes(situacao(r, agora).tipo);
+export const periodoPago = (r: Datas, agora = Date.now()) => ["ativa", "vencendo"].includes(situacao(r, agora).tipo) || (!!r.cancelaEm && !!r.paidUntil && Math.min(Date.parse(r.cancelaEm), Date.parse(r.paidUntil)) > agora);
 
 /** Começo do código das cobranças de subida de plano: pagas, mudam o plano e não somam meses. */
 export const NSU_SUBIDA = "mesai-salao-";

@@ -78,7 +78,7 @@ export default function Privacidade() {
         <p><b>Do restaurante</b></p>
         <T cab={["Grupo", "Dados"]} linhas={[
           ["Conta", "E-mail, senha (guardada cifrada pelo serviço de login; ninguém do Mesaí consegue ler), data e versão do aceite dos termos."],
-          ["Assinatura", "Nome completo de quem paga, CPF ou CNPJ, celular com WhatsApp, plano, forma de pagamento (Pix ou cartão), cupom usado, situação dos pagamentos e notas fiscais."],
+          ["Assinatura", "Nome completo de quem paga, CPF ou CNPJ, celular com WhatsApp, plano, forma de pagamento (Pix ou cartão), cupom usado, situação dos pagamentos e notas fiscais. Se a casa cancelar: data, protocolo, valor devolvido e o motivo, se a pessoa quiser contar."],
           ["Cartão", "O número, a validade e o código do cartão são digitados direto na empresa de pagamento. O Mesaí recebe só um identificador e, às vezes, os 4 últimos dígitos e a bandeira."],
           ["Casa", "Nome, endereço, horário, cardápio, fotos, mesas, PIN da equipe, taxa de serviço e couvert."],
           ["Uso", "Ações feitas no painel (como aceitar ou cancelar pedidos), datas e horários, e registros técnicos de acesso: endereço IP, data, hora, navegador e aparelho."],

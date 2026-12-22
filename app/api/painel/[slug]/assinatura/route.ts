@@ -1,5 +1,7 @@
+import { situacao } from "@/lib/assinatura";
 import { casaDoAdmin, requirePanelAccess } from "@/lib/auth";
 import { acrescentarMesas, confirmarPagamento, linkDePagamento, resumoAssinatura, trocarPeriodo, trocarPlano } from "@/lib/cobranca";
+import { cancelarAssinatura, resumoCancelamento, voltarAtras } from "@/lib/cancelar";
 import { corpo, handle } from "@/lib/http";
 import { limitar } from "@/lib/limite";
 import { ApiError, getPanelView, tirarUltimaMesa } from "@/lib/store";
@@ -12,7 +14,8 @@ export async function GET(_req: Request, { params }: Ctx) {
   return handle(async () => {
     const acesso = await requirePanelAccess(slug);
     const [{ restaurant }, gratis] = await Promise.all([getPanelView(slug), casaDoAdmin(slug, acesso.id)]);
-    return { ...(await resumoAssinatura(restaurant)), gratis };
+    const [resumo, cancelar] = await Promise.all([resumoAssinatura(restaurant), resumoCancelamento(restaurant)]);
+    return { ...resumo, ...cancelar, ...(gratis ? { cotacao: null } : {}), gratis };
   });
 }
 
@@ -23,6 +26,16 @@ export async function POST(req: Request, { params }: Ctx) {
     if (acesso.isDemo) throw new ApiError("A casa de exemplo não tem mensalidade", 403);
     const body = await corpo(req);
     const { restaurant, tables } = await getPanelView(slug);
+    if (body.action === "cancelar") {
+      await limitar(`cancelar:${slug}`, 10, 3600, "Muitas tentativas seguidas. Tente de novo daqui a pouco.");
+      if (await casaDoAdmin(slug, acesso.id)) throw new ApiError("Conta de admin não tem mensalidade pra cancelar.", 409);
+      return cancelarAssinatura(restaurant, { tipo: txt(body.tipo), devolverCents: Number(body.devolverCents) }, txt(body.motivo));
+    }
+    if (body.action === "voltar") {
+      await limitar(`cancelar:${slug}`, 10, 3600, "Muitas tentativas seguidas. Tente de novo daqui a pouco.");
+      return voltarAtras(restaurant);
+    }
+    if (["mesas", "plano", "periodo"].includes(txt(body.action)) && situacao(restaurant).tipo === "cancelada") throw new ApiError("A assinatura está cancelada. Pra mudar o plano ou as mesas, volte atrás ou assine de novo.", 409);
     if (body.action === "mesas") {
       await limitar(`mesas:${slug}`, 30, 3600, "Muitas mudanças seguidas. Tente de novo daqui a pouco.");
       return acrescentarMesas(restaurant, tables.length, Number(body.quantas), Number(body.esperadoCents) || 0, await casaDoAdmin(slug, acesso.id));

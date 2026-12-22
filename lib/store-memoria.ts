@@ -8,6 +8,7 @@ import { OPCOES_DEMO } from "./opcoes-demo";
 import { limiteDeMesas, maisDias, mesaForaDoPlano, novoPagoAte, type Libera, type Cobranca, baseDoPeriodo, cupomNaCasa, testeDaCasa, travada } from "./assinatura";
 import { CUPOM_JA_USADO, chaveNome } from "./cupomUso";
 import type { AdminDados } from "./adminStats";
+import type { Cancelamento } from "./cancelamento";
 import { PLANOS, type Cupom, type Periodo, type PlanoId } from "./planos";
 import { type DadosCobranca, hashPin, PIN_DEMO, pinConfere, planejarImportacao, slugify, tableToken, validateOrderLines, type ItemInput, type PratoImportado, type RawLine } from "./regras";
 import type {
@@ -578,6 +579,7 @@ export async function marcarCobrancaPaga(orderNsu: string, info: { invoiceSlug: 
   else {
     const base = baseDoPeriodo(r), plano = libera.plano ?? (libera.tipo === "meses" ? r.proximoPlano : null);
     r.paidUntil = libera.tipo === "meses" ? novoPagoAte(base, libera.meses) : maisDias(base, libera.dias);
+    r.cancelaEm = null; // pagou de novo: a assinatura volta
     if (plano) Object.assign(r, { plan: plano, proximoPlano: null }, plano === "salao" ? { mesasExtras: 0 } : {});
   }
   return true;
@@ -629,11 +631,12 @@ export async function criarMesas(restaurantId: string, quantas: number, limite: 
 /* ───── Admin do Mesaí ───── */
 export async function dadosDoAdmin(desde: string): Promise<AdminDados> {
   return {
-    restaurants: db.restaurants.map((r) => ({ id: r.id, slug: r.slug, name: r.name, isDemo: r.isDemo, plan: r.plan, billing: r.billing, mesasExtras: r.mesasExtras ?? 0, createdAt: criadas.get(r.id) ?? null, paidUntil: r.paidUntil ?? null, billingName: cobrancas.get(r.id)?.nome ?? "", billingPhone: cobrancas.get(r.id)?.telefone ?? "", cupomAte: r.coupon?.ate ?? null, cupomDescontoCents: r.coupon?.descontoCents ?? 0, suspeita: usosCupom.find((u) => u.restaurantId === r.id)?.suspeita ?? null })),
+    restaurants: db.restaurants.map((r) => ({ id: r.id, slug: r.slug, name: r.name, isDemo: r.isDemo, plan: r.plan, billing: r.billing, mesasExtras: r.mesasExtras ?? 0, createdAt: criadas.get(r.id) ?? null, paidUntil: r.paidUntil ?? null, cancelaEm: r.cancelaEm ?? null, billingName: cobrancas.get(r.id)?.nome ?? "", billingPhone: cobrancas.get(r.id)?.telefone ?? "", cupomAte: r.coupon?.ate ?? null, cupomDescontoCents: r.coupon?.descontoCents ?? 0, suspeita: usosCupom.find((u) => u.restaurantId === r.id)?.suspeita ?? null })),
     tables: db.tables.map((t) => ({ id: t.id, restaurantId: t.restaurantId, number: t.number, token: t.token })),
     orders: db.orders.filter((o) => o.createdAt >= desde).map((o) => ({ restaurantId: o.restaurantId, tableId: o.tableId, status: o.status, totalCents: o.totalCents, createdAt: o.createdAt })),
     members: db.members.map((m) => ({ restaurantId: m.restaurantId, userId: m.userId, role: m.role })),
     emails: { local: "local@mesai" },
+    cancelamentos,
     payments: pagamentos.map((p) => ({ restaurantId: p.restaurantId, amountCents: p.amountCents, paidAmountCents: p.paidAmountCents, status: p.status, paidAt: p.paidAt, createdAt: p.createdAt, captureMethod: p.captureMethod })),
   };
 }
@@ -663,7 +666,42 @@ export async function liberarCasa(restaurantId: string, meses: number) {
   const r = db.restaurants.find((x) => x.id === restaurantId);
   if (!r) throw new ApiError("Casa não encontrada", 404);
   r.paidUntil = meses > 0 ? novoPagoAte(baseDoPeriodo(r), meses) : null;
+  if (meses > 0) r.cancelaEm = null;
   return { paidUntil: r.paidUntil };
+}
+
+/* ───── Cancelamento (migração 22) ───── */
+const cancelamentos: Cancelamento[] = [];
+export type NovoCancelamento = Pick<Cancelamento, "casa" | "protocolo" | "tipo" | "motivo" | "ate" | "devolverCents" | "metodo">;
+export async function cancelamentosDaCasa(restaurantId: string): Promise<Cancelamento[]> {
+  return cancelamentos.filter((c) => c.restaurantId === restaurantId).sort((a, b) => b.criadoEm.localeCompare(a.criadoEm));
+}
+/** Cancela uma vez só: se a casa já foi cancelada ou pagou nesse meio tempo, recusa. */
+export async function cancelarCasa(casa: Restaurant, c: NovoCancelamento): Promise<Cancelamento> {
+  const r = db.restaurants.find((x) => x.id === casa.id);
+  if (!r) throw new ApiError("Casa não encontrada", 404);
+  if (r.cancelaEm || (r.paidUntil ?? null) !== (casa.paidUntil ?? null)) throw new ApiError("A assinatura mudou agora há pouco. Confira e tente de novo.", 409);
+  r.cancelaEm = c.ate;
+  if (c.devolverCents) r.paidUntil = c.ate;
+  const novo: Cancelamento = { ...c, id: uid(), restaurantId: r.id, criadoEm: new Date().toISOString(), devolvidoEm: null, desfeitoEm: null };
+  cancelamentos.push(novo);
+  return novo;
+}
+export async function desfazerCancelamento(restaurantId: string, id: string) {
+  const r = db.restaurants.find((x) => x.id === restaurantId), c = cancelamentos.find((x) => x.id === id);
+  if (!r?.cancelaEm || !c) throw new ApiError("Essa assinatura não está cancelada.", 409);
+  r.cancelaEm = null;
+  c.desfeitoEm = new Date().toISOString();
+}
+/** O admin marcou que já devolveu o dinheiro. */
+export async function marcarDevolvido(id: string) {
+  const c = cancelamentos.find((x) => x.id === id && x.devolverCents > 0 && !x.devolvidoEm && !x.desfeitoEm);
+  if (!c) throw new ApiError("Essa devolução já foi marcada.", 409);
+  c.devolvidoEm = new Date().toISOString();
+  return { ok: true };
+}
+export async function emailsDosDonos(restaurantId: string): Promise<string[]> {
+  return db.members.some((m) => m.restaurantId === restaurantId) ? ["local@mesai"] : [];
 }
 
 /* ───── Lembretes de vencimento ───── */
