@@ -11,7 +11,7 @@ export default function Creditos() {
       <div className="mx-auto max-w-3xl">
         <Link href="/" aria-label="Início"><Logo className="text-3xl" /></Link>
         <h1 className="mt-12 font-display text-5xl font-extrabold tracking-[-0.04em]">Créditos das fotos</h1>
-        <p className="mt-4 text-lg text-white/85">As fotos dos pratos do restaurante de exemplo têm licença aberta. Estes são os autores.</p>
+        <p className="mt-4 text-lg text-white/85">Estas fotos do restaurante de exemplo têm licença aberta. Estes são os autores.</p>
         <ul className="mt-8 space-y-3">
           {creditos.map((c: { title: string; creator?: string | null; license?: string; page: string }) => (
             <li key={c.page} className="rounded-[14px] bg-jabuticaba-2 px-5 py-4">

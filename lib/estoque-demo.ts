@@ -35,6 +35,8 @@ export const RECEITAS_DEMO: Record<string, [string, number][]> = {
   "Lasanha à bolonhesa": [["Massa fresca", 0.15], ["Carne moída", 0.15], ["Molho de tomate", 0.15], ["Queijo muçarela", 0.08]],
   "Risoto de cogumelos": [["Arroz arbóreo", 0.1], ["Cogumelos", 0.12], ["Parmesão", 0.03]],
   "Frango à parmegiana": [["Filé de frango", 1], ["Molho de tomate", 0.1], ["Queijo muçarela", 0.08], ["Massa fresca", 0.1]],
+  "Strogonoff": [["Cogumelos", 0.08], ["Creme de leite", 0.1], ["Batata", 0.1]],
+  "Hambúrguer da casa": [["Carne moída", 0.18], ["Queijo muçarela", 0.04], ["Batata", 0.2]],
   "Água sem gás": [["Água sem gás", 1]],
   "Água com gás": [["Água com gás", 1]],
   "Refrigerante lata": [["Refrigerante lata", 1]],

@@ -19,11 +19,11 @@ const atraso = (ms: number) => ({ "--atraso": `${ms}ms` }) as React.CSSPropertie
 const SITE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.xn--mesa-ypa.com"; // mesaí.com
 
 const VITRINE = [
-  { foto: "/fotos/lasanha.jpg", nome: "Lasanha à bolonhesa", preco: "R$ 62,90", classe: "col-span-2 row-span-2 md:col-span-7" },
-  { foto: "/fotos/bruschetta.jpg", nome: "Bruschetta", preco: "R$ 28,90", classe: "md:col-span-5" },
-  { foto: "/fotos/tiramisu.jpg", nome: "Tiramisù", preco: "R$ 24,90", classe: "md:col-span-5" },
-  { foto: "/fotos/batata.webp", nome: "Batata rústica", preco: "R$ 32,90", classe: "md:col-span-4" },
-  { foto: "/fotos/fettuccine.jpg", nome: "Fettuccine Alfredo", preco: "R$ 58,90", classe: "md:col-span-4" },
+  { foto: "/fotos/lasanha-bolonhesa.jpg", nome: "Lasanha à bolonhesa", preco: "R$ 62,90", classe: "col-span-2 row-span-2 md:col-span-7" },
+  { foto: "/fotos/hamburguer.jpg", nome: "Hambúrguer da casa", preco: "R$ 44,90", classe: "md:col-span-5" },
+  { foto: "/fotos/churrasco.jpg", nome: "Churrasco misto", preco: "R$ 69,90", classe: "md:col-span-5" },
+  { foto: "/fotos/strogonoff.jpg", nome: "Strogonoff", preco: "R$ 54,90", classe: "md:col-span-4" },
+  { foto: "/fotos/fettuccine-alfredo.jpg", nome: "Fettuccine Alfredo", preco: "R$ 58,90", classe: "md:col-span-4" },
   { foto: "/fotos/chope.jpg", nome: "Chope Pilsen", preco: "R$ 12,90", classe: "col-span-2 md:col-span-4" },
 ];
 
@@ -177,8 +177,8 @@ export default async function Home() {
                   </div>
                   <ul className="mt-4 space-y-3">
                     <li className="flex items-center gap-3">
-                      <span className="relative size-12 shrink-0 overflow-hidden rounded-[8px]"><Image src="/fotos/fettuccine.jpg" alt="" fill sizes="48px" className="object-cover" /></span>
-                      <span className="min-w-0 text-base leading-tight"><b className="font-display text-lg">2×</b> Fettuccine Alfredo</span>
+                      <span className="relative size-12 shrink-0 overflow-hidden rounded-[8px]"><Image src="/fotos/hamburguer.jpg" alt="" fill sizes="48px" className="object-cover" /></span>
+                      <span className="min-w-0 text-base leading-tight"><b className="font-display text-lg">2×</b> Hambúrguer da casa</span>
                     </li>
                     <li className="pl-[3.75rem]">
                       <span className="inline-block -rotate-[7deg] rounded-[8px] border-[3px] border-goiabada px-2.5 py-0.5 font-display text-lg font-extrabold uppercase tracking-tight text-goiabada">sem cebola</span>
@@ -207,7 +207,7 @@ export default async function Home() {
                     <div className="flex items-center justify-between px-4 pt-3 text-xs font-bold"><span>20:31</span><span className="h-1.5 w-10 rounded-full bg-jabuticaba/25" /></div>
                     <p className="px-4 pt-2 font-display text-lg font-extrabold">Pronto pra levar</p>
                     <div className="relative mx-3 mt-2 aspect-[4/3] overflow-hidden rounded-[14px]">
-                      <Image src="/fotos/lasanha.jpg" alt="" fill sizes="(min-width: 768px) 18vw, 55vw" className="object-cover" />
+                      <Image src="/fotos/lasanha-bolonhesa.jpg" alt="" fill sizes="(min-width: 768px) 18vw, 55vw" className="object-cover" />
                       <span className="absolute left-2 top-2 rounded-[8px] bg-manga px-2 py-0.5 font-display text-sm font-extrabold text-jabuticaba">Mesa 2</span>
                     </div>
                     <p className="px-4 pt-2 font-display text-base font-bold leading-tight">Lasanha à bolonhesa</p>
@@ -263,7 +263,7 @@ export default async function Home() {
           <div className="grid gap-6 md:grid-cols-2 md:items-end">
             <h2 data-entra className={titulo}>Prato com foto vende mais que nome no papel.</h2>
             <p data-entra style={atraso(80)} className="text-lg text-white/90 md:text-xl">
-              Cada item com foto, descrição e preço. Acabou o tiramisù? Um toque no painel e ele aparece como esgotado em todas as mesas.
+              Cada item com foto, descrição e preço. Acabou o strogonoff? Um toque no painel e ele aparece como esgotado em todas as mesas.
             </p>
           </div>
           <div className="mt-14 grid auto-rows-[200px] grid-cols-2 gap-3 md:auto-rows-[260px] md:grid-cols-12 md:gap-4">
