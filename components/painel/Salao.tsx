@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { ArrowLeftRight, BellRing, Check, ChefHat, ExternalLink, Receipt } from "lucide-react";
+import { DividirConta } from "@/components/DividirConta";
 import { Sheet } from "@/components/Sheet";
 import { brl, contaDaMesa, couvertDaMesa, mesasOcupadas, pct, type Call, type Order, type PanelView, type Table } from "@/lib/types";
 import { minutesAgo } from "./tempo";
@@ -140,6 +141,7 @@ function ContaDaMesa({ m, data, livres, act, fechar }: { m: MesaAgora; data: Pan
             {conta.couvertCents > 0 && <div className="flex justify-between"><dt>Couvert ({conta.pessoas} {conta.pessoas === 1 ? "pessoa" : "pessoas"})</dt><dd className="preco">{brl(conta.couvertCents)}</dd></div>}
             <div className="flex items-baseline justify-between font-display text-2xl font-extrabold"><dt>Total</dt><dd className="preco">{brl(conta.totalCents)}</dd></div>
           </dl>
+          {conta.totalCents > 0 && <DividirConta totalCents={conta.totalCents} pessoas={m.mesa.people} />}
         </>
       )}
     </Sheet>

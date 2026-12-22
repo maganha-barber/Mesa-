@@ -2,6 +2,7 @@
 import { useTelaFixa } from "@/lib/useTelaFixa";
 import { useTempoMinimo } from "@/lib/useTempoMinimo";
 import { useTemaDaCasa } from "@/lib/useTema";
+import { DividirConta } from "@/components/DividirConta";
 import { Carregando } from "@/components/Carregando";
 import Image from "next/image";
 import { FotoPrato } from "@/components/FotoPrato";
@@ -506,7 +507,7 @@ export default function MesaPage() {
               {conta.linhas.map((l) => (
                 <li key={`${l.name}-${l.priceCents}-${l.detalhe}`} className="flex items-baseline gap-3">
                   <span className="preco w-9 shrink-0 font-bold">{l.qty}×</span>
-                  <span className="min-w-0 flex-1">{l.name}{l.qty > 1 && <span className="preco ml-2 whitespace-nowrap text-sm text-tinta-2">{brl(l.priceCents)} cada</span>}
+                  <span className="min-w-0 flex-1">{l.name}{l.qty > 1 && " "}{l.qty > 1 && <span className="preco whitespace-nowrap text-sm text-tinta-2">{brl(l.priceCents)} cada</span>}
                     {l.detalhe && <span className="block text-sm text-tinta-2">{l.detalhe}</span>}</span>
                   <span className="preco font-bold">{l.totalCents === 0 && emRodizio ? <span className="font-sans text-sm font-semibold text-tinta-2">no rodízio</span> : brl(l.totalCents)}</span>
                 </li>
@@ -541,6 +542,7 @@ export default function MesaPage() {
           {conta.taxaPct > 0 && <p className="mt-2 text-sm text-tinta-2">A taxa de serviço é opcional. Se não quiser pagar, é só avisar o garçom.</p>}
           {conta.couvertCents > 0 && <p className="mt-1 text-sm text-tinta-2">Hoje tem música ao vivo: o couvert é por pessoa. Ajuste quantas pessoas estão na mesa.</p>}
         </section>
+        {conta.totalCents > 0 && <DividirConta totalCents={conta.totalCents} pessoas={data.table.people} />}
 
         <button onClick={() => call("conta")} disabled={billCalled || conta.linhas.length === 0}
           className={`mt-4 flex w-full items-center justify-center gap-2.5 rounded-[12px] px-5 py-4 font-display text-lg font-bold transition active:scale-[0.99] disabled:cursor-default ${billCalled ? "bg-goiabada text-white" : "bg-manga text-sobre-manga hover:bg-manga-hover disabled:opacity-50"}`}>

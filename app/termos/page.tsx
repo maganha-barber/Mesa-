@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { DIAS_TESTE } from "@/lib/assinatura";
 import { L, PaginaLegal, S, V } from "@/components/legal/PaginaLegal";
 import { EMPRESA } from "@/lib/legal";
 import { PLANOS, reais } from "@/lib/planos";
@@ -44,7 +43,7 @@ export default function Termos() {
       secoes={SECOES}
       resumo={[
         `Mesa custa ${reais(mesa.mensalCents)} por mês (até ${mesa.limiteMesas} mesas) e Salão ${reais(salao.mensalCents)} por mês. Sem taxa por pedido.`,
-        `Os primeiros ${DIAS_TESTE} dias são grátis. Se não assinar depois disso, o painel e os pedidos ficam pausados, sem cobrança.`,
+        "Dias grátis só com cupom. Sem cupom, o painel e os pedidos abrem depois do primeiro pagamento.",
         "Nos primeiros 7 dias da primeira assinatura você pode desistir e recebe tudo de volta.",
         "Depois disso, cancela quando quiser, sem multa. Vale até o fim do período já pago.",
         "O cardápio, os preços, as taxas e o atendimento ao cliente da mesa são do restaurante.",
@@ -143,23 +142,22 @@ export default function Termos() {
           "A cobrança é feita por uma empresa de pagamento parceira, por Pix ou cartão de crédito, conforme a escolha feita no cadastro.",
           "No cartão, a mensalidade é cobrada automaticamente a cada período, até o cancelamento. No Pix, a cobrança é enviada antes do vencimento, por e-mail e WhatsApp.",
           "O Mesaí não recebe nem guarda o número do cartão: ele fica com a empresa de pagamento.",
-          `Toda casa nova tem ${DIAS_TESTE} dias grátis, contados da criação. No fim deles nada é cobrado sozinho: se o restaurante não pagar, o painel e os pedidos das mesas ficam pausados e os dados continuam guardados.`,
-          "A primeira cobrança acontece no primeiro pagamento, e o período pago começa quando os dias grátis terminam. As seguintes, na mesma data dos meses seguintes (ou dos anos seguintes, no anual).",
+          "Não existe teste grátis sem cupom: o painel e os pedidos das mesas abrem depois do primeiro pagamento. Com cupom de dias grátis, eles abrem na hora; quando os dias acabam nada é cobrado sozinho e, sem pagamento, o painel e os pedidos ficam pausados e os dados continuam guardados. Casas criadas antes desta versão dos termos mantêm o teste de 14 dias prometido no cadastro.",
+          "A primeira cobrança acontece no primeiro pagamento, e o período pago começa nesse dia ou, se ainda houver dias grátis, quando eles terminarem. As seguintes, na mesma data dos meses seguintes (ou dos anos seguintes, no anual).",
           "Mudar de plano: a subida para o Salão vale na hora, com cobrança da diferença proporcional; a descida para o Mesa vale a partir do período seguinte, desde que a casa esteja dentro do limite de mesas.",
           "Os preços podem ser reajustados no máximo uma vez a cada 12 meses, com aviso de 30 dias. O novo valor vale a partir do período seguinte ao aviso, e quem não concordar pode cancelar sem multa. Um período já pago nunca muda de preço.",
         ]} />
       </Sec>
 
       <Sec id="cupons">
-        <p>O Mesaí pode oferecer cupons de desconto. As condições de cada cupom aparecem na tela antes da assinatura e valem assim:</p>
+        <p>O Mesaí pode oferecer cupons de dias grátis ou de desconto. As condições de cada cupom aparecem na tela antes da assinatura e valem assim:</p>
         <L itens={[
-          "o desconto vale apenas pelo número de meses informado, contado a partir da primeira cobrança; depois disso, a mensalidade volta ao preço normal automaticamente, sem novo aviso;",
-          "salvo quando a tela disser outra coisa, cupons valem apenas no plano mensal e não se somam a outros descontos, incluindo o do plano anual;",
+          "o cupom de dias grátis vale pelo número de dias informado, contado da criação da casa, em qualquer plano; no fim, nada é cobrado sozinho;",
+          "o cupom de desconto vale apenas pelo número de meses informado; depois disso, a mensalidade volta ao preço normal automaticamente, sem novo aviso. Ele vale só no plano mensal, não se soma a outros descontos e acaba se a casa trocar para o anual;",
           "o cupom vale uma vez por casa e não é reaplicado se a assinatura for cancelada e feita de novo;",
-          "trocar para o plano anual durante o desconto encerra o cupom;",
           "cupom não tem valor em dinheiro, não é trocado nem devolvido;",
-          "o Mesaí pode encerrar uma campanha a qualquer momento para novas assinaturas, mas mantém o desconto de quem já aplicou o cupom até o fim do prazo prometido;",
-          "uso de cupom com fraude, como várias contas para a mesma casa, cancela o desconto e permite cobrar a diferença.",
+          "o Mesaí pode encerrar uma campanha a qualquer momento para novas assinaturas, mas mantém o benefício de quem já aplicou o cupom até o fim do prazo prometido;",
+          "uso de cupom com fraude, como várias contas para a mesma casa, cancela o benefício e permite cobrar a diferença.",
         ]} />
       </Sec>
 

@@ -3,8 +3,7 @@ import { lerBoasVindas, type TextosBoasVindas } from "./boasVindas";
 import { gratisNoRodizio, lerNoRodizio, type Rodizio } from "./rodizio";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { ApiError } from "./erros";
-import { type Cupom, PLANOS, type Periodo, type PlanoId } from "./planos";
-import { conferirCupom } from "./cupons";
+import { PLANOS, type Periodo, type PlanoId } from "./planos";
 import { documentoValido, soNumeros, telefoneValido } from "./documento";
 import { calcular, type Escolha, type GrupoOpcoes, type OpcoesPrato, type Variacao } from "./opcoes";
 import type { CallType, MenuItem, OrderLine, OrderStatus } from "./types";
@@ -200,7 +199,7 @@ export function validDadosCobranca(raw: unknown): DadosCobranca {
   return { nome, documento, telefone, metodo };
 }
 
-export function validRestaurantInput(name: unknown, tables: unknown, plan: unknown, billing: unknown, cupom: unknown = "") {
+export function validRestaurantInput(name: unknown, tables: unknown, plan: unknown, billing: unknown) {
   const n = String(name ?? "").trim();
   if (n.length < 2 || n.length > 80) throw new ApiError("Nome do restaurante: de 2 a 80 letras");
   const p: PlanoId = plan === "salao" ? "salao" : "mesa";
@@ -208,14 +207,7 @@ export function validRestaurantInput(name: unknown, tables: unknown, plan: unkno
   const t = Math.floor(Number(tables));
   const max = PLANOS[p].limiteMesas;
   if (!(t >= 1 && t <= max)) throw new ApiError(p === "mesa" ? `O plano Mesa vai até ${max} mesas. Pra mais, escolha o Salão.` : `Número de mesas: de 1 a ${max}`);
-  // Cupom conferido de novo aqui: o navegador só mostra o desconto.
-  let c: Cupom | null = null;
-  if (String(cupom ?? "").trim()) {
-    const r = conferirCupom(String(cupom).slice(0, 30), b);
-    if (!r.ok) throw new ApiError(r.erro);
-    c = r.cupom;
-  }
-  return { name: n, tables: t, plan: p, billing: b, cupom: c };
+  return { name: n, tables: t, plan: p, billing: b };
 }
 
 /** Foto só do nosso armazenamento (ou das fotos de exemplo): nada de link de fora. */

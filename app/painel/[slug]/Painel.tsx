@@ -12,6 +12,7 @@ import { CardapioEditor } from "@/components/painel/CardapioEditor";
 import { CoresCardapio } from "@/components/painel/CoresCardapio";
 import { Estoque } from "@/components/painel/Estoque";
 import { Financas } from "@/components/painel/Financas";
+import { Impressao } from "@/components/painel/Impressao";
 import { Pedidos } from "@/components/painel/Pedidos";
 import { PrimeirosPassos } from "@/components/painel/PrimeirosPassos";
 import { QrTablet } from "@/components/painel/QrTablet";
@@ -178,12 +179,13 @@ export default function PainelPage() {
             <h1 className="font-display text-3xl font-extrabold tracking-[-0.02em]">{TITULO[tab][0]}</h1>
             {!soComandas && <p className="max-w-2xl text-lg text-tinta-2">{TITULO[tab][1]}</p>}
           </div>
-          {tab === "pedidos" && (
-            <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Impressao slug={slug} orders={data.orders} visivel={tab === "pedidos"} className={botaoTopo} />
+            {tab === "pedidos" && <>
               {soComandas && <button onClick={alternarSom} className={sound ? botaoTopo : `${botaoTopo} bg-manga! text-sobre-manga`}>{sound ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />} {sound ? "Som ligado" : "Ligar som"}</button>}
               <button onClick={() => telaCheia(!soComandas)} className={botaoTopo}>{soComandas ? <><Minimize className="size-5" /> Sair da tela cheia</> : <><Maximize className="size-5" /> Tela cheia</>}</button>
-            </div>
-          )}
+            </>}
+          </div>
         </header>
         {/* em Mesas o chamado já aparece na própria mesa */}
         {data.openCalls.length > 0 && tab !== "mesas" && (

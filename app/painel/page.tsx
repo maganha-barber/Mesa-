@@ -14,7 +14,6 @@ import { Grao, Manchas } from "@/components/landing/Decor";
 import { CampoCupom, EscolhaPeriodo, EscolhaPlano } from "@/components/Planos";
 import { CHAVE_PLANO, lerCupomSalvo, lerPlanoSalvo, precoComCupom, precoPlano, reais, salvarCupom, type Cupom, PLANOS, type Periodo, type PlanoId } from "@/lib/planos";
 import { api } from "@/lib/client";
-import { DIAS_TESTE } from "@/lib/assinatura";
 import { supabaseBrowser, supabaseLigado } from "@/lib/supabaseBrowser";
 import type { MyRestaurant } from "@/lib/types";
 
@@ -34,8 +33,8 @@ export default function MinhasCasas() {
     setCupomEstado(c);
     salvarCupom(c);
   }
-  // o cupom só vale no mensal; no anual fica guardado mas não entra
-  const cupomOk = cupom && escolha.periodo === "mensal" ? cupom : null;
+  // o cupom de desconto só vale no mensal; no anual fica guardado mas não entra
+  const cupomOk = cupom?.descontoCents && escolha.periodo === "anual" ? null : cupom;
   function escolher(novo: { plano: PlanoId; periodo: Periodo }) {
     setEscolha(novo);
     localStorage.setItem(CHAVE_PLANO, JSON.stringify(novo));
@@ -116,7 +115,8 @@ export default function MinhasCasas() {
 
   // Resumo da assinatura: o que vai ser cobrado hoje e depois
   const preco = precoPlano(escolha.plano, escolha.periodo);
-  const comCupom = cupomOk ? precoComCupom(escolha.plano, cupomOk) : null;
+  const diasGratis = cupomOk?.dias ?? 0;
+  const comDesconto = cupomOk?.descontoCents ? precoComCupom(escolha.plano, cupomOk) : null;
   const resumo = (
     <div className="rounded-[24px] bg-jabuticaba-2 p-6 text-white">
       <p className="font-display text-2xl font-extrabold tracking-[-0.02em]">Sua assinatura</p>
@@ -128,10 +128,10 @@ export default function MinhasCasas() {
         {etapa >= 4 && <div className="flex justify-between gap-4"><dt className="text-white/70">Pagamento</dt><dd className="font-semibold">{dados.metodo === "pix" ? "Pix" : "Cartão de crédito"}</dd></div>}
       </dl>
       <div className="mt-6 rounded-[16px] bg-manga p-4 text-jabuticaba">
-        <p className="text-base">{DIAS_TESTE} dias grátis, depois {escolha.periodo === "anual" ? "pelo ano todo" : "por mês"}</p>
-        <p className="preco text-4xl font-extrabold tracking-[-0.03em]">{reais(comCupom ? comCupom.comCupomCents : preco.cobradoCents)}</p>
+        <p className="text-base">{diasGratis ? `${diasGratis} ${diasGratis === 1 ? "dia" : "dias"} grátis, depois ` : ""}{escolha.periodo === "anual" ? (diasGratis ? "pelo ano todo" : "Pelo ano todo") : diasGratis ? "por mês" : "Por mês"}</p>
+        <p className="preco text-4xl font-extrabold tracking-[-0.03em]">{reais(comDesconto ?? preco.cobradoCents)}</p>
         <p className="mt-1 text-sm">
-          {comCupom ? `nos ${comCupom.meses} primeiros meses, depois ${reais(comCupom.normalCents)} por mês`
+          {comDesconto !== null && cupomOk ? `com o cupom, por ${cupomOk.meses} ${cupomOk.meses === 1 ? "mês" : "meses"}; depois ${reais(preco.cobradoCents)} por mês`
             : escolha.periodo === "anual" ? `sai ${reais(preco.porMesCents)} por mês · economia de ${reais(preco.economiaCents)}` : "cobrado todo mês, cancela quando quiser"}
         </p>
       </div>
@@ -299,7 +299,7 @@ export default function MinhasCasas() {
                 <button disabled={criando}
                   className="flex flex-1 items-center justify-center gap-2.5 rounded-[12px] bg-manga px-6 py-4 font-display text-lg font-bold text-jabuticaba transition hover:bg-[#ffbd26] active:scale-[0.98] disabled:opacity-60">
                   <Acento className="w-5 text-jabuticaba" />
-                  {etapa < 4 ? "Continuar" : criando ? "Montando…" : `Começar ${DIAS_TESTE} dias grátis`}
+                  {etapa < 4 ? "Continuar" : criando ? "Montando…" : diasGratis ? `Começar ${diasGratis} ${diasGratis === 1 ? "dia" : "dias"} grátis` : "Criar casa e pagar"}
                 </button>
               </div>
             </form>

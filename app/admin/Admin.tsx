@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Cookie, CreditCard, LayoutDashboard, LogOut, RefreshCw, Store, UserPlus, Users, Wallet } from "lucide-react";
+import { ArrowLeft, Cookie, CreditCard, LayoutDashboard, LogOut, RefreshCw, Store, Ticket, UserPlus, Users, Wallet } from "lucide-react";
 import { Carregando } from "@/components/Carregando";
 import { Logo } from "@/components/Marca";
 import { MenuLateral } from "@/components/MenuLateral";
@@ -13,6 +13,7 @@ import { Assinaturas } from "./Assinaturas";
 import { Casas } from "./Casas";
 import { Contas } from "./Contas";
 import { CookiesAba } from "./CookiesAba";
+import { Cupons } from "./Cupons";
 import { Financas } from "./Financas";
 import { Geral } from "./Geral";
 import { Leads } from "./Leads";
@@ -22,6 +23,7 @@ const ABAS = [
   { k: "geral", nome: "Visão geral", texto: "Como está o Mesaí e o que pede atenção.", Icone: LayoutDashboard, periodo: true },
   { k: "casas", nome: "Casas", texto: "Quem está usando, quanto pede e quanto vende.", Icone: Store, periodo: true },
   { k: "assinaturas", nome: "Assinaturas", texto: "Quem paga, quem está em teste e quem atrasou.", Icone: CreditCard, periodo: false },
+  { k: "cupons", nome: "Cupons", texto: "Crie cupons de dias grátis ou de desconto.", Icone: Ticket, periodo: false },
   { k: "financas", nome: "Finanças", texto: "O que entrou e o que vai entrar pro Mesaí.", Icone: Wallet, periodo: true },
   { k: "leads", nome: "Leads", texto: "Quem deixou o contato no site.", Icone: UserPlus, periodo: true },
   { k: "cookies", nome: "Cookies", texto: "Quem aceitou e como as pessoas usam o site.", Icone: Cookie, periodo: true },
@@ -101,6 +103,7 @@ export function Admin() {
           {aba.k === "geral" && <Geral d={d} l={l} />}
           {aba.k === "casas" && <Casas d={d} />}
           {aba.k === "assinaturas" && <Assinaturas d={d} onMudou={carregar} />}
+          {aba.k === "cupons" && <Cupons />}
           {aba.k === "financas" && <Financas d={d} />}
           {aba.k === "leads" && <Leads d={l} erro={erroLeads} carregar={carregarLeads} />}
           {aba.k === "cookies" && <CookiesAba l={l} dias={dias} />}

@@ -1,20 +1,13 @@
 "use client";
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { Armchair, BellRing, Check, ChefHat, Clock, Flame, RotateCcw, Trophy, UtensilsCrossed, X } from "lucide-react";
+import { Armchair, BellRing, Check, ChefHat, Clock, Flame, Printer, RotateCcw, Trophy, UtensilsCrossed, X } from "lucide-react";
 import { Acento } from "@/components/Marca";
 import { Pagination, usePagination } from "@/components/Pagination";
-import type { ExtraLinha } from "@/lib/opcoes";
+import { gruposDaLinha, imprimirComanda, lerImpressao } from "@/lib/comanda";
 import { origemDoPedido } from "@/lib/rodizio";
 import { brl, mesasOcupadas, MOTIVOS_CANCELAMENTO, NEXT_STATUS, STATUS_LABEL, type Order, type OrderStatus, type Table } from "@/lib/types";
 import { minutesAgo } from "./tempo";
-
-/** Escolhas da linha agrupadas pra comanda: [["Proteína", "Salmão, 2× Frango"], …] */
-function gruposDaLinha(extras: ExtraLinha[] | undefined): [string, string][] {
-  const m = new Map<string, string[]>();
-  for (const e of extras ?? []) m.set(e.group, [...(m.get(e.group) ?? []), `${e.qty > 1 ? `${e.qty}× ` : ""}${e.name}`]);
-  return [...m].map(([g, ns]) => [g, ns.join(", ")]);
-}
 
 const COLUNAS: { status: OrderStatus; titulo: string; curto: string; fundo: string; marca: string; barra: string; vazio: string; Icone: typeof ChefHat }[] = [
   { status: "recebido", titulo: "Novos", curto: "Novos", fundo: "bg-[#fff3d6]", marca: "text-manga-escura", barra: "bg-manga", Icone: BellRing,
@@ -101,7 +94,7 @@ export function Pedidos({ slug, orders, tables, comRodizio, soComandas, onStatus
                     <p className="max-w-56 text-base text-tinta-2">{col.vazio}</p>
                   </div>
                 )}
-                <ListaDaColuna list={list} barra={col.barra} comRodizio={comRodizio} onStatus={onStatus} />
+                <ListaDaColuna list={list} barra={col.barra} comRodizio={comRodizio} onStatus={onStatus} onImprimir={(o) => imprimirComanda(o, lerImpressao(slug).papel)} />
               </div>
             </section>
           );
@@ -167,7 +160,7 @@ function Resumo({ icone, titulo, valor, detalhe, cor, texto = false }: { icone: 
 }
 
 /** A comanda: número da mesa grande, o tempo esperando e o que sai da cozinha. */
-function Comanda({ o, barra, comRodizio, onStatus }: { o: Order; barra: string; comRodizio: boolean; onStatus: (id: string, s: OrderStatus, reason?: string) => void }) {
+function Comanda({ o, barra, comRodizio, onStatus, onImprimir }: { o: Order; barra: string; comRodizio: boolean; onImprimir: (o: Order) => void; onStatus: (id: string, s: OrderStatus, reason?: string) => void }) {
   const origem = origemDoPedido(o.lines);
   const espera = minutosDesde(o.createdAt);
   const atrasado = o.status !== "pronto" && espera >= MIN_ATRASO;
@@ -207,6 +200,8 @@ function Comanda({ o, barra, comRodizio, onStatus }: { o: Order; barra: string; 
         </ul>
         <div className="mt-4 flex flex-wrap items-center gap-2 rounded-[14px] bg-loucca p-2 pl-3">
           <span className="preco text-lg font-bold">{origem === "rodizio" ? "Rodízio" : brl(o.totalCents)}</span>
+          <button onClick={() => onImprimir(o)} aria-label={`Imprimir a comanda da mesa ${o.tableNumber}`}
+            className="ml-auto rounded-[12px] p-2.5 text-tinta-2 transition hover:bg-white hover:text-jabuticaba active:scale-90"><Printer className="size-5" /></button>
           <Cancelar onCancelar={(motivo) => onStatus(o.id, "cancelado", motivo)} />
           {/* rodízio: sai rápido e em volume, então é um toque só (direto pra entregue) */}
           {origem === "rodizio" && o.status !== "entregue" && o.status !== "cancelado" ? (
@@ -229,13 +224,13 @@ function Comanda({ o, barra, comRodizio, onStatus }: { o: Order; barra: string; 
 }
 
 /** Comandas de uma coluna, 6 por página (no rodízio a fila cresce rápido); a mais antiga sempre na primeira página. */
-function ListaDaColuna({ list, barra, comRodizio, onStatus }: {
-  list: Order[]; barra: string; comRodizio: boolean; onStatus: (id: string, s: OrderStatus, reason?: string) => void;
+function ListaDaColuna({ list, barra, comRodizio, onStatus, onImprimir }: {
+  onImprimir: (o: Order) => void; list: Order[]; barra: string; comRodizio: boolean; onStatus: (id: string, s: OrderStatus, reason?: string) => void;
 }) {
   const pag = usePagination(list, 6);
   return (
     <>
-      {pag.items.map((o) => <Comanda comRodizio={comRodizio} key={o.id} o={o} barra={barra} onStatus={onStatus} />)}
+      {pag.items.map((o) => <Comanda comRodizio={comRodizio} key={o.id} o={o} barra={barra} onStatus={onStatus} onImprimir={onImprimir} />)}
       {pag.pages > 1 && <div className="rounded-[14px] bg-white/60 px-3 pb-3 pt-0.5"><Pagination {...pag} /></div>}
     </>
   );
@@ -246,7 +241,7 @@ function Cancelar({ onCancelar }: { onCancelar: (motivo: string) => void }) {
   const [aberto, setAberto] = useState(false);
   const [outro, setOutro] = useState("");
   return (
-    <div className="relative ml-auto">
+    <div className="relative">
       <button onClick={() => setAberto((v) => !v)} aria-expanded={aberto} aria-label="Cancelar pedido"
         className="rounded-[12px] p-2.5 text-tinta-2 transition hover:bg-white hover:text-goiabada active:scale-90">
         <X className="size-5" />

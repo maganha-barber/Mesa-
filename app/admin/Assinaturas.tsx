@@ -15,7 +15,7 @@ function prazo(c: CasaStats) {
     case "ativa": return `até ${data(s.ate)}`;
     case "vencendo": return `vence em ${plural(s.dias, "dia", "dias")} (${data(s.ate)})`;
     case "atrasada": return `venceu em ${data(s.ate)} · trava em ${plural(s.travaEm, "dia", "dias")}`;
-    case "bloqueada": return s.nuncaPagou ? `teste acabou em ${data(s.ate)}` : `venceu em ${data(s.ate)}`;
+    case "bloqueada": return s.nuncaPagou ? `sem pagar desde ${data(s.ate)}` : `venceu em ${data(s.ate)}`;
     default: return "sem data";
   }
 }
@@ -95,7 +95,7 @@ function Assinatura({ c, acoes }: { c: CasaStats; acoes: ReturnType<typeof useAc
           </div>
           <p className="mt-3 text-sm text-tinta-2">
             Dono: {c.donos.join(", ") || "—"}{c.telefone && ` · ${c.telefone}`} · já pagou {brl(c.recebidoCents)}
-            {c.cupomAte && ` · cupom de ${brl(c.cupomDescontoCents)} por mês até ${data(c.cupomAte)}`}
+            {c.cupomAte && ` · cupom ${c.cupomDescontoCents ? `de ${brl(c.cupomDescontoCents)} por mês` : "de dias grátis"} até ${data(c.cupomAte)}`}
           </p>
         </div>
       )}

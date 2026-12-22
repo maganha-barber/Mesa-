@@ -29,7 +29,7 @@ export function textoDoLembrete(etapa: Etapa, r: Pick<Restaurant, "name" | "slug
     atrasada: { assunto: "A mensalidade do Mesaí está atrasada", titulo: "Mensalidade atrasada", texto: `A assinatura do Mesaí da ${r.name} venceu em ${ate}. Pague ${valor} pelo painel: 15 dias depois do vencimento o painel e os pedidos das mesas ficam pausados até o pagamento.` },
     travada: { assunto: "O painel do Mesaí foi travado", titulo: "Painel travado", texto: `A assinatura do Mesaí da ${r.name} venceu em ${ate} e o painel foi travado. As mesas ainda veem o cardápio, mas não fazem pedidos. Pague ${valor} pelo painel pra destravar na hora.` },
     testeAcabando: { assunto: `Seu teste do Mesaí vai até ${ate}`, titulo: "O teste grátis está acabando", texto: `Os dias grátis da ${r.name} vão até ${ate}. Pra continuar, pague ${valor} pelo painel, com Pix ou cartão. Se pagar antes, não perde os dias que faltam.` },
-    testeFim: { assunto: "Seu teste do Mesaí terminou", titulo: "O teste grátis terminou", texto: `Os dias grátis da ${r.name} terminaram em ${ate}. O cardápio, as mesas e o histórico estão guardados. Pague ${valor} pelo painel pra continuar de onde parou.` },
+    testeFim: { assunto: "Falta a assinatura do Mesaí", titulo: "Falta só a assinatura", texto: `O painel da ${r.name} está esperando a assinatura. O cardápio, as mesas e o histórico estão guardados. Pague ${valor} pelo painel, com Pix ou cartão, e ele abre na hora.` },
   }[etapa];
   const link = `${SITE}/painel/${encodeURIComponent(r.slug)}`;
   const html = moldeEmail({
