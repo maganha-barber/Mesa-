@@ -140,7 +140,7 @@ export default function Termos() {
           "Não existe taxa por pedido, por mesa a mais dentro do limite do plano, nem porcentagem sobre as vendas.",
           "Os preços estão em reais e já incluem os tributos do serviço. O Mesaí emite a nota fiscal da assinatura.",
           "A cobrança é feita por uma empresa de pagamento parceira, por Pix ou cartão de crédito, conforme a escolha feita no cadastro.",
-          "No cartão, a mensalidade é cobrada automaticamente a cada período, até o cancelamento. No Pix, a cobrança é enviada antes do vencimento, por e-mail e WhatsApp.",
+          "Nada é cobrado sozinho, nem no cartão: a cada período, o responsável paga a mensalidade pelo painel, com Pix ou cartão. O painel avisa antes do vencimento.",
           "O Mesaí não recebe nem guarda o número do cartão: ele fica com a empresa de pagamento.",
           "Não existe teste grátis sem cupom: o painel e os pedidos das mesas abrem depois do primeiro pagamento. Com cupom de dias grátis, eles abrem na hora; quando os dias acabam nada é cobrado sozinho e, sem pagamento, o painel e os pedidos ficam pausados e os dados continuam guardados. Casas criadas antes desta versão dos termos mantêm o teste de 14 dias prometido no cadastro.",
           "A primeira cobrança acontece no primeiro pagamento, e o período pago começa nesse dia ou, se ainda houver dias grátis, quando eles terminarem. As seguintes, na mesma data dos meses seguintes (ou dos anos seguintes, no anual).",

@@ -16,5 +16,5 @@ export const EMPRESA = {
 };
 
 /** Muda sempre que o texto mudar de verdade: quem aceitou fica registrado com a versão. */
-export const VERSAO_TERMOS = "2026-12-22.6";
+export const VERSAO_TERMOS = "2026-12-22.7";
 export const VIGENCIA = "22 de dezembro de 2026";
