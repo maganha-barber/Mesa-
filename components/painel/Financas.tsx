@@ -53,7 +53,7 @@ function baixarCsv(pedidos: Order[], periodo: Periodo) {
   URL.revokeObjectURL(url);
 }
 
-export function Financas({ slug, irPara }: { slug: string; irPara?: (aba: "mesas" | "cardapio") => void }) {
+export function Financas({ slug, irPara }: { slug: string; irPara?: (aba: "qr" | "cardapio") => void }) {
   const [periodo, setPeriodo] = useState<Periodo>("7");
   const [dados, setDados] = useState<Dados | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -80,7 +80,6 @@ export function Financas({ slug, irPara }: { slug: string; irPara?: (aba: "mesas
   return (
     <div className={carregando && dados ? "opacity-70 transition" : "transition"}>
       <div className="flex flex-wrap items-center gap-3">
-        <h2 className="mr-auto flex items-center gap-2 font-display text-3xl font-extrabold tracking-[-0.02em]"><Acento className="w-7 text-manga-escura" /> Finanças</h2>
         <div role="radiogroup" aria-label="Período" className="inline-flex rounded-[14px] bg-loucca-2 p-1">
           {PERIODOS.map((p) => (
             <button key={p} role="radio" aria-checked={periodo === p} onClick={() => setPeriodo(p)}
@@ -237,10 +236,10 @@ export function Financas({ slug, irPara }: { slug: string; irPara?: (aba: "mesas
 const semNada = (d: Dados) => !d.atual.pedidos && !d.anterior.pedidos && !d.atual.cancelados && !d.anterior.cancelados && !d.atual.naoPagos && !d.anterior.naoPagos;
 
 /** Casa sem venda no período: em vez de uma tela de zeros, o que fazer pra primeira venda chegar. */
-function PrimeiraVenda({ periodo, irPara, ver90 }: { periodo: Periodo; irPara?: (aba: "mesas" | "cardapio") => void; ver90: () => void }) {
+function PrimeiraVenda({ periodo, irPara, ver90 }: { periodo: Periodo; irPara?: (aba: "qr" | "cardapio") => void; ver90: () => void }) {
   const passos = [
     { icone: <UtensilsCrossed className="size-6" />, titulo: "Monte o cardápio", texto: "Pratos com foto, preço e opções. É o que a mesa vai ver.", aba: "cardapio" as const },
-    { icone: <QrCode className="size-6" />, titulo: "Coloque o QR nas mesas", texto: "Imprima os QR codes ou abra a mesa no tablet.", aba: "mesas" as const },
+    { icone: <QrCode className="size-6" />, titulo: "Coloque o QR nas mesas", texto: "Imprima os QR codes ou abra a mesa no tablet.", aba: "qr" as const },
   ];
   return (
     <section className="mt-5 grid gap-3 lg:grid-cols-[1.3fr_1fr]">

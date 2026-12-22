@@ -5,7 +5,7 @@ Formato: horizontal 1920×1080, uns 2 min e meio. Telas de verdade do mesaí.com
 | # | Fala (parágrafo da narração) | O que aparece |
 |---|---|---|
 | 1 | "Oi! Neste vídeo…" | Logo Mesaí, iPad na mesa com o cardápio, tablet na cozinha com o painel |
-| 2 | "Primeiro, entre no painel…" | Painel → aba Mesas → plaquinha da mesa → toque em "Abrir" → cardápio abre |
+| 2 | "Primeiro, entre no painel…" | Painel → QR e tablet → plaquinha da mesa → toque em "Abrir" → cardápio abre |
 | 3 | "Agora vamos colocar…" | Transição pro iPad |
 | 4 | "No iPad, o cardápio abre no Safari…" | Safari com mesaí.com, toque no compartilhar, "Adicionar à Tela de Início", ícone "Cardápio" na tela inicial, abre em tela cheia |
 | 5 | "Falta travar…" | Ajustes → Acessibilidade → Acesso Guiado → ligar + código |

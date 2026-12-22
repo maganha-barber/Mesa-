@@ -1,11 +1,13 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Cookie, CreditCard, LayoutDashboard, LogOut, RefreshCw, Store, UserPlus, Users, Wallet } from "lucide-react";
 import { Carregando } from "@/components/Carregando";
 import { Logo } from "@/components/Marca";
+import { MenuLateral } from "@/components/MenuLateral";
 import { api } from "@/lib/client";
+import { useSecao } from "@/lib/useSecao";
 import { supabaseBrowser, supabaseLigado } from "@/lib/supabaseBrowser";
 import { Assinaturas } from "./Assinaturas";
 import { Casas } from "./Casas";
@@ -27,13 +29,12 @@ const ABAS = [
 ] as const;
 type Aba = (typeof ABAS)[number]["k"];
 
-// a seção fica no endereço (#financas): recarregar e voltar funcionam
-const ouvirHash = (f: () => void) => { window.addEventListener("hashchange", f); return () => window.removeEventListener("hashchange", f); };
+const CHAVES = ABAS.map((a) => a.k);
 
 export function Admin() {
   const router = useRouter();
-  const hash = useSyncExternalStore(ouvirHash, () => window.location.hash.slice(1), () => "");
-  const aba = ABAS.find((a) => a.k === hash) ?? ABAS[0];
+  const [chave, ir] = useSecao(CHAVES);
+  const aba = ABAS.find((a) => a.k === chave) ?? ABAS[0];
   const [dias, setDias] = useState(30);
   const [d, setD] = useState<DadosAdmin | null>(null);
   const [l, setL] = useState<DadosLeads | null>(null);
@@ -54,13 +55,7 @@ export function Admin() {
   }, [dias, carregarLeads]);
   useEffect(() => { void Promise.resolve().then(carregar); }, [carregar]);
   useEffect(() => { if (erro?.status === 401) router.replace("/entrar?volta=/admin"); }, [erro, router]);
-  const pronto = !!d;
-  useEffect(() => {
-    window.scrollTo(0, 0);
-    // no celular o menu rola pro lado: deixa a seção aberta à vista
-    const item = document.querySelector<HTMLElement>('nav a[aria-current="page"]');
-    item?.parentElement?.scrollTo({ left: item.offsetLeft - 60 });
-  }, [aba.k, pronto]);
+  useEffect(() => { window.scrollTo({ top: 0, behavior: "instant" }); }, [aba.k]);
 
   async function sair() {
     if (supabaseLigado) await supabaseBrowser().auth.signOut();
@@ -79,32 +74,11 @@ export function Admin() {
     leads: l?.leads.filter((x) => x.status === "novo").length ?? 0,
     assinaturas: d.casas.filter((c) => !c.isDemo && ["atrasada", "travada"].includes(grupoDa(c))).length,
   };
-  const acao = "flex items-center gap-2.5 rounded-[12px] px-3.5 py-2.5 font-semibold text-white/85 transition hover:bg-jabuticaba-2 hover:text-white";
   return (
     <div className="flex min-h-svh flex-1 flex-col bg-loucca lg:flex-row">
-      <aside className="flex flex-col bg-jabuticaba text-white max-lg:sticky max-lg:top-0 max-lg:z-30 lg:sticky lg:top-0 lg:h-svh lg:w-60 lg:shrink-0 lg:overflow-y-auto">
-        <div className="flex items-center gap-3 px-5 pt-3.5 lg:pb-4 lg:pt-6">
-          <Logo className="text-[1.9rem]" /><span className="font-display text-lg font-bold">Admin</span>
-          <span className="ml-auto flex lg:hidden">
-            <Link href="/painel" aria-label="Voltar pro painel" className="rounded-[10px] p-2.5"><ArrowLeft className="size-5" /></Link>
-            <button onClick={sair} aria-label="Sair" className="rounded-[10px] p-2.5"><LogOut className="size-5" /></button>
-          </span>
-        </div>
-        <nav aria-label="Seções do admin" className="no-scrollbar flex gap-1 overflow-x-auto px-3 py-2.5 lg:flex-col lg:overflow-visible">
-          {ABAS.map(({ k, nome, Icone }) => (
-            <a key={k} href={`#${k}`} aria-current={aba.k === k ? "page" : undefined}
-              className={`flex shrink-0 items-center gap-2.5 rounded-[12px] px-3.5 py-2.5 font-semibold transition ${aba.k === k ? "bg-white text-jabuticaba" : "text-white/85 hover:bg-jabuticaba-2 hover:text-white"}`}>
-              <Icone className="size-[1.1rem]" /> {nome}
-              {!!pendencias[k] && <span className="preco ml-auto min-w-6 rounded-[7px] bg-manga px-1.5 text-center text-sm font-bold text-jabuticaba">{pendencias[k]}</span>}
-            </a>
-          ))}
-        </nav>
-        <div className="mt-auto space-y-1 px-3 pb-5 max-lg:hidden">
-          <p className="truncate px-3.5 pb-2 text-sm text-white/60" title={d.email}>{d.email}</p>
-          <Link href="/painel" className={acao}><ArrowLeft className="size-[1.1rem]" /> Voltar pro painel</Link>
-          <button onClick={sair} className={`${acao} w-full`}><LogOut className="size-[1.1rem]" /> Sair</button>
-        </div>
-      </aside>
+      <MenuLateral titulo="Admin" inicio="/" ativo={aba.k} onIr={ir} email={d.email}
+        grupos={[{ itens: ABAS.map(({ k, nome, Icone }) => ({ k, nome, Icone, n: pendencias[k] })) }]}
+        acoes={[{ nome: "Voltar pro painel", Icone: ArrowLeft, href: "/painel" }, { nome: "Sair", Icone: LogOut, onClick: sair }]} />
 
       <main className="min-w-0 flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
         <div className="mx-auto max-w-6xl">

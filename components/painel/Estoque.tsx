@@ -64,16 +64,6 @@ export function Estoque({ data, slug, refresh }: { data: PanelView; slug: string
 
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="flex items-center gap-2 font-display text-3xl font-extrabold tracking-[-0.02em]"><Acento className="w-7 text-manga" /> Estoque</h1>
-          <p className="mt-1 max-w-2xl text-lg text-tinta-2">
-            Quando a cozinha marca um pedido como <b className="text-jabuticaba">Pronto</b>, a receita de cada prato sai daqui sozinha.
-            Se um ingrediente não dá mais uma porção, o prato some das mesas até você repor.
-          </p>
-        </div>
-      </div>
-
       <div className="mb-5 grid grid-cols-3 gap-2">
         <Resumo icone={<Package className="size-5" />} titulo="Ingredientes" valor={ings.length} detalhe={`${data.items.length - semReceita.length} de ${data.items.length} pratos com receita`} />
         <Resumo icone={<AlertTriangle className="size-5" />} titulo="Acabando ou acabou" curto="Acabando" valor={acabando.length} alerta={acabando.length > 0}
