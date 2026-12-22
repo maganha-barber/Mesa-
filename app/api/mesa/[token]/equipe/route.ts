@@ -19,7 +19,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
 
     const pin = String(body.pin ?? "").trim().slice(0, 12);
     const { table, restaurant, ok, bloqueadoAte, erros } = await staffByPin(token, pin);
-    if (!restaurant.hasStaffPin) throw new ApiError("A casa ainda não criou a senha dos garçons. No painel: Mesas e QR → Senha do tablet.", 409);
+    if (!restaurant.hasStaffPin) throw new ApiError("A casa ainda não criou a senha dos garçons. No painel: QR e tablet → Senha do tablet.", 409);
     // trava guardada no banco: vale mesmo se cada tentativa cair num servidor diferente
     if (bloqueadoAte > Date.now()) throw new ApiError("Muitas tentativas. Espere alguns minutos.", 429);
     if (!restaurant.isDemo) await anotarPin(restaurant.id, ok, erros);

@@ -128,7 +128,7 @@ export function CartaoAssinatura({ slug, restaurant }: { slug: string; restauran
     <section className="mb-6 rounded-[20px] bg-white p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h2 className="font-display text-2xl font-extrabold tracking-[-0.02em]">Assinatura</h2>
+          <h2 className="font-display text-2xl font-extrabold tracking-[-0.02em]">Plano {restaurant.plan === "salao" ? "Salão" : "Mesa"}, {restaurant.billing}</h2>
           <p className="mt-1 text-lg">
             {s.tipo === "pendente" ? "Ainda não ativada." : s.tipo === "teste" ? `Teste grátis até ${data(s.ate)}.` : s.tipo === "bloqueada" && s.nuncaPagou ? `O teste grátis terminou em ${data(s.ate)}.` : s.tipo === "bloqueada" || s.tipo === "atrasada" ? `Venceu em ${data(s.ate)}.` : `Paga até ${data(s.ate)}.`}
             {" "}Próxima: <b>{brl(prox.amountCents)}</b> {prox.months === 12 ? "por 12 meses" : "por 1 mês"}{prox.comDesconto ? " com desconto" : ""}.
