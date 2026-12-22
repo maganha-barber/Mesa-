@@ -1,12 +1,15 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { prepararTeste } from "./teste";
 
-export async function api<T>(url: string, body?: unknown): Promise<T> {
+export async function api<T>(url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  prepararTeste(url);
   const res = await fetch(url, {
     method: body === undefined ? "GET" : "POST",
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: "no-store",
+    signal,
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(data.error ?? "Falha na conexão"), { status: res.status });
@@ -15,6 +18,7 @@ export async function api<T>(url: string, body?: unknown): Promise<T> {
 
 /** Busca e repete a cada `ms` (pausa com a aba escondida, volta na hora ao reaparecer). */
 export function usePolling<T>(url: string, ms = 3000) {
+  const ultimo = useRef({ texto: "", em: 0 });
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<number | null>(null);
@@ -23,14 +27,21 @@ export function usePolling<T>(url: string, ms = 3000) {
   const refresh = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
+    // Wi-Fi que cai no meio deixa a busca pendurada pra sempre: em 20 s desiste e a próxima tenta de novo
+    const corte = new AbortController();
+    const relogio = setTimeout(() => corte.abort(), 20_000);
     try {
-      setData(await api<T>(url));
+      const novo = await api<T>(url, undefined, corte.signal);
+      // nada mudou: não redesenha a tela inteira a cada 3 segundos. De 20 em 20 s redesenha, pros "há 5 min" andarem.
+      const texto = JSON.stringify(novo), em = Date.now();
+      if (texto !== ultimo.current.texto || em - ultimo.current.em > 20_000) { ultimo.current = { texto, em }; setData(novo); }
       setError(null);
       setStatus(null);
     } catch (e) {
-      setError((e as Error).message);
+      setError(corte.signal.aborted ? "Sem conexão. Tentando de novo." : (e as Error).message);
       setStatus((e as { status?: number }).status ?? null);
     } finally {
+      clearTimeout(relogio);
       busy.current = false;
     }
   }, [url]);

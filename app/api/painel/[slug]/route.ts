@@ -1,16 +1,16 @@
 import { lerTema } from "@/lib/tema";
 import { requirePanelAccess, requirePanelAtivo } from "@/lib/auth";
-import { handle } from "@/lib/http";
-import { validCategoryName, validCouvert, validItemInput, validInfoCasa, validPessoas, validRodizio, validServiceFee, validPin } from "@/lib/regras";
+import { corpo, handle } from "@/lib/http";
+import { validCategoryName, validCouvert, validImportacao, validItemInput, validInfoCasa, validPessoas, validRodizio, validServiceFee, validPin } from "@/lib/regras";
 import {
-  ApiError, createCategory, createItem, deleteCategory, deleteItem, getPanelView, moveCategory, renameCategory,
+  ApiError, createCategory, createItem, importarCardapio, deleteCategory, deleteItem, getPanelView, moveCategory, renameCategory,
   resolveCall, setItemAvailable, setOrderStatus, setServiceFee, updateItem,
   closeTable, moveTable, setStaffPin, setCouvert, setTablePeople, setTema, setRodizio, setInfoCasa,
   salvarIngrediente, apagarIngrediente, mexerEstoque, salvarReceita,
 } from "@/lib/store";
 import { validDelta, validIngrediente, validReceita } from "@/lib/estoque-regras";
 
-const EDITA_CASA = new Set(["categoryCreate", "categoryRename", "categoryDelete", "categoryMove", "itemCreate", "itemUpdate", "itemDelete", "serviceFee", "staffPin", "couvert", "tema", "rodizio", "casaInfo", "ingredienteSalvar", "ingredienteApagar", "receita"]);
+const EDITA_CASA = new Set(["categoryCreate", "categoryRename", "categoryDelete", "categoryMove", "itemCreate", "cardapioImportar", "itemUpdate", "itemDelete", "serviceFee", "staffPin", "couvert", "tema", "rodizio", "casaInfo", "ingredienteSalvar", "ingredienteApagar", "receita"]);
 
 type Ctx = { params: Promise<{ slug: string }> };
 
@@ -35,7 +35,7 @@ export async function POST(req: Request, { params }: Ctx) {
   const { slug } = await params;
   return handle(async () => {
     const acesso = await requirePanelAtivo(slug);
-    const body = await req.json().catch(() => ({}));
+    const body = await corpo(req);
     // O exemplo é aberto pra qualquer um testar pedidos, mas o cardápio e a taxa dele não mudam.
     if (acesso.isDemo && EDITA_CASA.has(String(body.action))) throw new ApiError("No restaurante de exemplo o cardápio não muda. Crie a sua casa pra editar.", 403);
     switch (body.action) {
@@ -53,6 +53,8 @@ export async function POST(req: Request, { params }: Ctx) {
         return deleteCategory(slug, id(body.id));
       case "categoryMove":
         return moveCategory(slug, id(body.id), body.dir === -1 ? -1 : 1);
+      case "cardapioImportar":
+        return importarCardapio(slug, validImportacao(body.itens));
       case "itemCreate":
         return createItem(slug, validItemInput(body.item ?? {}));
       case "itemUpdate":

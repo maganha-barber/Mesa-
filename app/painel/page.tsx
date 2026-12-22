@@ -182,15 +182,15 @@ export default function MinhasCasas() {
           <div className={`grid items-start gap-10 lg:grid-cols-[1.05fr_1fr] lg:gap-16 ${casas.restaurants.length > 0 ? "mt-16" : ""}`}>
             <form onSubmit={avancar} className="rounded-[24px] bg-white p-6 text-jabuticaba sm:p-8">
               {/* As etapas: dá pra voltar em qualquer uma já feita */}
-              <ol className="flex gap-1.5" aria-label="Etapas">
+              <ol className="flex gap-1 min-[420px]:gap-1.5" aria-label="Etapas">
                 {ETAPAS.map((nomeEtapa, k) => {
                   const n = k + 1, feita = n < etapa, atual = n === etapa;
                   return (
-                    <li key={nomeEtapa} className="min-w-0 flex-1">
+                    <li key={nomeEtapa} className="min-w-0 flex-auto min-[420px]:flex-1">
                       <button type="button" disabled={!feita} onClick={() => setEtapa(n)} aria-current={atual ? "step" : undefined}
                         className="w-full text-left disabled:cursor-default">
                         <span className={`block h-1.5 rounded-full ${atual ? "bg-manga" : feita ? "bg-jabuticaba" : "bg-loucca-2"}`} />
-                        <span className={`mt-1.5 block truncate text-sm ${atual ? "font-bold" : feita ? "font-semibold text-jabuticaba underline-offset-2 hover:underline" : "text-tinta-2"}`}>{nomeEtapa}</span>
+                        <span className={`mt-1.5 block truncate text-xs min-[420px]:text-sm ${atual ? "font-bold" : feita ? "font-semibold text-jabuticaba underline-offset-2 hover:underline" : "text-tinta-2"}`}>{nomeEtapa}</span>
                       </button>
                     </li>
                   );

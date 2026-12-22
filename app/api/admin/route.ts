@@ -1,6 +1,6 @@
 import { emailsAdmin, requireAdmin } from "@/lib/admin";
 import { calcularAdmin } from "@/lib/adminStats";
-import { handle } from "@/lib/http";
+import { corpo, handle } from "@/lib/http";
 import { linkDePagamento } from "@/lib/cobranca";
 import { ApiError, dadosDoAdmin, excluirConta, getPanelView, liberarCasa, tirarCupom } from "@/lib/store";
 
@@ -19,7 +19,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   return handle(async () => {
     await requireAdmin();
-    const body = await req.json().catch(() => ({}));
+    const body = await corpo(req);
     if (body.action === "linkTeste") {
       const slug = String(body.slug ?? "");
       if (!/^[a-z0-9-]{2,40}$/.test(slug)) throw new ApiError("Casa não encontrada", 404);

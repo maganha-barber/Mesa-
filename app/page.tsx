@@ -11,6 +11,8 @@ import { PLANOS, reais } from "@/lib/planos";
 import { ArrowUpRight, BellRing, ChefHat, Smartphone } from "lucide-react";
 import { Botao } from "@/components/landing/Botao";
 import { Precos } from "@/components/landing/Precos";
+import { CupomInstagram, INSTAGRAM } from "@/components/landing/CupomInstagram";
+import { QrTeste } from "@/components/landing/QrTeste";
 import { Contato } from "@/components/landing/Contato";
 import { PreferenciasCookies } from "@/components/Cookies";
 import { AcentoReticula, Cruzes, Grao, Manchas } from "@/components/landing/Decor";
@@ -154,7 +156,7 @@ export default async function Home() {
               <div className="relative flex aspect-[4/5] items-center justify-center bg-manga p-8">
                 <div className="w-[78%] rotate-[-3deg] rounded-[18px] bg-white p-6 text-center text-jabuticaba shadow-[0_24px_50px_-24px_rgba(58,18,48,0.6)] transition duration-500 hover:rotate-0">
                   <Logo className="text-2xl" />
-                  <div className="mx-auto mt-4 w-[78%] [&>svg]:h-auto [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: qr }} />
+                  <QrTeste inicial={qr} className="mx-auto mt-4 w-[78%] [&>svg]:h-auto [&>svg]:w-full" />
                   <div className="mt-4 font-display text-3xl font-extrabold">Mesa 7</div>
                   <div className="mt-1 text-sm">Aponte a câmera e peça daí mesmo</div>
                 </div>
@@ -286,6 +288,8 @@ export default async function Home() {
       {/* Preço: dois planos, mensal ou anual */}
       <Precos />
 
+      <CupomInstagram />
+
       <Contato />
 
       <footer className="relative isolate overflow-hidden px-5 pb-8 pt-28 md:px-8">
@@ -299,7 +303,8 @@ export default async function Home() {
           <Logo className="mt-20 text-[clamp(4.5rem,24vw,21rem)]" />
           <div className="mt-8 grid gap-4 text-base md:grid-cols-[1fr_auto_1fr] md:items-center">
             <span className="text-white/80">Cardápio e pedido direto da mesa</span>
-            <span className="flex gap-6 font-semibold">
+            <span className="flex flex-wrap gap-x-6 gap-y-2 font-semibold">
+              <a href={INSTAGRAM} target="_blank" rel="noopener" className="link-linha hover:text-manga">Instagram</a>
               <a href="#ao-vivo" className="link-linha hover:text-manga">Testar</a>
               <a href="#preco" className="link-linha hover:text-manga">Preço</a>
               <a href="/entrar" className="link-linha hover:text-manga">Entrar</a>

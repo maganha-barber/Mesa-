@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
+import { linkDaMesa } from "@/lib/teste";
 import { ExternalLink, Lock, Play, Printer } from "lucide-react";
 import { Logo } from "@/components/Marca";
 import { Pagination, usePagination } from "@/components/Pagination";
@@ -42,7 +43,7 @@ export function QrTablet({ restaurant, tables, act }: { restaurant: Restaurant; 
 /** A plaquinha de mesa: o que vai impresso. */
 function Plaquinha({ restaurant, table }: { restaurant: Restaurant; table: Table }) {
   const [src, setSrc] = useState("");
-  const link = typeof window === "undefined" ? "" : `${window.location.origin}/m/${table.token}`;
+  const link = typeof window === "undefined" ? "" : linkDaMesa(table.token);
   useEffect(() => {
     if (link) QRCode.toDataURL(link, { margin: 1, width: 360, color: { dark: "#3a1230", light: "#ffffff" } }).then(setSrc);
   }, [link]);

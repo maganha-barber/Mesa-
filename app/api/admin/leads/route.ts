@@ -1,6 +1,6 @@
 import { requireAdmin } from "@/lib/admin";
 import { ApiError } from "@/lib/erros";
-import { handle } from "@/lib/http";
+import { corpo, handle } from "@/lib/http";
 import { diaBR, STATUS_LEAD } from "@/lib/leads";
 import { apagarLead, contagens, listarLeads, mudarLead } from "@/lib/store";
 
@@ -17,7 +17,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   return handle(async () => {
     await requireAdmin();
-    const b = await req.json().catch(() => ({}));
+    const b = await corpo(req);
     const id = String(b.id ?? "");
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ApiError("Lead não encontrado", 404);
     if (b.action === "apagar") return apagarLead(id);

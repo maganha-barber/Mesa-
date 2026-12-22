@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Eye, ImagePlus, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, ImagePlus, Pencil, Plus, ScanLine, Search, Trash2 } from "lucide-react";
 import { FotoPrato } from "@/components/FotoPrato";
 import { Sheet } from "@/components/Sheet";
 import { Pagination, usePagination } from "@/components/Pagination";
@@ -9,6 +9,8 @@ import { api } from "@/lib/client";
 import { brl, type Category, type MenuItem, type PanelView } from "@/lib/types";
 import { precoInicial, SEM_OPCOES, temOpcoes, type GrupoOpcoes, type OpcoesPrato } from "@/lib/opcoes";
 import { Bloco, OpcoesEditor } from "./OpcoesEditor";
+import { centavos } from "@/lib/lerCardapio";
+import { EscanearCardapio } from "./EscanearCardapio";
 import { noCardapio, type Cardapio } from "@/lib/rodizio";
 
 /** Nome vazio, grupo sem opção: avisa antes de mandar pro servidor. */
@@ -25,13 +27,6 @@ function conferirOpcoes(o: OpcoesPrato): string | null {
 
 type Rascunho = { id?: string; categoryId: string; name: string; description: string; preco: string; photo: string; opcoes: OpcoesPrato };
 
-/** "62,90" ou "62.90" ou "62" → 6290. Vazio ou lixo → NaN. */
-function centavos(txt: string) {
-  const limpo = txt.replace(/[^\d,.]/g, "");
-  if (!limpo) return NaN;
-  const norm = limpo.includes(",") ? limpo.replace(/\./g, "").replace(",", ".") : limpo;
-  return Math.round(Number(norm) * 100);
-}
 const precoTexto = (c: number) => (c / 100).toFixed(2).replace(".", ",");
 
 /** Comprime no navegador: lado maior até 1400px, WebP. Foto de celular de 5 MB vira ~200 KB. */
@@ -55,6 +50,8 @@ export function CardapioEditor({ data, slug, refresh, onToggle }: {
   const [busca, setBusca] = useState("");
   const [editando, setEditando] = useState<Rascunho | null>(null);
   const [categoriasAbertas, setCategoriasAbertas] = useState(false);
+  const [escaneando, setEscaneando] = useState(false);
+  const [feito, setFeito] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   // os dois cardápios: o que a mesa vê à la carte e o que vê no rodízio
   const [qual, setQual] = useState<"tudo" | Cardapio>("tudo");
@@ -91,6 +88,9 @@ export function CardapioEditor({ data, slug, refresh, onToggle }: {
       )}
       {erro && <p role="alert" className="mb-5 rounded-[12px] bg-goiabada px-4 py-3 text-base font-semibold text-white">{erro}</p>}
 
+      {feito && <p role="status" className="mb-5 rounded-[12px] bg-[#d5efdf] px-4 py-3 text-base font-semibold text-[#14532d]">{feito}</p>}
+      {escaneando && <EscanearCardapio data={data} slug={slug} onClose={() => setEscaneando(false)} onPronto={(m) => { setEscaneando(false); setFeito(m); setCat("todas"); setBusca(""); refresh(); }} />}
+
       {/* Barra: busca, categorias e prato novo */}
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <label className="flex min-w-0 flex-1 basis-60 items-center gap-2 rounded-[12px] bg-white px-4 py-3 focus-within:ring-2 focus-within:ring-jabuticaba">
@@ -101,6 +101,10 @@ export function CardapioEditor({ data, slug, refresh, onToggle }: {
         <button onClick={() => setCategoriasAbertas(true)} disabled={demo}
           className="rounded-[12px] bg-white px-4 py-3 font-display text-base font-bold transition hover:bg-loucca-2 active:scale-95 disabled:opacity-40">
           Categorias
+        </button>
+        <button onClick={() => { setFeito(null); setEscaneando(true); }} disabled={demo}
+          className="flex items-center gap-2 rounded-[12px] bg-white px-4 py-3 font-display text-base font-bold transition hover:bg-loucca-2 active:scale-95 disabled:opacity-40">
+          <ScanLine className="size-5" /> Escanear cardápio
         </button>
         <button onClick={novo} disabled={demo || data.categories.length === 0}
           className="flex items-center gap-2 rounded-[12px] bg-manga px-5 py-3 font-display text-base font-bold text-jabuticaba transition hover:bg-[#ffbd26] active:scale-95 disabled:opacity-40">
@@ -137,13 +141,18 @@ export function CardapioEditor({ data, slug, refresh, onToggle }: {
           <Acento className="w-12 text-manga" />
           <h2 className="font-display text-3xl font-extrabold tracking-[-0.02em]">O cardápio está vazio</h2>
           <p className="max-w-lg text-lg text-tinta-2">
-            Crie o primeiro prato com nome, preço e foto. Ele aparece na hora nos tablets e no QR das mesas.
-            {data.categories.length === 0 && " Antes, crie uma categoria (Entradas, Pratos, Bebidas…)."}
+            Tem o cardápio no papel? Tire uma foto e o Mesaí cadastra os pratos e os preços pra você conferir. Ou crie um por um.
           </p>
-          <button onClick={data.categories.length ? novo : () => setCategoriasAbertas(true)}
-            className="flex items-center gap-2 rounded-[12px] bg-manga px-5 py-3.5 font-display text-lg font-bold text-jabuticaba transition hover:bg-[#ffbd26] active:scale-95">
-            <Plus className="size-5" strokeWidth={3} /> {data.categories.length ? "Criar o primeiro prato" : "Criar categoria"}
-          </button>
+          <div className="flex flex-wrap gap-3">
+            <button onClick={() => { setFeito(null); setEscaneando(true); }} disabled={demo}
+              className="flex items-center gap-2 rounded-[12px] bg-manga px-5 py-3.5 font-display text-lg font-bold text-jabuticaba transition hover:bg-[#ffbd26] active:scale-95">
+              <ScanLine className="size-5" /> Escanear cardápio
+            </button>
+            <button onClick={data.categories.length ? novo : () => setCategoriasAbertas(true)}
+              className="flex items-center gap-2 rounded-[12px] bg-loucca-2 px-5 py-3.5 font-display text-lg font-bold transition hover:bg-loucca-3 active:scale-95">
+              <Plus className="size-5" strokeWidth={3} /> {data.categories.length ? "Criar prato" : "Criar categoria"}
+            </button>
+          </div>
         </div>
       ) : list.length === 0 ? (
         <p className="rounded-[16px] bg-white p-6 text-lg text-tinta-2">Nenhum prato com esse filtro.</p>

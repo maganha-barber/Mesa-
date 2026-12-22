@@ -1,13 +1,15 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash } from "node:crypto";
 import type { InfoCasa } from "./regras";
 import { ApiError } from "./erros";
 import { lerOpcoes, SEM_OPCOES } from "./opcoes";
 import { OPCOES_DEMO } from "./opcoes-demo";
-import { lerNsuMesas, limiteDeMesas, novoPagoAte, NSU_SUBIDA, planoDaCobranca, type Cobranca, baseDoPeriodo, cupomNaCasa, testeDaCasa, travada } from "./assinatura";
+import { limiteDeMesas, maisDias, mesaForaDoPlano, novoPagoAte, type Libera, type Cobranca, baseDoPeriodo, cupomNaCasa, testeDaCasa, travada } from "./assinatura";
 import { CUPOM_JA_USADO, chaveNome } from "./cupomUso";
 import type { AdminDados } from "./adminStats";
 import { PLANOS, type Cupom, type Periodo, type PlanoId } from "./planos";
-import { type DadosCobranca, hashPin, PIN_DEMO, pinConfere, slugify, tableToken, validateOrderLines, type ItemInput, type RawLine } from "./regras";
+import { type DadosCobranca, hashPin, PIN_DEMO, pinConfere, planejarImportacao, slugify, tableToken, validateOrderLines, type ItemInput, type PratoImportado, type RawLine } from "./regras";
 import type {
   Call, CallType, Category, MenuItem, MyRestaurant, Order, OrderStatus,
   PanelView, Restaurant, Table, TableView,
@@ -25,7 +27,7 @@ import { diaBR, type ContagemDia, type Evento, type Lead, type LeadInput, type S
  * Mesma interface da versão Supabase (store-supabase.ts). Usada quando não há chave do Supabase.
  * Reinicia quando o servidor reinicia.
  */
-interface Db {
+export interface Db {
   restaurants: Restaurant[];
   tables: Table[];
   categories: Category[];
@@ -38,7 +40,7 @@ interface Db {
 }
 
 /** Ingredientes e receitas da casa de exemplo. */
-function estoqueDemo(restaurantId: string, items: MenuItem[]): Ingrediente[] {
+function estoqueDemo(restaurantId: string, items: MenuItem[], uid: () => string = () => crypto.randomUUID()): Ingrediente[] {
   const ings: Ingrediente[] = ESTOQUE_DEMO.map((i) => ({ id: uid(), restaurantId, ...i }));
   const porNome = new Map(ings.map((i) => [i.name, i.id]));
   for (const it of items) {
@@ -50,7 +52,13 @@ function estoqueDemo(restaurantId: string, items: MenuItem[]): Ingrediente[] {
 
 const uid = () => crypto.randomUUID();
 
+/** Na casa de exemplo os ids são sempre os mesmos, em qualquer servidor: o prato que a tela mostrou é o que o pedido acha depois. */
+let fixo = 0;
+const uidFixo = () => createHash("sha256").update(`mesai-demo:${fixo++}`).digest("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/, "$1-$2-$3-$4-$5");
+
 function seed(): Db {
+  fixo = 0;
+  const uid = uidFixo;
   const r: Restaurant = { id: uid(), slug: "demo", name: "Cantina da Praça", tagline: "Massa fresca e chope gelado",
     coverPhoto: "/fotos/lasanha-bolonhesa.jpg", address: "Praça da Matriz, 41", hours: "Ter a dom · 11h30 às 23h", isDemo: true, serviceFeePct: 10, plan: "salao", billing: "mensal", hasStaffPin: false, couvertCents: 1500, couvertOn: false, tema: null, rodizio: RODIZIO_DEMO };
   const tables: Table[] = Array.from({ length: 8 }, (_, i) => ({
@@ -93,12 +101,21 @@ function seed(): Db {
     pins: {},
     ingredientes: [],
   };
-  banco.ingredientes = estoqueDemo(r.id, banco.items);
+  banco.ingredientes = estoqueDemo(r.id, banco.items, uid);
   return banco;
 }
 
 const g = globalThis as unknown as { __mesaiDb?: Db };
-const db = (g.__mesaiDb ??= seed());
+const geral = (g.__mesaiDb ??= seed());
+const contexto = new AsyncLocalStorage<Db>();
+/** O banco do pedido de agora: o geral, ou o do teste de um visitante (lib/testeServer.ts). */
+const db = new Proxy(geral, {
+  get: (_, k) => Reflect.get(contexto.getStore() ?? geral, k),
+  set: (_, k, v) => Reflect.set(contexto.getStore() ?? geral, k, v),
+});
+export const bancoDeTeste = seed;
+export const comBanco = <T>(banco: Db, fn: () => Promise<T>) => contexto.run(banco, fn);
+export const ID_DEMO = seed().restaurants[0].id;
 db.pins ??= {}; // banco criado antes desse campo existir
 if (!db.ingredientes) { // banco criado antes do estoque
   const demo = db.restaurants.find((r) => r.isDemo);
@@ -120,8 +137,8 @@ function tableByToken(token: string) {
 }
 
 /** Casa travada por falta de pagamento: ninguém vê o painel, então pedido e chamado não podem entrar. */
-function exigirAberta(r: Restaurant) {
-  if (travada(r)) throw new ApiError("Os pedidos por aqui estão pausados. Peça direto ao garçom.", 409);
+function exigirAberta(r: Restaurant, mesa: Table) {
+  if (travada(r) || mesaForaDoPlano(mesa.number, r)) throw new ApiError("Os pedidos por aqui estão pausados. Peça direto ao garçom.", 409);
 }
 
 function restaurantBySlug(slug: string) {
@@ -151,7 +168,7 @@ export async function getTableView(token: string): Promise<TableView> {
 
 export async function placeOrder(token: string, lines: RawLine[]): Promise<Order> {
   const { table, restaurant } = tableByToken(token);
-  exigirAberta(restaurant);
+  exigirAberta(restaurant, table);
   const built = validateOrderLines(lines, pratosPraMesa(restaurant), { emRodizio: mesaNoRodizio(daSessao(table, restaurant.isDemo)), rodizio: restaurant.rodizio });
   semEnxurrada(table.id);
 
@@ -172,7 +189,7 @@ export async function placeOrder(token: string, lines: RawLine[]): Promise<Order
 
 export async function callWaiter(token: string, type: CallType): Promise<Call> {
   const { table, restaurant } = tableByToken(token);
-  exigirAberta(restaurant);
+  exigirAberta(restaurant, table);
   if (type !== "garcom" && type !== "conta") throw new ApiError("Tipo de chamado inválido");
   // Não duplica: se já tem chamado aberto do mesmo tipo, devolve ele.
   const open = openCallsOf(restaurant.id, table.id).find((c) => c.type === type);
@@ -276,7 +293,7 @@ function semEnxurrada(tableId: string) {
 }
 export async function entrarNoRodizio(token: string, pessoas: number): Promise<Order> {
   const { table, restaurant } = tableByToken(token);
-  exigirAberta(restaurant);
+  exigirAberta(restaurant, table);
   const rod = restaurant.rodizio;
   if (!rod?.on) throw new ApiError("Essa casa não está com rodízio agora", 409);
   const total = pessoasNoRodizio(daSessao(table, restaurant.isDemo)) + pessoas;
@@ -415,6 +432,20 @@ export async function createItem(slug: string, input: ItemInput) {
   db.items.push({ id: uid(), restaurantId: r.id, ...resto, ...lerOpcoes(opcoes), available: true });
 }
 
+export async function importarCardapio(slug: string, itens: PratoImportado[]) {
+  const r = restaurantBySlug(slug);
+  const cats = db.categories.filter((c) => c.restaurantId === r.id);
+  const { criar, novas, pulados } = planejarImportacao(itens, cats, db.items.filter((i) => i.restaurantId === r.id));
+  let position = Math.max(0, ...cats.map((c) => c.position));
+  const ids = new Map(novas.map((n) => {
+    const id = uid();
+    db.categories.push({ id, restaurantId: r.id, name: n.nome, position: ++position });
+    return [n.chave, id];
+  }));
+  for (const it of criar) db.items.push({ id: uid(), restaurantId: r.id, categoryId: it.categoryId ?? ids.get(it.chaveCategoria)!, name: it.name, description: it.description, priceCents: it.priceCents, photo: "", ...lerOpcoes(SEM_OPCOES), available: true });
+  return { criados: criar.length, pulados };
+}
+
 export async function updateItem(slug: string, id: string, input: ItemInput) {
   const r = restaurantBySlug(slug);
   categoriaDaCasa(r.id, input.categoryId);
@@ -522,15 +553,33 @@ export async function cobrancaPorNsu(orderNsu: string) {
   return pagamentos.find((p) => p.orderNsu === orderNsu) ?? null;
 }
 
-export async function marcarCobrancaPaga(orderNsu: string, info: { invoiceSlug: string; transactionNsu: string; metodo: string | null; paidAmountCents: number; receiptUrl: string | null }) {
+export async function casaPorId(id: string) {
+  const r = db.restaurants.find((x) => x.id === id);
+  if (!r) throw new ApiError("Casa não encontrada", 404);
+  return r;
+}
+
+const transacoes = new Map<string, string>();
+/** A mesma transação não pode quitar duas cobranças. */
+export async function transacaoUsada(transactionNsu: string, orderNsu: string) {
+  const dona = transacoes.get(transactionNsu);
+  return !!dona && dona !== orderNsu;
+}
+
+export async function marcarCobrancaPaga(orderNsu: string, info: { invoiceSlug: string; transactionNsu: string; metodo: string | null; paidAmountCents: number; receiptUrl: string | null }, libera: Libera) {
   const p = pagamentos.find((x) => x.orderNsu === orderNsu && x.status === "aberta");
   if (!p) return false;
   Object.assign(p, { status: "paga", paidAt: new Date().toISOString(), captureMethod: info.metodo, paidAmountCents: info.paidAmountCents, receiptUrl: info.receiptUrl });
+  transacoes.set(info.transactionNsu, orderNsu);
   const r = db.restaurants.find((x) => x.id === p.restaurantId);
-  const mesas = lerNsuMesas(orderNsu);
-  if (r && mesas) await entregarMesas(r.id, mesas.extras, mesas.quantas);
-  else if (r && orderNsu.startsWith(NSU_SUBIDA)) Object.assign(r, { plan: "salao", proximoPlano: null, mesasExtras: 0 });
-  else if (r) Object.assign(r, { paidUntil: novoPagoAte(baseDoPeriodo(r), p.months), plan: planoDaCobranca(p.description) ?? r.proximoPlano ?? r.plan, proximoPlano: null });
+  if (!r) return true;
+  if (libera.tipo === "mesas") await entregarMesas(r.id, libera.extras, libera.quantas);
+  else if (libera.tipo === "salao") Object.assign(r, { plan: "salao", proximoPlano: null, mesasExtras: 0 });
+  else {
+    const base = baseDoPeriodo(r), plano = libera.plano ?? (libera.tipo === "meses" ? r.proximoPlano : null);
+    r.paidUntil = libera.tipo === "meses" ? novoPagoAte(base, libera.meses) : maisDias(base, libera.dias);
+    if (plano) Object.assign(r, { plan: plano, proximoPlano: null }, plano === "salao" ? { mesasExtras: 0 } : {});
+  }
   return true;
 }
 
@@ -552,7 +601,8 @@ export async function entregarMesas(restaurantId: string, extras: number, quanta
   const r = db.restaurants.find((x) => x.id === restaurantId);
   if (!r) return;
   if (r.plan === "mesa") await somarExtras(restaurantId, extras);
-  await criarMesas(restaurantId, Math.max(0, Math.min(quantas, limiteDeMesas(r) - db.tables.filter((t) => t.restaurantId === restaurantId).length)));
+  const limite = limiteDeMesas(r), criar = Math.min(quantas, limite - db.tables.filter((t) => t.restaurantId === restaurantId).length);
+  if (criar > 0) await criarMesas(restaurantId, criar, limite);
 }
 
 /** Tira a última mesa da casa. As vendas dela ficam no histórico. */
@@ -569,8 +619,10 @@ export async function tirarUltimaMesa(restaurantId: string) {
 }
 
 /** Continua a numeração das mesas que a casa já tem. */
-export async function criarMesas(restaurantId: string, quantas: number) {
-  const ultima = Math.max(0, ...db.tables.filter((t) => t.restaurantId === restaurantId).map((t) => t.number));
+export async function criarMesas(restaurantId: string, quantas: number, limite: number) {
+  const numeros = db.tables.filter((t) => t.restaurantId === restaurantId).map((t) => t.number);
+  if (numeros.length + quantas > limite) throw new ApiError("As mesas mudaram agora há pouco. Confira e tente de novo.", 409);
+  const ultima = Math.max(0, ...numeros);
   for (let i = 1; i <= quantas; i++) db.tables.push({ id: uid(), restaurantId, number: ultima + i, token: tableToken(), openedAt: null, people: null });
 }
 
@@ -667,3 +719,6 @@ export async function usosDosCupons(codigos: string[]): Promise<Record<string, n
 }
 export async function lerGuardado(chave: string): Promise<unknown> { return guardados.get(chave) ?? null; }
 export async function guardar(chave: string, valor: unknown): Promise<void> { guardados.set(chave, valor); }
+export async function limparGuardados(prefixo: string, antesDe: string): Promise<void> {
+  for (const [k, v] of guardados) if (k.startsWith(prefixo) && (v as { em: number }).em < Date.parse(antesDe)) guardados.delete(k);
+}

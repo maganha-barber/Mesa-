@@ -3,7 +3,7 @@ import { manterPagas } from "@/lib/cobranca";
 import { ipDe, limitar } from "@/lib/limite";
 import { ApiError } from "@/lib/erros";
 import { cupomDoCadastro } from "@/lib/cupons";
-import { handle } from "@/lib/http";
+import { corpo, handle } from "@/lib/http";
 import { validDadosCobranca, validRestaurantInput } from "@/lib/regras";
 import { createRestaurant, listMyRestaurants } from "@/lib/store";
 import { hasSupabase, supabaseAdmin } from "@/lib/supabaseAdmin";
@@ -38,13 +38,16 @@ export async function GET() {
 export async function POST(req: Request) {
   return handle(async () => {
     const userId = await requireUser();
-    await limitar(`casa:${userId}`, 5, 3600, "Muitas casas criadas seguidas. Tente de novo daqui a uma hora.");
-    await limitar(`casa-ip:${ipDe(req)}`, 10, 3600, "Muitas casas criadas seguidas. Tente de novo daqui a uma hora.");
-    const body = await req.json().catch(() => ({}));
+    await limitar(`casa:${userId}`, 40, 3600, "Muitas casas criadas seguidas. Tente de novo daqui a uma hora.");
+    await limitar(`casa-ip:${ipDe(req)}`, 60, 3600, "Muitas casas criadas seguidas. Tente de novo daqui a uma hora.");
+    const body = await corpo(req);
     const { name, tables, plan, billing } = validRestaurantInput(body.name, body.tables, body.plan, body.billing);
     const dados = validDadosCobranca(body.dados);
     if (body.termos !== VERSAO_TERMOS) throw new ApiError("Marque que leu e aceita os Termos de uso e a Política de privacidade");
     if ((await listMyRestaurants(userId)).length >= 5) throw new ApiError("Uma conta pode ter até 5 restaurantes");
+    // só cadastro certo conta aqui: errar o CPF algumas vezes não pode travar a pessoa por uma hora
+    await limitar(`casa-nova:${userId}`, 5, 3600, "Muitas casas criadas seguidas. Tente de novo daqui a uma hora.");
+    await limitar(`casa-nova-ip:${ipDe(req)}`, 10, 3600, "Muitas casas criadas seguidas. Tente de novo daqui a uma hora.");
     const cupom = await cupomDoCadastro(body.cupom, billing); // conferido de novo: o navegador só mostra
     const casa = await createRestaurant(userId, name, tables, plan, billing, cupom, dados, ipDe(req));
     await registrarAceite(userId);

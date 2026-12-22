@@ -25,7 +25,8 @@ const inteiro = (v: unknown, min: number, max: number, erro: string) => {
   return n;
 };
 
-export async function criarCupom(b: Record<string, unknown>) {
+/** Confere o que veio do formulário. `antes`: na edição, a validade que já estava lá pode ficar, mesmo vencida. */
+function lerForm(b: Record<string, unknown>, antes?: Guardado) {
   const codigo = limpar(b.codigo);
   if (!/^[A-Z0-9]{4,20}$/.test(codigo)) throw new ApiError("Código: de 4 a 20 letras e números, sem símbolo");
   if (b.tipo !== "dias" && b.tipo !== "desconto") throw new ApiError("Escolha dias grátis ou desconto");
@@ -34,12 +35,32 @@ export async function criarCupom(b: Record<string, unknown>) {
     ? { dias: inteiro(b.dias, 1, 365, "Dias grátis: de 1 a 365"), descontoCents: 0, meses: 0 }
     : { dias: 0, descontoCents: inteiro(b.descontoCents, 100, maxDesconto, `Desconto: de R$ 1 a R$ ${maxDesconto / 100}, pra não zerar o plano Mesa`), meses: inteiro(b.meses, 1, 24, "Meses de desconto: de 1 a 24") };
   const validoAte = b.validoAte ? String(b.validoAte) : null;
-  if (validoAte && !(/^\d{4}-\d{2}-\d{2}$/.test(validoAte) && fimDoDia(validoAte) > Date.now())) throw new ApiError("A validade precisa ser de hoje em diante");
+  if (validoAte && validoAte !== antes?.validoAte && !(/^\d{4}-\d{2}-\d{2}$/.test(validoAte) && fimDoDia(validoAte) > Date.now())) throw new ApiError("A validade precisa ser de hoje em diante");
   const limite = b.limite ? inteiro(b.limite, 1, 100_000, "Limite de usos: um número a partir de 1") : null;
+  return { codigo, ...premio, validoAte, limite };
+}
+
+export async function criarCupom(b: Record<string, unknown>) {
+  const novo = lerForm(b);
   const lista = await ler();
   if (lista.length >= 200) throw new ApiError("Apague cupons antigos antes de criar outro");
-  if (lista.some((c) => c.codigo === codigo)) throw new ApiError("Já existe um cupom com esse código", 409);
-  await guardar(CHAVE, [{ codigo, ...premio, validoAte, limite, ativo: true, criadoEm: new Date().toISOString() } satisfies Guardado, ...lista]);
+  if (lista.some((c) => c.codigo === novo.codigo)) throw new ApiError("Já existe um cupom com esse código", 409);
+  await guardar(CHAVE, [{ ...novo, ativo: true, criadoEm: new Date().toISOString() } satisfies Guardado, ...lista]);
+}
+
+/** Corrige um cupom. Quem já usou fica com o que ganhou. O código só muda enquanto ninguém usou: os usos são contados por ele. */
+export async function editarCupom(original: string, b: Record<string, unknown>) {
+  const lista = await ler();
+  const antes = lista.find((c) => c.codigo === original);
+  if (!antes) throw new ApiError("Cupom não encontrado", 404);
+  const novo = lerForm(b, antes);
+  const usos = (await usosDosCupons([original]))[original] ?? 0;
+  if (novo.codigo !== original) {
+    if (usos) throw new ApiError("Esse cupom já foi usado, então o código não muda mais. O resto pode mudar.", 409);
+    if (lista.some((c) => c.codigo === novo.codigo)) throw new ApiError("Já existe um cupom com esse código", 409);
+  }
+  if (novo.limite && novo.limite < usos) throw new ApiError(`Esse cupom já tem ${usos} ${usos === 1 ? "uso" : "usos"}. O limite precisa ser esse número ou maior.`);
+  await guardar(CHAVE, lista.map((c) => (c === antes ? { ...antes, ...novo } : c)));
 }
 
 export async function mudarCupom(codigo: string, ativo: boolean) {
