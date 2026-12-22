@@ -15,7 +15,7 @@ export interface LeadInput {
 export interface Lead extends LeadInput { id: string; status: StatusLead; nota: string; createdAt: string }
 
 /** Passos do funil. Só a contagem por dia e origem: nada que identifique quem visitou. */
-export const EVENTOS = ["visita", "teste", "criar", "lead"] as const;
+export const EVENTOS = ["visita", "teste", "criar", "lead", "cookies_sim", "cookies_nao"] as const;
 export type Evento = (typeof EVENTOS)[number];
 export interface ContagemDia { dia: string; evento: Evento; fonte: string; n: number }
 

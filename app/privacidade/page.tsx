@@ -94,7 +94,7 @@ export default function Privacidade() {
         <p>Recomendamos não escrever nas observações nada que identifique a pessoa (nome completo, CPF, telefone). Não é necessário para pedir.</p>
         <p><b>Do visitante do site</b></p>
         <p>Registros técnicos de acesso e as escolhas guardadas no próprio aparelho, descritas na seção de cookies. Quem preenche o formulário de contato informa nome, WhatsApp, nome do restaurante e, se quiser, a cidade; guardamos também o site ou a campanha de onde a pessoa veio.</p>
-        <p>Contamos quantas visitas, pedidos de teste e cadastros acontecem por dia e de qual site vieram. São só totais, que não identificam ninguém. Com o aceite no aviso de cookies, usamos também o Microsoft Clarity. Não usamos pixels de anúncio.</p>
+        <p>Contamos quantas visitas, pedidos de teste, cadastros e escolhas no aviso de cookies acontecem por dia e de qual site vieram. São só totais, que não identificam ninguém. Com o aceite no aviso de cookies, usamos também o Microsoft Clarity. Não usamos pixels de anúncio.</p>
       </Sec>
 
       <Sec id="finalidades">

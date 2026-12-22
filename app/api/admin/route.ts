@@ -12,7 +12,7 @@ export async function GET(req: Request) {
     const pedido = Number(new URL(req.url).searchParams.get("dias"));
     const dias = PERIODOS.includes(pedido) ? pedido : 30;
     const desde = new Date(Date.now() - dias * 86_400_000).toISOString();
-    return { email, dias, ...calcularAdmin(await dadosDoAdmin(desde)) };
+    return { email, dias, ...calcularAdmin(await dadosDoAdmin(desde), desde, emailsAdmin()) };
   });
 }
 

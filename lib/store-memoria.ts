@@ -611,3 +611,9 @@ export async function contarEvento(evento: Evento, fonte: string): Promise<void>
 export async function contagens(desdeDia: string): Promise<ContagemDia[]> {
   return site.funil.filter((x) => x.dia >= desdeDia);
 }
+
+/* ───── Respostas guardadas do admin (migração 17) ───── */
+const gg = globalThis as unknown as { __mesaiGuardados?: Map<string, unknown> };
+const guardados = (gg.__mesaiGuardados ??= new Map());
+export async function lerGuardado(chave: string): Promise<unknown> { return guardados.get(chave) ?? null; }
+export async function guardar(chave: string, valor: unknown): Promise<void> { guardados.set(chave, valor); }
