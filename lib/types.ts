@@ -1,6 +1,7 @@
 import type { TextosBoasVindas } from "./boasVindas";
 import type { Tema } from "./tema";
 import type { NoRodizio, Rodizio } from "./rodizio";
+import type { Ingrediente, LinhaReceita } from "./estoque";
 import { descreverEscolhas, type ExtraLinha, type GrupoOpcoes, type Variacao } from "./opcoes";
 
 export type OrderStatus = "recebido" | "preparando" | "pronto" | "entregue" | "cancelado";
@@ -81,6 +82,8 @@ export interface MenuItem {
   variants: Variacao[];
   groups: GrupoOpcoes[];
   rodizio: NoRodizio; // se entra no rodízio da casa
+  receita?: LinhaReceita[]; // ingredientes de uma porção (só o painel recebe)
+  semEstoque?: boolean; // algum ingrediente da receita não dá mais uma porção
 }
 
 export interface OrderLine {
@@ -105,6 +108,7 @@ export interface Order {
   status: OrderStatus;
   cancelReason: string; // aparece pro cliente quando a casa cancela
   unpaidReason?: string; // a conta foi fechada sem pagamento: o motivo que o garçom deu
+  estoqueBaixado?: boolean; // a receita dos pratos já saiu do estoque (ao marcar Pronto)
   createdAt: string;
 }
 
@@ -145,6 +149,7 @@ export interface PanelView {
   items: MenuItem[];
   orders: Order[];
   openCalls: Call[];
+  ingredientes: Ingrediente[];
 }
 
 export const STATUS_LABEL: Record<OrderStatus, string> = {

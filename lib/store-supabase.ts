@@ -16,6 +16,8 @@ import type {
 import { lerTema, type Tema } from "./tema";
 import { lerRodizio, linhaDoRodizio, mesaNoRodizio, pessoasNoRodizio, type Rodizio } from "./rodizio";
 import { casaPraMesa, inicioSessao, PEDIDOS_POR_MINUTO } from "./types";
+import { comEstoque, lerReceita, MAX_INGREDIENTES, praMesa, UNIDADES, type Ingrediente, type LinhaReceita, type Unidade } from "./estoque";
+import type { IngredienteInput } from "./estoque-regras";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const db = () => supabaseAdmin();
@@ -43,11 +45,15 @@ const toTable = (t: any): Table => ({ id: t.id, restaurantId: t.restaurant_id, n
 const toCategory = (c: any): Category => ({ id: c.id, restaurantId: c.restaurant_id, name: c.name, position: c.position });
 const toItem = (i: any): MenuItem => ({
   id: i.id, restaurantId: i.restaurant_id, categoryId: i.category_id, name: i.name, description: i.description,
-  priceCents: i.price_cents, photo: i.photo, available: i.available, ...lerOpcoes(i.options),
+  priceCents: i.price_cents, photo: i.photo, available: i.available, ...lerOpcoes(i.options), receita: lerReceita(i.receita),
+});
+const toIngrediente = (g: any): Ingrediente => ({
+  id: g.id, restaurantId: g.restaurant_id, name: g.name, unit: (UNIDADES as readonly string[]).includes(g.unit) ? (g.unit as Unidade) : "un",
+  qty: Number(g.qty ?? 0), minQty: Number(g.min_qty ?? 0),
 });
 const toOrder = (o: any): Order => ({
   id: o.id, restaurantId: o.restaurant_id, tableId: o.table_id, tableNumber: o.table_number, lines: o.lines,
-  totalCents: o.total_cents, status: o.status, cancelReason: o.cancel_reason ?? "", unpaidReason: o.unpaid_reason ?? "", createdAt: o.created_at,
+  totalCents: o.total_cents, status: o.status, cancelReason: o.cancel_reason ?? "", unpaidReason: o.unpaid_reason ?? "", estoqueBaixado: !!o.estoque_baixado, createdAt: o.created_at,
 });
 const toCall = (c: any): Call => ({
   id: c.id, restaurantId: c.restaurant_id, tableId: c.table_id, tableNumber: c.table_number, type: c.type,
@@ -74,17 +80,34 @@ async function menuOf(restaurantId: string) {
   return { categories: check(cats, "categorias").map(toCategory), items: check(items, "itens").map(toItem) };
 }
 
+/** Tabela/função do estoque ainda não existe: o dono não rodou a migração 15. */
+const semEstoqueNoBanco = (e: { code?: string; message?: string } | null) =>
+  !!e && (e.code === "42P01" || e.code === "PGRST205" || e.code === "PGRST202" || e.code === "42883" || /ingredients|baixar_estoque|mexer_estoque|receita|estoque_baixado/.test(e.message ?? ""));
+const FALTA_15 = "Falta rodar a migração 15 (estoque) no Supabase.";
+
+async function ingredientesDe(restaurantId: string): Promise<Ingrediente[]> {
+  const res = await db().from("ingredients").select("*").eq("restaurant_id", restaurantId).order("name");
+  if (semEstoqueNoBanco(res.error)) return [];
+  return check(res, "ingredientes").map(toIngrediente);
+}
+
+/** Como a mesa vê os pratos: sem estoque = esgotado. Na casa de exemplo o prato não some por estoque. */
+function pratosPraMesa(r: Restaurant, items: MenuItem[], ingredientes: Ingrediente[]) {
+  return comEstoque(items, ingredientes).map((i) => praMesa(r.isDemo ? { ...i, semEstoque: false } : i));
+}
+
 const hoursAgo = (h: number) => new Date(Date.now() - h * 3600_000).toISOString();
 
 export async function getTableView(token: string): Promise<TableView> {
   const { table, restaurant } = await tableByToken(token);
-  const [menu, orders, calls] = await Promise.all([
+  const [menu, orders, calls, ingredientes] = await Promise.all([
     menuOf(restaurant.id),
     db().from("orders").select("*").eq("table_id", table.id).gte("created_at", new Date(inicioSessao(table, Date.now(), restaurant.isDemo)).toISOString()).order("created_at", { ascending: false }).limit(50),
     db().from("calls").select("*").eq("table_id", table.id).is("resolved_at", null),
+    ingredientesDe(restaurant.id),
   ]);
   return {
-    restaurant: casaPraMesa(restaurant), table, ...menu,
+    restaurant: casaPraMesa(restaurant), table, categories: menu.categories, items: pratosPraMesa(restaurant, menu.items, ingredientes),
     orders: check(orders, "pedidos da mesa").map(toOrder),
     openCalls: check(calls, "chamados da mesa").map(toCall),
   };
@@ -94,7 +117,7 @@ export async function placeOrder(token: string, lines: RawLine[]): Promise<Order
   const { table, restaurant } = await tableByToken(token);
   const ids = Array.isArray(lines) ? lines.map((l) => String(l?.itemId ?? "")).filter((x) => /^[0-9a-f-]{36}$/.test(x)) : [];
   const menu = ids.length
-    ? check(await db().from("items").select("*").eq("restaurant_id", restaurant.id).in("id", ids), "itens do pedido").map(toItem)
+    ? pratosPraMesa(restaurant, check(await db().from("items").select("*").eq("restaurant_id", restaurant.id).in("id", ids), "itens do pedido").map(toItem), await ingredientesDe(restaurant.id))
     : [];
   const sessao = await pedidosDaSessao(table, restaurant.isDemo);
   const built = validateOrderLines(lines, menu, { emRodizio: mesaNoRodizio(sessao), rodizio: restaurant.rodizio });
@@ -159,14 +182,15 @@ export async function callWaiter(token: string, type: CallType): Promise<Call> {
 
 export async function getPanelView(slug: string): Promise<PanelView> {
   const r = await restaurantBySlug(slug);
-  const [tables, menu, orders, calls] = await Promise.all([
+  const [tables, menu, orders, calls, ingredientes] = await Promise.all([
     db().from("tables").select("*").eq("restaurant_id", r.id).order("number"),
     menuOf(r.id),
     db().from("orders").select("*").eq("restaurant_id", r.id).gt("created_at", hoursAgo(24)).order("created_at", { ascending: false }).limit(500),
     db().from("calls").select("*").eq("restaurant_id", r.id).is("resolved_at", null).order("created_at"),
+    ingredientesDe(r.id),
   ]);
   return {
-    restaurant: r, ...menu,
+    restaurant: r, categories: menu.categories, items: comEstoque(menu.items, ingredientes), ingredientes,
     tables: check(tables, "mesas").map(toTable),
     orders: check(orders, "pedidos").map(toOrder),
     openCalls: check(calls, "chamados").map(toCall),
@@ -200,6 +224,62 @@ export async function setOrderStatus(slug: string, orderId: string, status: Orde
   if (semColuna(res.error)) res = await db().from("orders").update({ status }).eq("id", orderId).eq("restaurant_id", r.id).select("id");
   const rows = check(res, "status do pedido");
   if (!rows.length) throw new ApiError("Pedido não encontrado", 404);
+  // o prato saiu: a receita sai do estoque (a função no banco garante que é uma vez só)
+  if (status === "pronto" || status === "entregue") {
+    const baixa = await db().rpc("baixar_estoque", { p_order: orderId });
+    if (baixa.error && !semEstoqueNoBanco(baixa.error)) console.error("[supabase] baixar estoque:", baixa.error);
+  }
+}
+
+/** Erro do banco do estoque: falta migração, nome repetido, ou falha comum. */
+function checkEstoque<T>(res: { data: T | null; error: { message: string; code?: string } | null }, what: string): T {
+  if (semEstoqueNoBanco(res.error)) throw new ApiError(FALTA_15, 503);
+  return check(res, what);
+}
+
+export async function salvarIngrediente(restaurantId: string, id: string | null, input: IngredienteInput) {
+  const daCasa = checkEstoque(await db().from("ingredients").select("id, name").eq("restaurant_id", restaurantId), "ingredientes") as { id: string; name: string }[];
+  const nome = input.name.toLocaleLowerCase("pt-BR");
+  if (daCasa.some((x) => x.id !== id && x.name.toLocaleLowerCase("pt-BR") === nome)) throw new ApiError(`Já tem um ingrediente chamado ${input.name}`);
+  const linha = { name: input.name, unit: input.unit, qty: input.qty, min_qty: input.minQty };
+  if (id) {
+    const rows = check(await db().from("ingredients").update(linha).eq("id", id).eq("restaurant_id", restaurantId).select("id"), "editar ingrediente");
+    if (!rows.length) throw new ApiError("Ingrediente não encontrado", 404);
+    return;
+  }
+  if (daCasa.length >= MAX_INGREDIENTES) throw new ApiError(`Máximo de ${MAX_INGREDIENTES} ingredientes`);
+  check(await db().from("ingredients").insert({ restaurant_id: restaurantId, ...linha }), "novo ingrediente");
+}
+
+export async function apagarIngrediente(restaurantId: string, id: string) {
+  const rows = checkEstoque(await db().from("ingredients").delete().eq("id", id).eq("restaurant_id", restaurantId).select("id"), "apagar ingrediente");
+  if (!rows.length) throw new ApiError("Ingrediente não encontrado", 404);
+  // sai das receitas também
+  const pratos = check(await db().from("items").select("id, receita").eq("restaurant_id", restaurantId), "receitas") as { id: string; receita: unknown }[];
+  for (const p of pratos) {
+    const receita = lerReceita(p.receita);
+    if (receita.some((l) => l.ingredientId === id)) {
+      check(await db().from("items").update({ receita: receita.filter((l) => l.ingredientId !== id) }).eq("id", p.id).eq("restaurant_id", restaurantId), "receita");
+    }
+  }
+}
+
+/** Entrada (repor) ou saída (perda) manual, de uma vez no banco. Nunca fica negativo. */
+export async function mexerEstoque(restaurantId: string, id: string, delta: number) {
+  const res = await db().rpc("mexer_estoque", { p_id: id, p_rest: restaurantId, p_delta: delta });
+  const qty = checkEstoque(res, "mexer no estoque");
+  if (qty === null || qty === undefined) throw new ApiError("Ingrediente não encontrado", 404);
+  return { qty: Number(qty) };
+}
+
+export async function salvarReceita(restaurantId: string, itemId: string, receita: LinhaReceita[]) {
+  if (receita.length) {
+    const ids = receita.map((l) => l.ingredientId);
+    const achados = checkEstoque(await db().from("ingredients").select("id").eq("restaurant_id", restaurantId).in("id", ids), "ingredientes") as { id: string }[];
+    if (achados.length !== new Set(ids).size) throw new ApiError("Ingrediente não encontrado", 404);
+  }
+  const rows = checkEstoque(await db().from("items").update({ receita }).eq("id", itemId).eq("restaurant_id", restaurantId).select("id"), "receita");
+  if (!rows.length) throw new ApiError("Prato não encontrado", 404);
 }
 
 export async function setServiceFee(slug: string, value: number) {

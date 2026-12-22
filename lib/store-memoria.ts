@@ -15,6 +15,9 @@ import type {
 import type { Tema } from "./tema";
 import { linhaDoRodizio, NO_RODIZIO_DEMO, RODIZIO_DEMO, mesaNoRodizio, pessoasNoRodizio, type Rodizio } from "./rodizio";
 import { casaPraMesa, inicioSessao, PEDIDOS_POR_MINUTO } from "./types";
+import { arred, comEstoque, consumoDoPedido, MAX_INGREDIENTES, praMesa, type Ingrediente, type LinhaReceita } from "./estoque";
+import { ESTOQUE_DEMO, RECEITAS_DEMO } from "./estoque-demo";
+import type { IngredienteInput } from "./estoque-regras";
 
 /**
  * Banco em memória pra desenvolver sem Supabase.
@@ -30,6 +33,18 @@ interface Db {
   calls: Call[];
   members: { restaurantId: string; userId: string; role: "dono" | "equipe" }[];
   pins: Record<string, string>; // restaurantId → hash
+  ingredientes: Ingrediente[];
+}
+
+/** Ingredientes e receitas da casa de exemplo. */
+function estoqueDemo(restaurantId: string, items: MenuItem[]): Ingrediente[] {
+  const ings: Ingrediente[] = ESTOQUE_DEMO.map((i) => ({ id: uid(), restaurantId, ...i }));
+  const porNome = new Map(ings.map((i) => [i.name, i.id]));
+  for (const it of items) {
+    if (it.restaurantId !== restaurantId) continue;
+    it.receita = (RECEITAS_DEMO[it.name] ?? []).map(([nome, qty]) => ({ ingredientId: porNome.get(nome)!, qty }));
+  }
+  return ings;
 }
 
 const uid = () => crypto.randomUUID();
@@ -47,7 +62,7 @@ function seed(): Db {
     ...lerOpcoes(OPCOES_DEMO[name] ?? SEM_OPCOES),
     rodizio: NO_RODIZIO_DEMO.includes(name) ? "inclui" : "nao",
   });
-  return {
+  const banco: Db = {
     restaurants: [r],
     tables,
     categories: [entradas, pratos, bebidas, sobremesas],
@@ -72,12 +87,26 @@ function seed(): Db {
     calls: [],
     members: [],
     pins: {},
+    ingredientes: [],
   };
+  banco.ingredientes = estoqueDemo(r.id, banco.items);
+  return banco;
 }
 
 const g = globalThis as unknown as { __mesaiDb?: Db };
 const db = (g.__mesaiDb ??= seed());
 db.pins ??= {}; // banco criado antes desse campo existir
+if (!db.ingredientes) { // banco criado antes do estoque
+  const demo = db.restaurants.find((r) => r.isDemo);
+  db.ingredientes = demo ? estoqueDemo(demo.id, db.items) : [];
+}
+
+/** Pratos da casa com `semEstoque` marcado pelo estoque de agora. */
+const pratosDaCasa = (restaurantId: string) =>
+  comEstoque(db.items.filter((i) => i.restaurantId === restaurantId), db.ingredientes.filter((i) => i.restaurantId === restaurantId));
+
+/** Como a mesa vê os pratos. Na casa de exemplo o prato não some por estoque (a vitrine fica sempre cheia). */
+const pratosPraMesa = (r: Restaurant) => pratosDaCasa(r.id).map((i) => (r.isDemo ? praMesa({ ...i, semEstoque: false }) : praMesa(i)));
 
 function tableByToken(token: string) {
   const table = db.tables.find((t) => t.token === token);
@@ -103,7 +132,7 @@ export async function getTableView(token: string): Promise<TableView> {
     restaurant: casaPraMesa(restaurant),
     table,
     categories: db.categories.filter((c) => c.restaurantId === restaurant.id).sort(byPosition),
-    items: db.items.filter((i) => i.restaurantId === restaurant.id),
+    items: pratosPraMesa(restaurant),
     orders: db.orders
       .filter((o) => o.tableId === table.id && Date.parse(o.createdAt) >= since)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
@@ -113,7 +142,7 @@ export async function getTableView(token: string): Promise<TableView> {
 
 export async function placeOrder(token: string, lines: RawLine[]): Promise<Order> {
   const { table, restaurant } = tableByToken(token);
-  const built = validateOrderLines(lines, db.items.filter((i) => i.restaurantId === restaurant.id), { emRodizio: mesaNoRodizio(daSessao(table, restaurant.isDemo)), rodizio: restaurant.rodizio });
+  const built = validateOrderLines(lines, pratosPraMesa(restaurant), { emRodizio: mesaNoRodizio(daSessao(table, restaurant.isDemo)), rodizio: restaurant.rodizio });
   semEnxurrada(table.id);
 
   const order: Order = {
@@ -152,11 +181,12 @@ export async function getPanelView(slug: string): Promise<PanelView> {
     restaurant: r,
     tables: db.tables.filter((t) => t.restaurantId === r.id).sort((a, b) => a.number - b.number),
     categories: db.categories.filter((c) => c.restaurantId === r.id).sort(byPosition),
-    items: db.items.filter((i) => i.restaurantId === r.id),
+    items: pratosDaCasa(r.id),
     orders: db.orders
       .filter((o) => o.restaurantId === r.id && Date.parse(o.createdAt) > since)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     openCalls: openCallsOf(r.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    ingredientes: db.ingredientes.filter((i) => i.restaurantId === r.id).sort((a, b) => a.name.localeCompare(b.name, "pt-BR")),
   };
 }
 
@@ -172,6 +202,53 @@ export async function setOrderStatus(slug: string, orderId: string, status: Orde
   if (!["recebido", "preparando", "pronto", "entregue", "cancelado"].includes(status)) throw new ApiError("Status inválido");
   o.status = status;
   o.cancelReason = status === "cancelado" ? String(reason ?? "").trim().slice(0, 120) : "";
+  if ((status === "pronto" || status === "entregue") && !o.estoqueBaixado) baixarEstoque(o);
+}
+
+/** A receita dos pratos do pedido sai do estoque, uma vez só (ao marcar Pronto, ou Entregue direto). */
+function baixarEstoque(o: Order) {
+  o.estoqueBaixado = true;
+  const receitas = new Map(db.items.filter((i) => i.restaurantId === o.restaurantId).map((i) => [i.id, i.receita ?? []]));
+  for (const [ingId, gasto] of consumoDoPedido(o.lines, receitas)) {
+    const ing = db.ingredientes.find((x) => x.id === ingId && x.restaurantId === o.restaurantId);
+    if (ing) ing.qty = Math.max(0, arred(ing.qty - gasto));
+  }
+}
+
+function ingredienteDaCasa(restaurantId: string, id: string) {
+  const i = db.ingredientes.find((x) => x.id === id && x.restaurantId === restaurantId);
+  if (!i) throw new ApiError("Ingrediente não encontrado", 404);
+  return i;
+}
+
+export async function salvarIngrediente(restaurantId: string, id: string | null, input: IngredienteInput) {
+  const nome = input.name.toLocaleLowerCase("pt-BR");
+  const daCasa = db.ingredientes.filter((x) => x.restaurantId === restaurantId);
+  if (daCasa.some((x) => x.id !== id && x.name.toLocaleLowerCase("pt-BR") === nome)) throw new ApiError(`Já tem um ingrediente chamado ${input.name}`);
+  if (id) { Object.assign(ingredienteDaCasa(restaurantId, id), input); return; }
+  if (daCasa.length >= MAX_INGREDIENTES) throw new ApiError(`Máximo de ${MAX_INGREDIENTES} ingredientes`);
+  db.ingredientes.push({ id: uid(), restaurantId, ...input });
+}
+
+export async function apagarIngrediente(restaurantId: string, id: string) {
+  ingredienteDaCasa(restaurantId, id);
+  db.ingredientes = db.ingredientes.filter((x) => x.id !== id);
+  // sai das receitas também
+  for (const it of db.items) if (it.restaurantId === restaurantId && it.receita) it.receita = it.receita.filter((l) => l.ingredientId !== id);
+}
+
+/** Entrada (repor) ou saída (perda) manual. Nunca fica negativo. */
+export async function mexerEstoque(restaurantId: string, id: string, delta: number) {
+  const i = ingredienteDaCasa(restaurantId, id);
+  i.qty = Math.max(0, arred(i.qty + delta));
+  return { qty: i.qty };
+}
+
+export async function salvarReceita(restaurantId: string, itemId: string, receita: LinhaReceita[]) {
+  const it = db.items.find((x) => x.id === itemId && x.restaurantId === restaurantId);
+  if (!it) throw new ApiError("Prato não encontrado", 404);
+  for (const l of receita) ingredienteDaCasa(restaurantId, l.ingredientId);
+  it.receita = receita;
 }
 
 export async function setServiceFee(slug: string, value: number) {

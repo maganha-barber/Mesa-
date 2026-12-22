@@ -6,9 +6,11 @@ import {
   ApiError, createCategory, createItem, deleteCategory, deleteItem, getPanelView, moveCategory, renameCategory,
   resolveCall, setItemAvailable, setOrderStatus, setServiceFee, updateItem,
   closeTable, moveTable, setStaffPin, setCouvert, setTablePeople, setTema, setRodizio, setInfoCasa,
+  salvarIngrediente, apagarIngrediente, mexerEstoque, salvarReceita,
 } from "@/lib/store";
+import { validDelta, validIngrediente, validReceita } from "@/lib/estoque-regras";
 
-const EDITA_CASA = new Set(["categoryCreate", "categoryRename", "categoryDelete", "categoryMove", "itemCreate", "itemUpdate", "itemDelete", "serviceFee", "staffPin", "couvert", "tema", "rodizio", "casaInfo"]);
+const EDITA_CASA = new Set(["categoryCreate", "categoryRename", "categoryDelete", "categoryMove", "itemCreate", "itemUpdate", "itemDelete", "serviceFee", "staffPin", "couvert", "tema", "rodizio", "casaInfo", "ingredienteSalvar", "ingredienteApagar", "receita"]);
 
 type Ctx = { params: Promise<{ slug: string }> };
 
@@ -76,6 +78,15 @@ export async function POST(req: Request, { params }: Ctx) {
         return closeTable(acesso.id, id(body.tableId));
       case "tableMove":
         return moveTable(acesso.id, id(body.from), id(body.to));
+      // estoque (no exemplo só dá pra repor: a lista e as receitas ficam como estão)
+      case "ingredienteSalvar":
+        return salvarIngrediente(acesso.id, body.id ? id(body.id) : null, validIngrediente(body.ingrediente ?? {}));
+      case "ingredienteApagar":
+        return apagarIngrediente(acesso.id, id(body.id));
+      case "ingredienteMexer":
+        return mexerEstoque(acesso.id, id(body.id), validDelta(body.delta));
+      case "receita":
+        return salvarReceita(acesso.id, id(body.itemId), validReceita(body.receita));
       case "staffPin":
         return setStaffPin(acesso.id, validPin(body.pin));
       default:

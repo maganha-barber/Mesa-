@@ -53,3 +53,7 @@ export const dadosDoAdmin: typeof memoria.dadosDoAdmin = (...a) => impl().dadosD
 export const liberarCasa: typeof memoria.liberarCasa = (...a) => impl().liberarCasa(...a);
 export const casasPraLembrete: typeof memoria.casasPraLembrete = (...a) => impl().casasPraLembrete(...a);
 export const marcarLembrete: typeof memoria.marcarLembrete = (...a) => impl().marcarLembrete(...a);
+export const salvarIngrediente: typeof memoria.salvarIngrediente = (...a) => impl().salvarIngrediente(...a);
+export const apagarIngrediente: typeof memoria.apagarIngrediente = (...a) => impl().apagarIngrediente(...a);
+export const mexerEstoque: typeof memoria.mexerEstoque = (...a) => impl().mexerEstoque(...a);
+export const salvarReceita: typeof memoria.salvarReceita = (...a) => impl().salvarReceita(...a);

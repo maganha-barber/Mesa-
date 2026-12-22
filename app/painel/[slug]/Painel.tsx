@@ -5,6 +5,7 @@ import { useTemaDaCasa } from "@/lib/useTema";
 import { Carregando } from "@/components/Carregando";
 import { CardapioEditor, comprimir } from "@/components/painel/CardapioEditor";
 import { Financas } from "@/components/painel/Financas";
+import { Estoque } from "@/components/painel/Estoque";
 import { CartaoAssinatura, FaixaAssinatura } from "@/components/painel/Assinatura";
 import { CoresCardapio } from "@/components/painel/CoresCardapio";
 import { BoasVindas } from "@/components/BoasVindas";
@@ -18,6 +19,7 @@ import QRCode from "qrcode";
 import { Settings, ShieldCheck, RotateCcw, Armchair, ArrowLeft, BellRing, Check, ChefHat, Clock, Flame, Lock, Trophy, LogOut, ExternalLink, Printer, Receipt, UtensilsCrossed, Volume2, VolumeX, X } from "lucide-react";
 import { api, somChamado, somPedido, usePolling } from "@/lib/client";
 import type { ExtraLinha } from "@/lib/opcoes";
+import { situacao } from "@/lib/estoque";
 
 /** Escolhas da linha agrupadas pra comanda: [["Proteína", "Salmão, 2× Frango"], …] */
 function gruposDaLinha(extras: ExtraLinha[] | undefined): [string, string][] {
@@ -30,7 +32,7 @@ import { Pagination, usePagination } from "@/components/Pagination";
 import { Acento, Logo } from "@/components/Marca";
 import { brl, contaDaMesa, couvertDaMesa, mesasOcupadas, MOTIVOS_CANCELAMENTO, NEXT_STATUS, pct, STATUS_LABEL, type Order, type OrderStatus, type PanelView, type Restaurant, type Table } from "@/lib/types";
 
-type Tab = "pedidos" | "mesas" | "cardapio" | "visual" | "financas";
+type Tab = "pedidos" | "mesas" | "cardapio" | "estoque" | "visual" | "financas";
 
 export default function PainelPage() {
   useTelaFixa();
@@ -110,11 +112,12 @@ export default function PainelPage() {
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 gap-y-3 px-5 py-3.5">
           <Link href="/painel" aria-label="Minhas casas"><Logo className="text-[1.9rem]" /></Link>
           <span className="hidden text-white/70 sm:inline">{data.restaurant.name}</span>
-          <nav className="order-last grid w-full grid-cols-5 gap-1 sm:order-none sm:ml-auto sm:flex sm:w-auto">
+          <nav className="order-last grid w-full grid-cols-3 gap-1 min-[480px]:grid-cols-6 sm:order-none sm:ml-auto sm:flex sm:w-auto">
             {([
               ["pedidos", "Pedidos", ativos.length, "Pedidos"],
               ["mesas", "Mesas e QR", 0, "Mesas"],
               ["cardapio", "Cardápio", 0, "Cardápio"],
+              ["estoque", "Estoque", data.ingredientes.filter((i) => situacao(i) !== "ok").length, "Estoque"],
               ["visual", "Visual", 0, "Visual"],
               ["financas", "Finanças", 0, "Finanças"],
             ] as const).map(([k, label, n, curto]) => (
@@ -183,6 +186,7 @@ export default function PainelPage() {
 
         {tab === "pedidos" && <Pedidos slug={slug} orders={data.orders} tables={data.tables} comRodizio={!!data.restaurant.rodizio?.on} onStatus={(orderId, status, reason) => act({ action: "orderStatus", orderId, status, reason })} />}
         {tab === "financas" && <><CartaoAssinatura slug={slug} restaurant={data.restaurant} /><Financas slug={slug} irPara={setTab} /></>}
+        {tab === "estoque" && <Estoque data={data} slug={slug} refresh={refresh} />}
         {tab === "mesas" && <Mesas restaurant={data.restaurant} tables={data.tables} orders={data.orders} act={act} />}
         {tab === "visual" && <>
           {/* boas-vindas primeiro: é a primeira coisa que o cliente vê ao sentar */}
