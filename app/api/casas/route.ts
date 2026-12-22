@@ -1,6 +1,7 @@
 import { requireUser } from "@/lib/auth";
 import { ipDe, limitar } from "@/lib/limite";
 import { ApiError } from "@/lib/erros";
+import { cupomDoCadastro } from "@/lib/cupons";
 import { handle } from "@/lib/http";
 import { validDadosCobranca, validRestaurantInput } from "@/lib/regras";
 import { createRestaurant, listMyRestaurants } from "@/lib/store";
@@ -33,10 +34,11 @@ export async function POST(req: Request) {
     await limitar(`casa:${userId}`, 5, 3600, "Muitas casas criadas seguidas. Tente de novo daqui a uma hora.");
     await limitar(`casa-ip:${ipDe(req)}`, 10, 3600, "Muitas casas criadas seguidas. Tente de novo daqui a uma hora.");
     const body = await req.json().catch(() => ({}));
-    const { name, tables, plan, billing, cupom } = validRestaurantInput(body.name, body.tables, body.plan, body.billing, body.cupom);
+    const { name, tables, plan, billing } = validRestaurantInput(body.name, body.tables, body.plan, body.billing);
     const dados = validDadosCobranca(body.dados);
     if (body.termos !== VERSAO_TERMOS) throw new ApiError("Marque que leu e aceita os Termos de uso e a Política de privacidade");
     if ((await listMyRestaurants(userId)).length >= 5) throw new ApiError("Uma conta pode ter até 5 restaurantes");
+    const cupom = await cupomDoCadastro(body.cupom, billing); // conferido de novo: o navegador só mostra
     const casa = await createRestaurant(userId, name, tables, plan, billing, cupom, dados, ipDe(req));
     await registrarAceite(userId);
     return casa;

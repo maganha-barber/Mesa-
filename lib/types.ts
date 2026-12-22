@@ -20,7 +20,7 @@ export interface Restaurant {
   plan: "mesa" | "salao";
   billing: "mensal" | "anual";
   hasStaffPin: boolean; // a senha dos garçons nunca sai do servidor, só se existe
-  /** cupom da assinatura: desconto por mês até a data `ate` */
+  /** cupom da assinatura. Com desconto: tira por mês até `ate`. Sem desconto (0): dias grátis, e `ate` é o último deles */
   coupon?: { codigo: string; descontoCents: number; ate: string } | null;
   /** mensalidade paga até essa data (null = ainda não pagou nenhuma) */
   paidUntil?: string | null;
@@ -223,6 +223,12 @@ export function contaDaMesa(orders: Order[], taxaPct: number, couvert: { porPess
     totalCents: subtotalCents + taxaCents + couvertCents,
     cancelados: orders.filter((o) => o.status === "cancelado"),
   };
+}
+
+/** Divide em partes iguais sem perder centavo: os que sobram vão um pra cada um dos primeiros. */
+export function dividirConta(totalCents: number, pessoas: number): { pessoas: number; cents: number }[] {
+  const base = Math.floor(totalCents / pessoas), sobra = totalCents - base * pessoas;
+  return [...(sobra ? [{ pessoas: sobra, cents: base + 1 }] : []), { pessoas: pessoas - sobra, cents: base }];
 }
 
 export const pct = (n: number) => `${n.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;

@@ -6,8 +6,8 @@ import { type DadosCobranca, CALL_TYPES, ORDER_STATUSES, slugify, tableToken, va
 import { hashPin, PIN_DEMO, pinConfere } from "./regras";
 import { supabaseAdmin } from "./supabaseAdmin";
 import { lerOpcoes, type OpcoesPrato } from "./opcoes";
-import { cupomAte, type Cupom, type Periodo, type PlanoId } from "./planos";
-import { novoPagoAte, type Cobranca, baseDoPeriodo, fimDoTeste, travada } from "./assinatura";
+import { type Cupom, type Periodo, type PlanoId } from "./planos";
+import { novoPagoAte, type Cobranca, baseDoPeriodo, cupomNaCasa, testeDaCasa, travada } from "./assinatura";
 import { CUPOM_JA_USADO, chaveNome, hashDoc, hashIp, hashTel } from "./cupomUso";
 import type { AdminDados } from "./adminStats";
 import type {
@@ -40,7 +40,7 @@ const toRestaurant = (r: any): Restaurant => ({
   couvertCents: Number(r.couvert_cents ?? 0), couvertOn: !!r.couvert_on, tema: lerTema(r.tema), rodizio: lerRodizio(r.rodizio),
   boasVindas: r.boas_vindas ? lerBoasVindas(r.boas_vindas) : null,
   coupon: r.coupon_code ? { codigo: r.coupon_code, descontoCents: r.coupon_discount_cents ?? 0, ate: r.coupon_until } : null,
-  paidUntil: r.paid_until ?? null, testeAte: fimDoTeste(r.created_at),
+  paidUntil: r.paid_until ?? null, testeAte: testeDaCasa(r.created_at, r.coupon_until, r.coupon_discount_cents),
 });
 const toTable = (t: any): Table => ({ id: t.id, restaurantId: t.restaurant_id, number: t.number, token: t.token, openedAt: t.opened_at ?? null, people: t.people ?? null });
 const toCategory = (c: any): Category => ({ id: c.id, restaurantId: c.restaurant_id, name: c.name, position: c.position });
@@ -360,7 +360,8 @@ export async function listMyRestaurants(userId: string): Promise<MyRestaurant[]>
 export async function createRestaurant(userId: string, name: string, tableCount: number, plan: PlanoId = "mesa", billing: Periodo = "mensal", cupom: Cupom | null = null, dados: DadosCobranca | null = null, ip = ""): Promise<{ slug: string }> {
   // quem paga e como; a cobrança (Pix ou cartão) começa com payment_status "pendente"
   const cobranca = dados ? { billing_name: dados.nome, billing_doc: dados.documento, billing_phone: dados.telefone, billing_method: dados.metodo, payment_status: "pendente" } : {};
-  const comCupom = cupom ? { coupon_code: cupom.codigo, coupon_discount_cents: cupom.descontoCents, coupon_until: cupomAte(cupom)!.ate } : {};
+  const naCasa = cupomNaCasa(cupom);
+  const comCupom = naCasa ? { coupon_code: naCasa.codigo, coupon_discount_cents: naCasa.descontoCents, coupon_until: naCasa.ate } : {};
   // cupom: uma vez por CPF/CNPJ, celular e conta, mesmo que a casa antiga tenha sido apagada (migração 12)
   const uso = cupom ? {
     coupon_code: cupom.codigo, doc_hash: dados ? hashDoc(dados.documento) : `conta:${userId}`,
@@ -706,7 +707,7 @@ export async function dadosDoAdmin(desde: string): Promise<AdminDados> {
   };
 }
 
-/** Admin tira o desconto: as próximas cobranças saem com o preço cheio. */
+/** Admin tira o cupom: acaba o desconto ou os dias grátis extras. */
 export async function tirarCupom(restaurantId: string) {
   const res = await db().from("restaurants").update({ coupon_code: null, coupon_discount_cents: null, coupon_until: null }).eq("id", restaurantId).select("id");
   if (!check(res, "tirar cupom")?.length) throw new ApiError("Casa não encontrada", 404);
@@ -773,7 +774,7 @@ export async function casasPraLembrete() {
   if (semTabelaPagamentos(res.error)) return [];
   // e as que estão no fim dos dias grátis (ou acabaram há menos de um mês) sem ter pago
   const semPagamento = (check(await db().from("restaurants").select("*").eq("is_demo", false).is("paid_until", null), "casas em teste") as any[]).filter((r) => {
-    const fim = Date.parse(fimDoTeste(r.created_at) ?? "");
+    const fim = Date.parse(testeDaCasa(r.created_at, r.coupon_until, r.coupon_discount_cents) ?? "");
     return fim > agora - 30 * 86_400_000 && fim < agora + 4 * 86_400_000;
   });
   const linhas = [...(check(res, "casas pro lembrete") as any[]), ...semPagamento];
@@ -856,6 +857,14 @@ export async function contagens(desdeDia: string): Promise<ContagemDia[]> {
 /* ───── Respostas guardadas do admin (migração 17) ───── */
 
 const FALTA_17 = "Falta rodar a migração 17 (admin) no Supabase.";
+export async function usosDosCupons(codigos: string[]): Promise<Record<string, number>> {
+  const n = await Promise.all(codigos.map(async (c) => {
+    const res = await db().from("coupon_uses").select("id", { count: "exact", head: true }).eq("coupon_code", c);
+    check(res, "usos do cupom");
+    return [c, res.count ?? 0] as const;
+  }));
+  return Object.fromEntries(n);
+}
 export async function lerGuardado(chave: string): Promise<unknown> {
   const res = await db().from("guardados").select("valor").eq("chave", chave).maybeSingle();
   if (semLeads(res.error)) throw new ApiError(FALTA_17, 503);

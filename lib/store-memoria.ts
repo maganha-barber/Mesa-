@@ -3,10 +3,10 @@ import type { InfoCasa } from "./regras";
 import { ApiError } from "./erros";
 import { lerOpcoes, SEM_OPCOES } from "./opcoes";
 import { OPCOES_DEMO } from "./opcoes-demo";
-import { novoPagoAte, type Cobranca, baseDoPeriodo, fimDoTeste, travada } from "./assinatura";
+import { novoPagoAte, type Cobranca, baseDoPeriodo, cupomNaCasa, testeDaCasa, travada } from "./assinatura";
 import { CUPOM_JA_USADO, chaveNome } from "./cupomUso";
 import type { AdminDados } from "./adminStats";
-import { cupomAte, type Cupom, type Periodo, type PlanoId } from "./planos";
+import { type Cupom, type Periodo, type PlanoId } from "./planos";
 import { type DadosCobranca, hashPin, PIN_DEMO, pinConfere, slugify, tableToken, validateOrderLines, type ItemInput, type RawLine } from "./regras";
 import type {
   Call, CallType, Category, MenuItem, MyRestaurant, Order, OrderStatus,
@@ -357,10 +357,10 @@ export async function createRestaurant(userId: string, name: string, tableCount:
   }
   let slug = slugify(name);
   for (let n = 2; db.restaurants.some((r) => r.slug === slug); n++) slug = `${slugify(name)}-${n}`;
-  const r: Restaurant = { id: uid(), slug, name, tagline: "", coverPhoto: "", address: "", hours: "", isDemo: false, serviceFeePct: 10, plan, billing, hasStaffPin: false, coupon: cupomAte(cupom), couvertCents: 0, couvertOn: false, tema: null, rodizio: null };
+  const r: Restaurant = { id: uid(), slug, name, tagline: "", coverPhoto: "", address: "", hours: "", isDemo: false, serviceFeePct: 10, plan, billing, hasStaffPin: false, coupon: cupomNaCasa(cupom), couvertCents: 0, couvertOn: false, tema: null, rodizio: null };
   const agora = new Date().toISOString();
   criadas.set(r.id, agora);
-  r.testeAte = fimDoTeste(agora);
+  r.testeAte = testeDaCasa(agora, r.coupon?.ate, r.coupon?.descontoCents);
   db.restaurants.push(r);
   if (cupom) usosCupom[usosCupom.length - 1].restaurantId = r.id;
   db.members.push({ restaurantId: r.id, userId, role: "dono" });
@@ -560,6 +560,7 @@ export async function tirarCupom(restaurantId: string) {
   const r = db.restaurants.find((x) => x.id === restaurantId);
   if (!r) throw new ApiError("Casa não encontrada", 404);
   r.coupon = null;
+  r.testeAte = testeDaCasa(criadas.get(r.id), null, 0);
   return { ok: true };
 }
 
@@ -618,5 +619,8 @@ export async function contagens(desdeDia: string): Promise<ContagemDia[]> {
 /* ───── Respostas guardadas do admin (migração 17) ───── */
 const gg = globalThis as unknown as { __mesaiGuardados?: Map<string, unknown> };
 const guardados = (gg.__mesaiGuardados ??= new Map());
+export async function usosDosCupons(codigos: string[]): Promise<Record<string, number>> {
+  return Object.fromEntries(codigos.map((c) => [c, usosCupom.filter((u) => u.codigo === c).length]));
+}
 export async function lerGuardado(chave: string): Promise<unknown> { return guardados.get(chave) ?? null; }
 export async function guardar(chave: string, valor: unknown): Promise<void> { guardados.set(chave, valor); }

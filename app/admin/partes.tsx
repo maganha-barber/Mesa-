@@ -119,7 +119,7 @@ export function useAcoes(onMudou: () => void) {
       if (ok) await rodar({ action: "liberar", restaurantId: c.id, meses });
     },
     async semCupom(c: CasaStats) {
-      if (await popup.confirmar(`Tirar o cupom de ${c.name}?`, { texto: `As próximas cobranças saem com o preço cheio (${brl(c.mensalCents)} por mês).`, ok: "Tirar cupom", perigo: true })) await rodar({ action: "tirarCupom", restaurantId: c.id });
+      if (await popup.confirmar(`Tirar o cupom de ${c.name}?`, { texto: c.cupomDescontoCents ? `As próximas cobranças saem com o preço cheio (${brl(c.mensalCents)} por mês).` : "Os dias grátis acabam. Se a casa ainda não pagou, o painel trava na hora.", ok: "Tirar cupom", perigo: true })) await rodar({ action: "tirarCupom", restaurantId: c.id });
     },
     async excluir(email: string) {
       const ok = await popup.confirmar(`Excluir a conta ${email} de vez?`, {

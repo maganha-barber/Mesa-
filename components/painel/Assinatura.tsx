@@ -88,8 +88,8 @@ export function FaixaAssinatura({ slug, restaurant, onPago }: { slug: string; re
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-jabuticaba p-6 text-white">
       <div className="max-w-md text-center">
         <Lock className="mx-auto size-10 text-manga" />
-        <h2 className="mt-4 font-display text-3xl font-extrabold">Painel travado</h2>
-        <p className="mt-3 text-lg text-white/85">{s.nuncaPagou ? `O teste grátis terminou em ${data(s.ate)}. Assine pra continuar de onde parou.` : `A mensalidade venceu em ${data(s.ate)}. Pague pra voltar a receber os pedidos.`} Nada foi apagado: cardápio, mesas e histórico estão guardados. Até lá, as mesas veem o cardápio, mas não fazem pedidos.</p>
+        <h2 className="mt-4 font-display text-3xl font-extrabold">{s.nuncaPagou ? "Falta só a assinatura" : "Painel travado"}</h2>
+        <p className="mt-3 text-lg text-white/85">{s.nuncaPagou ? "Pague a assinatura e o painel abre na hora." : `A mensalidade venceu em ${data(s.ate)}. Pague pra voltar a receber os pedidos.`} {s.nuncaPagou ? "O cardápio e as mesas ficam guardados." : "Nada foi apagado: cardápio, mesas e histórico estão guardados."} Até lá, as mesas veem o cardápio, mas não fazem pedidos.</p>
         <div className="mt-6 flex justify-center"><BotaoPagar slug={slug} valorCents={valor} /></div>
         <Link href="/painel?lista" className="mt-5 inline-block font-semibold underline underline-offset-4">Ver as minhas casas</Link>
         {aviso === "nao" && <p className="mt-4 text-sm">Ainda não recebemos a confirmação. Se você já pagou, ela chega em alguns minutos.</p>}
@@ -130,7 +130,7 @@ export function CartaoAssinatura({ slug, restaurant }: { slug: string; restauran
         <div>
           <h2 className="font-display text-2xl font-extrabold tracking-[-0.02em]">Plano {restaurant.plan === "salao" ? "Salão" : "Mesa"}, {restaurant.billing}</h2>
           <p className="mt-1 text-lg">
-            {s.tipo === "pendente" ? "Ainda não ativada." : s.tipo === "teste" ? `Teste grátis até ${data(s.ate)}.` : s.tipo === "bloqueada" && s.nuncaPagou ? `O teste grátis terminou em ${data(s.ate)}.` : s.tipo === "bloqueada" || s.tipo === "atrasada" ? `Venceu em ${data(s.ate)}.` : `Paga até ${data(s.ate)}.`}
+            {s.tipo === "pendente" ? "Ainda não ativada." : s.tipo === "teste" ? `Teste grátis até ${data(s.ate)}.` : s.tipo === "bloqueada" && s.nuncaPagou ? "Ainda não assinada." : s.tipo === "bloqueada" || s.tipo === "atrasada" ? `Venceu em ${data(s.ate)}.` : `Paga até ${data(s.ate)}.`}
             {" "}Próxima: <b>{brl(prox.amountCents)}</b> {prox.months === 12 ? "por 12 meses" : "por 1 mês"}{prox.comDesconto ? " com desconto" : ""}.
           </p>
         </div>

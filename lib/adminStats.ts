@@ -1,5 +1,5 @@
 /* Números do painel de admin, calculados a partir dos dados crus do banco. */
-import { fimDoTeste, semPagar, situacao, type Situacao } from "./assinatura";
+import { semPagar, situacao, testeDaCasa, type Situacao } from "./assinatura";
 import { PLANOS, precoPlano } from "./planos";
 
 export interface AdminDados {
@@ -57,7 +57,7 @@ export function calcularAdmin(d: AdminDados, desde: string, admins: Set<string>,
     });
     const pagamentos = d.payments.filter((p) => p.restaurantId === r.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const p = precoPlano(r.plan, r.billing);
-    const s = situacao({ paidUntil: r.paidUntil, testeAte: fimDoTeste(r.createdAt) }, agora);
+    const s = situacao({ paidUntil: r.paidUntil, testeAte: testeDaCasa(r.createdAt, r.cupomAte, r.cupomDescontoCents) }, agora);
     const jaPagou = pagamentos.some((x) => x.status === "paga" && x.amountCents > TESTE_CENTS);
     return {
       id: r.id, slug: r.slug, name: r.name, isDemo: r.isDemo, plano: PLANOS[r.plan].nome, billing: r.billing, createdAt: r.createdAt,
