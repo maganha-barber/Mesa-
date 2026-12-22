@@ -46,3 +46,6 @@ next-env.d.ts
 
 .vercel
 .env*
+
+# leitor de cardápio: copiado do node_modules antes do build (scripts/copiar-ocr.mjs)
+/public/ocr/

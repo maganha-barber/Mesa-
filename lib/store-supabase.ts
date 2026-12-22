@@ -2,7 +2,7 @@ import "server-only";
 import { lerBoasVindas } from "./boasVindas";
 import type { InfoCasa } from "./regras";
 import { ApiError } from "./erros";
-import { type DadosCobranca, CALL_TYPES, ORDER_STATUSES, slugify, tableToken, validateOrderLines, type ItemInput, type RawLine } from "./regras";
+import { type DadosCobranca, CALL_TYPES, ORDER_STATUSES, slugify, tableToken, validateOrderLines, type ItemInput, planejarImportacao, type PratoImportado, type RawLine } from "./regras";
 import { hashPin, PIN_DEMO, pinConfere } from "./regras";
 import { supabaseAdmin } from "./supabaseAdmin";
 import { lerOpcoes, type OpcoesPrato } from "./opcoes";
@@ -481,6 +481,38 @@ export async function createItem(slug: string, input: ItemInput) {
     price_cents: input.priceCents, photo: input.photo, position: count + 1,
   };
   await comOpcoes(input.opcoes, (extra) => db().from("items").insert({ ...linha, ...extra }), "novo prato");
+}
+
+/** Cria de uma vez as categorias novas e os pratos lidos da foto. Se os pratos falharem, as categorias novas saem. */
+export async function importarCardapio(slug: string, itens: PratoImportado[]) {
+  const r = await restaurantBySlug(slug);
+  const [cats, pratos] = await Promise.all([
+    db().from("categories").select("id, name, position").eq("restaurant_id", r.id),
+    db().from("items").select("category_id, name").eq("restaurant_id", r.id),
+  ]);
+  const categorias = check(cats, "categorias") as { id: string; name: string; position: number }[];
+  const existentes = (check(pratos, "itens") as { category_id: string; name: string }[]).map((p) => ({ categoryId: p.category_id, name: p.name }));
+  const { criar, novas, pulados } = planejarImportacao(itens, categorias, existentes);
+  const ids = new Map<string, string>();
+  if (novas.length) {
+    const base = Math.max(0, ...categorias.map((c) => c.position ?? 0));
+    const linhas = novas.map((n, i) => ({ id: crypto.randomUUID(), restaurant_id: r.id, name: n.nome, position: base + i + 1 }));
+    check(await db().from("categories").insert(linhas), "novas categorias");
+    novas.forEach((n, i) => ids.set(n.chave, linhas[i].id));
+  }
+  if (criar.length) {
+    const linhas = criar.map((it, i) => ({
+      restaurant_id: r.id, category_id: it.categoryId ?? ids.get(it.chaveCategoria), name: it.name, description: it.description,
+      price_cents: it.priceCents, photo: "", position: existentes.length + i + 1,
+    }));
+    const { error } = await db().from("items").insert(linhas);
+    if (error) {
+      console.error("[importar cardápio]", error);
+      if (ids.size) await db().from("categories").delete().eq("restaurant_id", r.id).in("id", [...ids.values()]);
+      throw new ApiError("Não deu pra cadastrar os pratos. Nada foi salvo, tente de novo.", 500);
+    }
+  }
+  return { criados: criar.length, pulados };
 }
 
 export async function updateItem(slug: string, id: string, input: ItemInput) {
@@ -975,4 +1007,9 @@ export async function lerGuardado(chave: string): Promise<unknown> {
 }
 export async function guardar(chave: string, valor: unknown): Promise<void> {
   check(await db().from("guardados").upsert({ chave, valor, em: new Date().toISOString() }), "guardar");
+}
+/** Apaga os guardados de um tipo que ninguém mexe desde `antesDe`. */
+export async function limparGuardados(prefixo: string, antesDe: string): Promise<void> {
+  const res = await db().from("guardados").delete().like("chave", `${prefixo}%`).lt("em", antesDe);
+  if (res.error) console.error("[guardados] limpar:", res.error);
 }

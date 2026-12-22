@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { emailLigado, enviarEmail, etapaDoLembrete, textoDoLembrete } from "@/lib/lembretes";
+import { limparTestes } from "@/lib/testeServer";
 import { MESES_LEAD } from "@/lib/leads";
 import { casasPraLembrete, limparLeads, marcarLembrete } from "@/lib/store";
 
@@ -14,7 +15,7 @@ export async function GET(req: Request) {
   // prazo da política de privacidade: lead antigo que não virou cliente é apagado
   const limite = new Date();
   limite.setMonth(limite.getMonth() - MESES_LEAD);
-  await limparLeads(limite.toISOString());
+  await Promise.all([limparLeads(limite.toISOString()), limparTestes()]);
 
   if (!emailLigado()) return Response.json({ ok: false, erro: "Falta RESEND_API_KEY e EMAIL_FROM na Vercel" }, { status: 503 });
 

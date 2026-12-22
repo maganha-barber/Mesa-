@@ -1,3 +1,4 @@
+import { chaveDaMesa } from "@/lib/testeServer";
 import { ApiError } from "@/lib/erros";
 import { corpo, handle } from "@/lib/http";
 import { limitar } from "@/lib/limite";
@@ -14,7 +15,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
   const { token } = await params;
   return handle(async () => {
     const body = await corpo(req);
-    await limitar(`mesa:${token}`, 20, 60, "Muitas mudanças seguidas. Espere um minuto.");
+    await limitar(`mesa:${await chaveDaMesa(token)}`, 20, 60, "Muitas mudanças seguidas. Espere um minuto.");
     if (body.action === "rodizio") return entrarNoRodizio(token, validPessoas(body.people));
     if (body.action !== "pessoas") throw new ApiError("Ação inválida");
     await setTablePeopleByToken(token, validPessoas(body.people));

@@ -7,6 +7,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import QRCode from "qrcode";
+import { linkDaMesa } from "@/lib/teste";
 import { Acento } from "@/components/Marca";
 import { brl } from "@/lib/types";
 import type { Rodizio } from "@/lib/rodizio";
@@ -23,7 +24,7 @@ export function BoasVindas({ nome, tagline, capa, endereco, horario, mesa, rodiz
   // casa com rodízio: "Ver o cardápio" abre a pergunta rodízio ou à la carte
   const [escolhendo, setEscolhendo] = useState(false);
   useEffect(() => {
-    QRCode.toString(previa ? "https://www.xn--mesa-ypa.com" : window.location.href, { type: "svg", margin: 0, color: { dark: "#161616", light: "#ffffff" } }).then(setQr).catch(() => {});
+    QRCode.toString(previa ? "https://www.xn--mesa-ypa.com" : linkDaMesa(decodeURIComponent(window.location.pathname.split("/")[2] ?? "")), { type: "svg", margin: 0, color: { dark: "#161616", light: "#ffffff" } }).then(setQr).catch(() => {});
   }, [previa]);
   return (
     <div role="dialog" aria-modal="true" aria-label={`Boas-vindas ao ${nome}`} className={`${previa ? "absolute" : "fixed"} inset-0 z-40 flex flex-col overflow-y-auto bg-jabuticaba text-white`}>

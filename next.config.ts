@@ -47,6 +47,13 @@ const nextConfig: NextConfig = {
         { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
         { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" },
       ],
+    }, {
+      // o leitor de cardápio (WebAssembly) roda num worker próprio: só ele ganha essa permissão, o resto do site não
+      source: "/ocr/:path*",
+      headers: [
+        { key: "Content-Security-Policy", value: "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'" },
+        { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+      ],
     }];
   },
   partialPrefetching: true,

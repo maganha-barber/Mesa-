@@ -111,6 +111,38 @@ export function validItemInput(raw: Record<string, unknown>): ItemInput {
   return { categoryId, name, description, priceCents, photo, opcoes: validOpcoes(raw.opcoes) };
 }
 
+export interface PratoImportado { categoria: string; name: string; description: string; priceCents: number }
+/** Lista que saiu da foto do cardápio, já conferida pelo dono. */
+export function validImportacao(raw: unknown): PratoImportado[] {
+  if (!Array.isArray(raw) || !raw.length) throw new ApiError("Escolha pelo menos um prato");
+  if (raw.length > 200) throw new ApiError("Até 200 pratos por vez");
+  return raw.map((x) => {
+    const o = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
+    const { name, description, priceCents } = validItemInput({ name: o.name, description: o.description, priceCents: o.priceCents, categoryId: "nova", photo: "" });
+    if (priceCents < 1) throw new ApiError(`Coloque o preço de ${name}`);
+    return { categoria: validCategoryName(o.categoria), name, description, priceCents };
+  });
+}
+
+/** O que falta criar: categoria com o mesmo nome é aproveitada, prato repetido na mesma categoria fica de fora. */
+export function planejarImportacao(itens: PratoImportado[], categorias: { id: string; name: string }[], pratos: { categoryId: string; name: string }[]) {
+  const chave = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const idDe = new Map(categorias.map((c) => [chave(c.name), c.id]));
+  const novas = new Map<string, string>();
+  const tem = new Set(pratos.map((p) => `${p.categoryId}|${chave(p.name)}`));
+  const criar: (PratoImportado & { categoryId: string | null; chaveCategoria: string })[] = [];
+  for (const it of itens) {
+    const k = chave(it.categoria) || it.categoria, id = idDe.get(k) ?? null, unico = `${id ?? `nova:${k}`}|${chave(it.name) || it.name}`;
+    if (tem.has(unico)) continue;
+    tem.add(unico);
+    if (!id && !novas.has(k)) novas.set(k, it.categoria);
+    criar.push({ ...it, categoryId: id, chaveCategoria: k });
+  }
+  if (categorias.length + novas.size > 30) throw new ApiError("Máximo de 30 categorias. Junte algumas e tente de novo.");
+  if (pratos.length + criar.length > 400) throw new ApiError("Máximo de 400 pratos");
+  return { criar, novas: [...novas].map(([k, nome]) => ({ chave: k, nome })), pulados: itens.length - criar.length };
+}
+
 const idOk = (v: unknown) => {
   const s = String(v ?? "");
   return /^[a-z0-9-]{1,40}$/i.test(s) ? s : randomBytes(6).toString("hex");

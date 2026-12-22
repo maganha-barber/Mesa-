@@ -1,4 +1,6 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash } from "node:crypto";
 import type { InfoCasa } from "./regras";
 import { ApiError } from "./erros";
 import { lerOpcoes, SEM_OPCOES } from "./opcoes";
@@ -7,7 +9,7 @@ import { limiteDeMesas, maisDias, mesaForaDoPlano, novoPagoAte, type Libera, typ
 import { CUPOM_JA_USADO, chaveNome } from "./cupomUso";
 import type { AdminDados } from "./adminStats";
 import { PLANOS, type Cupom, type Periodo, type PlanoId } from "./planos";
-import { type DadosCobranca, hashPin, PIN_DEMO, pinConfere, slugify, tableToken, validateOrderLines, type ItemInput, type RawLine } from "./regras";
+import { type DadosCobranca, hashPin, PIN_DEMO, pinConfere, planejarImportacao, slugify, tableToken, validateOrderLines, type ItemInput, type PratoImportado, type RawLine } from "./regras";
 import type {
   Call, CallType, Category, MenuItem, MyRestaurant, Order, OrderStatus,
   PanelView, Restaurant, Table, TableView,
@@ -25,7 +27,7 @@ import { diaBR, type ContagemDia, type Evento, type Lead, type LeadInput, type S
  * Mesma interface da versão Supabase (store-supabase.ts). Usada quando não há chave do Supabase.
  * Reinicia quando o servidor reinicia.
  */
-interface Db {
+export interface Db {
   restaurants: Restaurant[];
   tables: Table[];
   categories: Category[];
@@ -38,7 +40,7 @@ interface Db {
 }
 
 /** Ingredientes e receitas da casa de exemplo. */
-function estoqueDemo(restaurantId: string, items: MenuItem[]): Ingrediente[] {
+function estoqueDemo(restaurantId: string, items: MenuItem[], uid: () => string = () => crypto.randomUUID()): Ingrediente[] {
   const ings: Ingrediente[] = ESTOQUE_DEMO.map((i) => ({ id: uid(), restaurantId, ...i }));
   const porNome = new Map(ings.map((i) => [i.name, i.id]));
   for (const it of items) {
@@ -50,7 +52,13 @@ function estoqueDemo(restaurantId: string, items: MenuItem[]): Ingrediente[] {
 
 const uid = () => crypto.randomUUID();
 
+/** Na casa de exemplo os ids são sempre os mesmos, em qualquer servidor: o prato que a tela mostrou é o que o pedido acha depois. */
+let fixo = 0;
+const uidFixo = () => createHash("sha256").update(`mesai-demo:${fixo++}`).digest("hex").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*$/, "$1-$2-$3-$4-$5");
+
 function seed(): Db {
+  fixo = 0;
+  const uid = uidFixo;
   const r: Restaurant = { id: uid(), slug: "demo", name: "Cantina da Praça", tagline: "Massa fresca e chope gelado",
     coverPhoto: "/fotos/lasanha-bolonhesa.jpg", address: "Praça da Matriz, 41", hours: "Ter a dom · 11h30 às 23h", isDemo: true, serviceFeePct: 10, plan: "salao", billing: "mensal", hasStaffPin: false, couvertCents: 1500, couvertOn: false, tema: null, rodizio: RODIZIO_DEMO };
   const tables: Table[] = Array.from({ length: 8 }, (_, i) => ({
@@ -93,12 +101,21 @@ function seed(): Db {
     pins: {},
     ingredientes: [],
   };
-  banco.ingredientes = estoqueDemo(r.id, banco.items);
+  banco.ingredientes = estoqueDemo(r.id, banco.items, uid);
   return banco;
 }
 
 const g = globalThis as unknown as { __mesaiDb?: Db };
-const db = (g.__mesaiDb ??= seed());
+const geral = (g.__mesaiDb ??= seed());
+const contexto = new AsyncLocalStorage<Db>();
+/** O banco do pedido de agora: o geral, ou o do teste de um visitante (lib/testeServer.ts). */
+const db = new Proxy(geral, {
+  get: (_, k) => Reflect.get(contexto.getStore() ?? geral, k),
+  set: (_, k, v) => Reflect.set(contexto.getStore() ?? geral, k, v),
+});
+export const bancoDeTeste = seed;
+export const comBanco = <T>(banco: Db, fn: () => Promise<T>) => contexto.run(banco, fn);
+export const ID_DEMO = seed().restaurants[0].id;
 db.pins ??= {}; // banco criado antes desse campo existir
 if (!db.ingredientes) { // banco criado antes do estoque
   const demo = db.restaurants.find((r) => r.isDemo);
@@ -415,6 +432,20 @@ export async function createItem(slug: string, input: ItemInput) {
   db.items.push({ id: uid(), restaurantId: r.id, ...resto, ...lerOpcoes(opcoes), available: true });
 }
 
+export async function importarCardapio(slug: string, itens: PratoImportado[]) {
+  const r = restaurantBySlug(slug);
+  const cats = db.categories.filter((c) => c.restaurantId === r.id);
+  const { criar, novas, pulados } = planejarImportacao(itens, cats, db.items.filter((i) => i.restaurantId === r.id));
+  let position = Math.max(0, ...cats.map((c) => c.position));
+  const ids = new Map(novas.map((n) => {
+    const id = uid();
+    db.categories.push({ id, restaurantId: r.id, name: n.nome, position: ++position });
+    return [n.chave, id];
+  }));
+  for (const it of criar) db.items.push({ id: uid(), restaurantId: r.id, categoryId: it.categoryId ?? ids.get(it.chaveCategoria)!, name: it.name, description: it.description, priceCents: it.priceCents, photo: "", ...lerOpcoes(SEM_OPCOES), available: true });
+  return { criados: criar.length, pulados };
+}
+
 export async function updateItem(slug: string, id: string, input: ItemInput) {
   const r = restaurantBySlug(slug);
   categoriaDaCasa(r.id, input.categoryId);
@@ -688,3 +719,6 @@ export async function usosDosCupons(codigos: string[]): Promise<Record<string, n
 }
 export async function lerGuardado(chave: string): Promise<unknown> { return guardados.get(chave) ?? null; }
 export async function guardar(chave: string, valor: unknown): Promise<void> { guardados.set(chave, valor); }
+export async function limparGuardados(prefixo: string, antesDe: string): Promise<void> {
+  for (const [k, v] of guardados) if (k.startsWith(prefixo) && (v as { em: number }).em < Date.parse(antesDe)) guardados.delete(k);
+}

@@ -1,7 +1,9 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { prepararTeste } from "./teste";
 
 export async function api<T>(url: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  prepararTeste(url);
   const res = await fetch(url, {
     method: body === undefined ? "GET" : "POST",
     headers: body === undefined ? undefined : { "Content-Type": "application/json" },

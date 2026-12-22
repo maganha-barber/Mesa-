@@ -121,6 +121,7 @@ export default function Privacidade() {
           ["Avisos já vistos da mesa", "Não repetir o mesmo aviso de pedido pronto ou cancelado.", "Até limpar o navegador."],
           ["Plano e cupom escolhidos", "Lembrar a escolha durante o cadastro.", "Até assinar ou limpar o navegador."],
           ["Origem da visita e passos já contados", "Somar a visita uma vez só e saber de qual site ela veio.", "Até fechar a aba."],
+          ["Número do teste (mesai_teste)", "Separar o seu teste na casa de exemplo do teste dos outros visitantes.", "Até fechar o navegador. O teste parado some em cerca de um dia."],
           ["Escolha sobre cookies", "Não perguntar de novo.", "Até limpar o navegador."],
           ["Lista limpa da cozinha", "Esconder pedidos já entregues na tela da cozinha daquele aparelho.", "Até limpar o navegador."],
         ]} />

@@ -1,16 +1,16 @@
 import { lerTema } from "@/lib/tema";
 import { requirePanelAccess, requirePanelAtivo } from "@/lib/auth";
 import { corpo, handle } from "@/lib/http";
-import { validCategoryName, validCouvert, validItemInput, validInfoCasa, validPessoas, validRodizio, validServiceFee, validPin } from "@/lib/regras";
+import { validCategoryName, validCouvert, validImportacao, validItemInput, validInfoCasa, validPessoas, validRodizio, validServiceFee, validPin } from "@/lib/regras";
 import {
-  ApiError, createCategory, createItem, deleteCategory, deleteItem, getPanelView, moveCategory, renameCategory,
+  ApiError, createCategory, createItem, importarCardapio, deleteCategory, deleteItem, getPanelView, moveCategory, renameCategory,
   resolveCall, setItemAvailable, setOrderStatus, setServiceFee, updateItem,
   closeTable, moveTable, setStaffPin, setCouvert, setTablePeople, setTema, setRodizio, setInfoCasa,
   salvarIngrediente, apagarIngrediente, mexerEstoque, salvarReceita,
 } from "@/lib/store";
 import { validDelta, validIngrediente, validReceita } from "@/lib/estoque-regras";
 
-const EDITA_CASA = new Set(["categoryCreate", "categoryRename", "categoryDelete", "categoryMove", "itemCreate", "itemUpdate", "itemDelete", "serviceFee", "staffPin", "couvert", "tema", "rodizio", "casaInfo", "ingredienteSalvar", "ingredienteApagar", "receita"]);
+const EDITA_CASA = new Set(["categoryCreate", "categoryRename", "categoryDelete", "categoryMove", "itemCreate", "cardapioImportar", "itemUpdate", "itemDelete", "serviceFee", "staffPin", "couvert", "tema", "rodizio", "casaInfo", "ingredienteSalvar", "ingredienteApagar", "receita"]);
 
 type Ctx = { params: Promise<{ slug: string }> };
 
@@ -53,6 +53,8 @@ export async function POST(req: Request, { params }: Ctx) {
         return deleteCategory(slug, id(body.id));
       case "categoryMove":
         return moveCategory(slug, id(body.id), body.dir === -1 ? -1 : 1);
+      case "cardapioImportar":
+        return importarCardapio(slug, validImportacao(body.itens));
       case "itemCreate":
         return createItem(slug, validItemInput(body.item ?? {}));
       case "itemUpdate":
