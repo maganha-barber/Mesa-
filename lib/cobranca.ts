@@ -1,9 +1,9 @@
 import "server-only";
-import { custoDasExtras, custoDaSubida, limiteDeMesas, NSU_MESAS, NSU_SUBIDA, periodoPago, proximaCobranca, situacao, ultimaPaga } from "./assinatura";
+import { custoDasExtras, custoDaSubida, limiteDeMesas, NSU_MESAS, NSU_SUBIDA, oQueLibera, periodoPago, proximaCobranca, situacao, ultimaPaga } from "./assinatura";
 import { ApiError } from "./erros";
 import { conferirPagamento, criarLink, infinitepayLigada } from "./infinitepay";
 import { MAX_MESAS_EXTRAS, PLANOS, reais, type Periodo, type PlanoId } from "./planos";
-import { cobrancaPorNsu, criarMesas, dadosDoPagador, entregarMesas, getRestaurantAccess, liberarCasa, listarCobrancas, marcarCobrancaPaga, mudarPlano, salvarCobranca, somarExtras, tirarCupom } from "./store";
+import { casaPorId, cobrancaPorNsu, criarMesas, dadosDoPagador, entregarMesas, getRestaurantAccess, liberarCasa, listarCobrancas, marcarCobrancaPaga, mudarPlano, salvarCobranca, somarExtras, tirarCupom, transacaoUsada } from "./store";
 import type { Restaurant } from "./types";
 
 export const SITE = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.xn--mesa-ypa.com").replace(/\/$/, "");
@@ -11,7 +11,9 @@ export const SITE = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.xn--mesa-y
 /** O que o painel mostra da assinatura. */
 export async function resumoAssinatura(r: Restaurant) {
   const cobrancas = await listarCobrancas(r.id);
-  return { ligado: infinitepayLigada(), situacao: situacao(r), proxima: proximaCobranca(r), cobrancas };
+  // só as pagas: o link de uma cobrança aberta (como o teste de R$ 1,00 do admin) não aparece pra casa
+  const pagas = cobrancas.filter((c) => c.status === "paga").map((c) => ({ ...c, url: "" }));
+  return { ligado: infinitepayLigada(), situacao: situacao(r), proxima: proximaCobranca(r), cobrancas: pagas };
 }
 
 /** Link pra pagar a próxima mensalidade. Reaproveita o link aberto dos últimos 3 dias se o valor for o mesmo. */
@@ -83,7 +85,7 @@ export async function trocarPeriodo(r: Restaurant, periodo: Periodo) {
 export async function acrescentarMesas(r: Restaurant, atuais: number, quantas: number, esperadoCents = 0, gratis = false): Promise<{ url?: string }> {
   if (!Number.isInteger(quantas) || quantas < 1) throw new ApiError("Escolha quantas mesas quer a mais");
   const extras = Math.max(0, atuais + quantas - limiteDeMesas(r));
-  if (!extras) { await criarMesas(r.id, quantas); return {}; }
+  if (!extras) { await criarMesas(r.id, quantas, limiteDeMesas(r)); return {}; }
   if (r.plan === "salao") throw new ApiError(r.proximoPlano ? "A casa vai passar pro plano Mesa. Pra ter mais mesas, continue no Salão." : `O Salão vai até ${PLANOS.salao.limiteMesas} mesas.`, 409);
   if ((r.mesasExtras ?? 0) + extras > MAX_MESAS_EXTRAS) throw new ApiError(`O plano Mesa vai até ${PLANOS.mesa.limiteMesas + MAX_MESAS_EXTRAS} mesas com as extras. Pra ter mais, mude pro Salão.`, 409);
   await somarExtras(r.id, 0); // confere o banco antes de abrir uma cobrança que não daria pra entregar
@@ -105,9 +107,11 @@ export async function confirmarPagamento(p: { orderNsu: string; transactionNsu: 
   const c = await cobrancaPorNsu(orderNsu);
   if (!c || (restaurantId && c.restaurantId !== restaurantId)) return false;
   if (c.status === "paga") return true;
+  if (await transacaoUsada(transactionNsu, orderNsu)) return false;
   const check = await conferirPagamento({ orderNsu, transactionNsu, invoiceSlug });
   if (!check.pago || check.amountCents < c.amountCents) return false;
   const receipt = p.receiptUrl && /^https:\/\//.test(p.receiptUrl) ? p.receiptUrl.slice(0, 500) : null;
-  await marcarCobrancaPaga(orderNsu, { invoiceSlug, transactionNsu, metodo: check.metodo, paidAmountCents: check.paidAmountCents || check.amountCents, receiptUrl: receipt });
-  return true;
+  const casa = await casaPorId(c.restaurantId);
+  const libera = oQueLibera(casa, c, await listarCobrancas(c.restaurantId));
+  return marcarCobrancaPaga(orderNsu, { invoiceSlug, transactionNsu, metodo: check.metodo, paidAmountCents: check.paidAmountCents || check.amountCents, receiptUrl: receipt }, libera).then(async (ok) => ok || (await cobrancaPorNsu(orderNsu))?.status === "paga");
 }

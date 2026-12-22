@@ -1,10 +1,11 @@
 import { confirmarPagamento } from "@/lib/cobranca";
 import { ApiError } from "@/lib/erros";
+import { corpo } from "@/lib/http";
 import { ipDe, limitar } from "@/lib/limite";
 
 /** Aviso da InfinitePay. Não é assinado: confirmarPagamento pergunta pra InfinitePay antes de liberar qualquer coisa. */
 export async function POST(req: Request) {
-  const b = (await req.json().catch(() => ({}))) as Record<string, unknown>;
+  const b = await corpo(req);
   const s = (v: unknown) => (typeof v === "string" ? v : "");
   try {
     // cada aviso faz uma consulta na InfinitePay: robô mandando aviso falso em massa é barrado aqui

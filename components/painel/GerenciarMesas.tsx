@@ -83,6 +83,7 @@ export function GerenciarMesas({ slug, restaurant: r, mesas, cobrancas, gratis =
               <div className="h-full rounded-full bg-manga" style={{ width: `${Math.min(100, (mesas / limite) * 100)}%` }} />
             </div>
           )}
+          {mesas > limite && <p role="alert" className="mt-3 rounded-[12px] bg-loucca-2 p-3 font-semibold">As mesas acima da {limite} estão sem receber pedidos, porque passam do plano pago. Mude pro Salão pra ligar todas de novo.</p>}
           <p className="mt-3 text-tinta-2">
             {livres > 0 ? `Você ainda pode pôr ${plural(livres)} sem pagar nada.` : noMesa ? "As mesas do seu plano já estão todas em uso." : ""}
             {noMesa && compraveis > 0 && ` Mesa extra: ${reais(MESA_EXTRA_CENTS * vezes)} por ${por} cada, até ${PLANOS.mesa.limiteMesas + MAX_MESAS_EXTRAS} mesas.`}

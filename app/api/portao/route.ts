@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { ApiError } from "@/lib/erros";
-import { handle } from "@/lib/http";
+import { corpo, handle } from "@/lib/http";
 import { ipDe, limitar } from "@/lib/limite";
 import { aparelhoConfiavel, conferirRecaptcha, lembrarAparelho } from "@/lib/recaptchaServer";
 
@@ -16,7 +16,7 @@ const REGRAS = {
 
 export async function POST(req: Request) {
   return handle(async () => {
-    const body = await req.json().catch(() => ({}));
+    const body = await corpo(req);
     const acao = String(body.acao ?? "") as keyof typeof REGRAS;
     const regra = REGRAS[acao];
     if (!regra) throw new ApiError("Ação desconhecida");

@@ -7,7 +7,7 @@ import { hashPin, PIN_DEMO, pinConfere } from "./regras";
 import { supabaseAdmin } from "./supabaseAdmin";
 import { lerOpcoes, type OpcoesPrato } from "./opcoes";
 import { PLANOS, type Cupom, type Periodo, type PlanoId } from "./planos";
-import { lerNsuMesas, limiteDeMesas, NSU_SUBIDA, novoPagoAte, planoDaCobranca, type Cobranca, baseDoPeriodo, cupomNaCasa, testeDaCasa, travada } from "./assinatura";
+import { limiteDeMesas, maisDias, mesaForaDoPlano, novoPagoAte, type Libera, type Cobranca, baseDoPeriodo, cupomNaCasa, testeDaCasa, travada } from "./assinatura";
 import { CUPOM_JA_USADO, chaveNome, hashDoc, hashIp, hashTel } from "./cupomUso";
 import type { AdminDados } from "./adminStats";
 import type {
@@ -69,8 +69,8 @@ async function tableByToken(token: string) {
 }
 
 /** Casa travada por falta de pagamento: ninguém vê o painel, então pedido e chamado não podem entrar. */
-function exigirAberta(r: Restaurant) {
-  if (travada(r)) throw new ApiError("Os pedidos por aqui estão pausados. Peça direto ao garçom.", 409);
+function exigirAberta(r: Restaurant, mesa: Table) {
+  if (travada(r) || mesaForaDoPlano(mesa.number, r)) throw new ApiError("Os pedidos por aqui estão pausados. Peça direto ao garçom.", 409);
 }
 
 async function restaurantBySlug(slug: string) {
@@ -122,7 +122,7 @@ export async function getTableView(token: string): Promise<TableView> {
 
 export async function placeOrder(token: string, lines: RawLine[]): Promise<Order> {
   const { table, restaurant } = await tableByToken(token);
-  exigirAberta(restaurant);
+  exigirAberta(restaurant, table);
   const ids = Array.isArray(lines) ? lines.map((l) => String(l?.itemId ?? "")).filter((x) => /^[0-9a-f-]{36}$/.test(x)) : [];
   const menu = ids.length
     ? pratosPraMesa(restaurant, check(await db().from("items").select("*").eq("restaurant_id", restaurant.id).in("id", ids), "itens do pedido").map(toItem), await ingredientesDe(restaurant.id))
@@ -153,7 +153,7 @@ async function semEnxurrada(tableId: string) {
  */
 export async function entrarNoRodizio(token: string, pessoas: number): Promise<Order> {
   const { table, restaurant } = await tableByToken(token);
-  exigirAberta(restaurant);
+  exigirAberta(restaurant, table);
   const rod = restaurant.rodizio;
   if (!rod?.on) throw new ApiError("Essa casa não está com rodízio agora", 409);
   const sessao = await pedidosDaSessao(table, restaurant.isDemo);
@@ -178,7 +178,7 @@ export async function setRodizio(restaurantId: string, rodizio: Rodizio) {
 export async function callWaiter(token: string, type: CallType): Promise<Call> {
   if (!CALL_TYPES.includes(type)) throw new ApiError("Tipo de chamado inválido");
   const { table, restaurant } = await tableByToken(token);
-  exigirAberta(restaurant);
+  exigirAberta(restaurant, table);
   const res = await db().from("calls").insert({
     restaurant_id: restaurant.id, table_id: table.id, table_number: table.number, type,
   }).select().single();
@@ -646,31 +646,52 @@ export async function cobrancaPorNsu(orderNsu: string) {
   return p ? { restaurantId: p.restaurant_id as string, ...toCobranca(p) } : null;
 }
 
+export async function casaPorId(id: string) {
+  const row = check(await db().from("restaurants").select("*").eq("id", id).maybeSingle(), "casa");
+  if (!row) throw new ApiError("Casa não encontrada", 404);
+  return toRestaurant(row);
+}
+
+/** A mesma transação não pode quitar duas cobranças. */
+export async function transacaoUsada(transactionNsu: string, orderNsu: string) {
+  const res = await db().from("payments").select("order_nsu").eq("transaction_nsu", transactionNsu).neq("order_nsu", orderNsu).limit(1);
+  return check(res, "transação repetida").length > 0;
+}
+
 /** Marca paga e soma os meses na casa. Só quem muda de "aberta" pra "paga" soma (webhook e volta do checkout podem chegar juntos). */
-export async function marcarCobrancaPaga(orderNsu: string, info: { invoiceSlug: string; transactionNsu: string; metodo: string | null; paidAmountCents: number; receiptUrl: string | null }) {
+export async function marcarCobrancaPaga(orderNsu: string, info: { invoiceSlug: string; transactionNsu: string; metodo: string | null; paidAmountCents: number; receiptUrl: string | null }, libera: Libera) {
   const res = await db().from("payments").update({
     status: "paga", paid_at: new Date().toISOString(), invoice_slug: info.invoiceSlug, transaction_nsu: info.transactionNsu,
     capture_method: info.metodo, paid_amount_cents: info.paidAmountCents, receipt_url: info.receiptUrl,
-  }).eq("order_nsu", orderNsu).eq("status", "aberta").select("restaurant_id, months, description");
+  }).eq("order_nsu", orderNsu).eq("status", "aberta").select("restaurant_id");
+  if (res.error?.code === "23505") return false; // essa transação já quitou outra cobrança (migração 21)
   const linhas = check(res, "marcar paga") as any[];
   if (!linhas.length) return false;
-  const { restaurant_id, months, description } = linhas[0];
-  const mesas = lerNsuMesas(orderNsu);
-  if (mesas) {
-    await entregarMesas(restaurant_id, mesas.extras, mesas.quantas);
-    return true;
+  try {
+    await liberar(linhas[0].restaurant_id, libera);
+  } catch (e) {
+    // a casa não foi liberada: a cobrança volta a ficar aberta e o próximo aviso da InfinitePay tenta de novo
+    await db().from("payments").update({ status: "aberta", paid_at: null }).eq("order_nsu", orderNsu);
+    throw e;
   }
-  if (orderNsu.startsWith(NSU_SUBIDA)) {
-    await mudarPlano(restaurant_id, { plan: "salao", proximoPlano: null });
-    return true;
-  }
-  const casa: any = check(await db().from("restaurants").select("*").eq("id", restaurant_id).maybeSingle(), "casa paga");
-  const plano = planoDaCobranca(description ?? "") ?? casa?.next_plan;
-  check(await db().from("restaurants").update({
-    paid_until: novoPagoAte(casa ? baseDoPeriodo(toRestaurant(casa)) : null, months), payment_status: "ativo",
-    ...(plano ? { plan: plano } : {}), ...(casa?.next_plan ? { next_plan: null } : {}), // a descida marcada começa agora
-  }).eq("id", restaurant_id), "liberar casa");
   return true;
+}
+
+async function liberar(restaurantId: string, libera: Libera) {
+  if (libera.tipo === "mesas") return entregarMesas(restaurantId, libera.extras, libera.quantas);
+  if (libera.tipo === "salao") return mudarPlano(restaurantId, { plan: "salao", proximoPlano: null });
+  // dois pagamentos ao mesmo tempo: só grava se ninguém mexeu na data desde a leitura
+  for (let tentativa = 0; tentativa < 4; tentativa++) {
+    const casa: any = check(await db().from("restaurants").select("*").eq("id", restaurantId).single(), "casa paga");
+    const base = baseDoPeriodo(toRestaurant(casa)), plano = libera.plano ?? (libera.tipo === "meses" ? casa.next_plan : null);
+    const muda = db().from("restaurants").update({
+      paid_until: libera.tipo === "meses" ? novoPagoAte(base, libera.meses) : maisDias(base, libera.dias), payment_status: "ativo",
+      ...(plano ? { plan: plano } : {}), ...(plano && casa.next_plan ? { next_plan: null } : {}), // a descida marcada começa agora
+      ...(plano === "salao" && casa.extra_tables ? { extra_tables: 0 } : {}),
+    }).eq("id", restaurantId);
+    if (check(await (casa.paid_until ? muda.eq("paid_until", casa.paid_until) : muda.is("paid_until", null)).select("id"), "liberar casa").length) return;
+  }
+  throw new ApiError("Falha no banco, tente de novo", 500);
 }
 
 const FALTA_20 = "Falta rodar a migração 20 (plano e mesas) no Supabase.";
@@ -690,11 +711,17 @@ export async function mudarPlano(restaurantId: string, { plan, billing, proximoP
   check(res, "próximo plano");
 }
 
-/** Continua a numeração das mesas que a casa já tem. Dois cliques juntos: o banco recusa o número repetido. */
-export async function criarMesas(restaurantId: string, quantas: number) {
-  const ult = check(await db().from("tables").select("number").eq("restaurant_id", restaurantId).order("number", { ascending: false }).limit(1), "última mesa") as { number: number }[];
-  const res = await db().from("tables").insert(Array.from({ length: quantas }, (_, i) => ({ restaurant_id: restaurantId, number: (ult[0]?.number ?? 0) + i + 1, token: tableToken() })));
-  if (res.error?.code === "23505") throw new ApiError("As mesas mudaram agora há pouco. Confira e tente de novo.", 409);
+/**
+ * Continua a numeração das mesas que a casa já tem, sem passar do `limite`. A conta e o próximo número saem da mesma leitura:
+ * se outro pedido criar mesas no meio, os números batem e o banco recusa. Clicar várias vezes junto não fura o limite.
+ */
+export async function criarMesas(restaurantId: string, quantas: number, limite: number) {
+  const mudou = () => new ApiError("As mesas mudaram agora há pouco. Confira e tente de novo.", 409);
+  const numeros = (check(await db().from("tables").select("number").eq("restaurant_id", restaurantId), "mesas da casa") as { number: number }[]).map((t) => t.number);
+  if (numeros.length + quantas > limite) throw mudou();
+  const ultima = Math.max(0, ...numeros);
+  const res = await db().from("tables").insert(Array.from({ length: quantas }, (_, i) => ({ restaurant_id: restaurantId, number: ultima + i + 1, token: tableToken() })));
+  if (res.error?.code === "23505") throw mudou();
   check(res, "novas mesas");
 }
 
@@ -717,8 +744,9 @@ const contarMesas = async (restaurantId: string) => {
 export async function entregarMesas(restaurantId: string, extras: number, quantas: number) {
   const ler = async () => toRestaurant(check(await db().from("restaurants").select("*").eq("id", restaurantId).single(), "casa das mesas"));
   if ((await ler()).plan === "mesa") await somarExtras(restaurantId, extras);
-  const criar = Math.min(quantas, limiteDeMesas(await ler()) - (await contarMesas(restaurantId)));
-  if (criar > 0) await criarMesas(restaurantId, criar);
+  const limite = limiteDeMesas(await ler()), criar = Math.min(quantas, limite - (await contarMesas(restaurantId)));
+  // as extras já estão na casa: se criar falhar, a pessoa põe as mesas no painel sem pagar de novo
+  if (criar > 0) await criarMesas(restaurantId, criar, limite).catch((e) => console.error("[mesas] pagas, mas não criadas", restaurantId, e));
 }
 
 /** Tira a última mesa da casa. As vendas dela ficam no histórico (migração 20). */

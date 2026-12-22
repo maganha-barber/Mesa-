@@ -37,7 +37,8 @@ function Cartao({ titulo, valor, agora, antes, inverter, detalhe }: { titulo: st
 }
 
 function baixarCsv(pedidos: Order[], periodo: Periodo) {
-  const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  // começo com = + - @ o Excel leria como fórmula: o apóstrofo deixa como texto
+  const esc = (v: string) => `"${v.replace(/^(?=[=+\-@\t\r])/, "'").replace(/"/g, '""')}"`;
   const linhas = [["Data", "Mesa", "Itens", "Situação", "Motivo (cancelado ou não pago)", "Total (R$)"].join(";")];
   for (const o of pedidos) {
     linhas.push([
@@ -50,7 +51,7 @@ function baixarCsv(pedidos: Order[], periodo: Periodo) {
   const url = URL.createObjectURL(new Blob(["﻿" + linhas.join("\n")], { type: "text/csv;charset=utf-8" }));
   const a = Object.assign(document.createElement("a"), { href: url, download: `pedidos-${periodo === "hoje" ? "hoje" : `${periodo}-dias`}.csv` });
   a.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 10_000); // o Safari cancela o download se soltar na hora
 }
 
 export function Financas({ slug, irPara }: { slug: string; irPara?: (aba: "qr" | "cardapio") => void }) {
@@ -80,10 +81,10 @@ export function Financas({ slug, irPara }: { slug: string; irPara?: (aba: "qr" |
   return (
     <div className={carregando && dados ? "opacity-70 transition" : "transition"}>
       <div className="flex flex-wrap items-center gap-3">
-        <div role="radiogroup" aria-label="Período" className="inline-flex rounded-[14px] bg-loucca-2 p-1">
+        <div role="radiogroup" aria-label="Período" className="flex max-w-full overflow-x-auto rounded-[14px] bg-loucca-2 p-1">
           {PERIODOS.map((p) => (
             <button key={p} role="radio" aria-checked={periodo === p} onClick={() => setPeriodo(p)}
-              className={`rounded-[10px] px-4 py-2.5 font-display text-base font-bold transition active:scale-95 ${periodo === p ? "bg-jabuticaba text-white" : "hover:bg-loucca-3"}`}>
+              className={`whitespace-nowrap rounded-[10px] px-3 py-2.5 font-display text-base font-bold transition active:scale-95 sm:px-4 ${periodo === p ? "bg-jabuticaba text-white" : "hover:bg-loucca-3"}`}>
               {NOME_PERIODO[p]}
             </button>
           ))}
@@ -193,10 +194,10 @@ export function Financas({ slug, irPara }: { slug: string; irPara?: (aba: "qr" |
           <section className="mt-6 rounded-[22px] bg-white p-5">
             <div className="flex flex-wrap items-center gap-3">
               <h3 className="mr-auto font-display text-xl font-extrabold">Todos os pedidos <span className="preco text-tinta-2">{lista.length}</span></h3>
-              <div className="inline-flex rounded-[12px] bg-loucca-2 p-1 text-base">
+              <div className="flex max-w-full overflow-x-auto rounded-[12px] bg-loucca-2 p-1 text-base">
                 {(["todos", "vendidos", "cancelados", "não pagos"] as const).map((f) => (
                   <button key={f} onClick={() => { setFiltro(f); pag.setPage(1); }}
-                    className={`rounded-[9px] px-3 py-1.5 font-semibold capitalize transition ${filtro === f ? "bg-white text-jabuticaba" : "text-tinta-2 hover:text-jabuticaba"}`}>{f}</button>
+                    className={`shrink-0 rounded-[9px] px-3 py-1.5 font-semibold first-letter:uppercase transition ${filtro === f ? "bg-white text-jabuticaba" : "text-tinta-2 hover:text-jabuticaba"}`}>{f}</button>
                 ))}
               </div>
               <button onClick={() => baixarCsv(lista, periodo)} disabled={!lista.length}
@@ -279,6 +280,7 @@ function Vazio() {
 function Barras({ serie }: { serie: Dados["serie"] }) {
   const max = Math.max(1, ...serie.map((s) => s.vendidoCents));
   const passo = serie.length > 45 ? 14 : serie.length > 14 ? 7 : serie.length > 12 ? 2 : 1;
+  const semana = serie.length <= 7 && serie.every((s) => s.rotulo.includes(" ")); // "seg 21/12" em duas linhas, pra caber no celular
   const total = serie.reduce((s, x) => s + x.vendidoCents, 0);
   if (!total) return <Vazio />;
   return (
@@ -298,7 +300,7 @@ function Barras({ serie }: { serie: Dados["serie"] }) {
         })}
       </div>
       <div className="mt-2 flex gap-[3px] text-xs text-tinta-2">
-        {serie.map((s, i) => <span key={s.chave} className="flex-1 overflow-visible whitespace-nowrap">{i % passo === 0 ? s.rotulo : ""}</span>)}
+        {serie.map((s, i) => <span key={s.chave} className="flex-1 overflow-visible whitespace-nowrap">{i % passo !== 0 ? "" : semana ? <><span className="block">{s.rotulo.split(" ")[0]}</span>{s.rotulo.split(" ")[1]}</> : s.rotulo}</span>)}
       </div>
     </div>
   );

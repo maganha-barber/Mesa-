@@ -166,6 +166,50 @@ export function novoPagoAte(paidUntil: string | null | undefined, meses: number,
   return d.toISOString();
 }
 
+/** Soma dias corridos a partir de quando a casa está paga (ou de hoje, se já venceu). */
+export function maisDias(paidUntil: string | null | undefined, dias: number, agora = Date.now()) {
+  const fim = paidUntil ? Date.parse(paidUntil) : NaN;
+  return new Date((Number.isFinite(fim) && fim > agora ? fim : agora) + dias * DIA).toISOString();
+}
+
+/** O que um pagamento confirmado libera. */
+export type Libera =
+  | { tipo: "meses"; meses: number; plano: Restaurant["plan"] | null }
+  | { tipo: "dias"; dias: number; plano: Restaurant["plan"] | null }
+  | { tipo: "salao" }
+  | { tipo: "mesas"; extras: number; quantas: number };
+
+/** Dias em que uma cobrança aberta segura o preço dela. */
+const DIAS_PRECO_SEGURO = 3;
+
+/**
+ * O link da InfinitePay não vence, então alguém pode guardar um barato e pagar meses depois. Na hora de liberar, o valor pago
+ * é comparado com o preço de agora: se não cobre, o dinheiro vira dias de assinatura na mesma proporção. Ninguém perde nada
+ * e ninguém ganha plano, mesa ou desconto que já passou.
+ */
+export function oQueLibera(r: Restaurant, c: Pick<Cobranca, "orderNsu" | "description" | "amountCents" | "months" | "createdAt">, cobrancas: Paga[], agora = Date.now()): Libera {
+  const pago = c.amountCents;
+  const emDias = (precoCents: number, diasDoPreco: number, plano: Restaurant["plan"] | null): Libera =>
+    ({ tipo: "dias", dias: Math.max(1, Math.floor((diasDoPreco * pago) / precoCents)), plano });
+  const mensal = () => emDias(proximaCobranca({ ...r, billing: "mensal", coupon: null }, agora).amountCents, 30, null);
+
+  const mesas = lerNsuMesas(c.orderNsu);
+  if (mesas) return r.plan === "mesa" && pago >= custoDasExtras(r, cobrancas, mesas.extras, agora) ? { tipo: "mesas", ...mesas } : mensal();
+  if (c.orderNsu.startsWith(NSU_SUBIDA)) return r.plan === "mesa" && pago >= custoDaSubida(r, cobrancas, agora) ? { tipo: "salao" } : mensal();
+
+  const plano = planoDaCobranca(c.description);
+  if (!plano) return { tipo: "meses", meses: c.months, plano: null }; // teste de R$ 1,00, que só o admin abre
+  const extras = plano === "mesa" && r.plan === "mesa" ? r.mesasExtras ?? 0 : 0;
+  const hoje = proximaCobranca({ ...r, plan: plano, proximoPlano: null, mesasExtras: extras, billing: c.months === 12 ? "anual" : "mensal" }, agora).amountCents;
+  const extrasPagas = Number(/\+ (\d+) mesas? extra/.exec(c.description)?.[1] ?? 0);
+  const recente = agora - Date.parse(c.createdAt) < DIAS_PRECO_SEGURO * DIA;
+  if (pago >= hoje || (recente && extrasPagas >= extras)) return { tipo: "meses", meses: c.months, plano };
+  return emDias(hoje, c.months === 12 ? 365 : 30, plano);
+}
+
+/** Mesa além do que o plano cobre: vê o cardápio, mas não pede. As mesas são numeradas em ordem, a partir da 1. */
+export const mesaForaDoPlano = (numero: number, r: Pick<Restaurant, "plan" | "proximoPlano" | "mesasExtras" | "isDemo">) => !r.isDemo && numero > limiteDeMesas(r);
+
 export interface Cobranca {
   orderNsu: string;
   description: string;

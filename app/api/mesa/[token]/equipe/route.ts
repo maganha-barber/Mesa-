@@ -1,5 +1,6 @@
 import { ApiError } from "@/lib/erros";
-import { handle } from "@/lib/http";
+import { corpo, handle } from "@/lib/http";
+import { ipDe, limitar } from "@/lib/limite";
 import { anotarPin, closeTable, moveTable, staffByPin, tablesWithStatus } from "@/lib/store";
 
 /** Tentativas erradas por mesa: 5 erros seguram a senha por 5 minutos (cliente chutando no tablet). */
@@ -13,10 +14,13 @@ const tentativas = (g.__mesaiPin ??= new Map());
 export async function POST(req: Request, { params }: { params: Promise<{ token: string }> }) {
   return handle(async () => {
     const { token } = await params;
-    const body = await req.json().catch(() => ({}));
+    const body = await corpo(req);
     const t = tentativas.get(token);
     if (t && t.ate > Date.now()) throw new ApiError("Muitas tentativas. Espere alguns minutos.", 429);
 
+    // conta antes de conferir, de uma vez no banco: mandar centenas de chutes ao mesmo tempo não passa da conta
+    await limitar(`pin:${token}`, 15, 300, "Muitas tentativas. Espere alguns minutos.");
+    await limitar(`pin-ip:${ipDe(req)}`, 200, 300, "Muitas tentativas. Espere alguns minutos.");
     const pin = String(body.pin ?? "").trim().slice(0, 12);
     const { table, restaurant, ok, bloqueadoAte, erros } = await staffByPin(token, pin);
     if (!restaurant.hasStaffPin) throw new ApiError("A casa ainda não criou a senha dos garçons. No painel: QR e tablet → Senha do tablet.", 409);

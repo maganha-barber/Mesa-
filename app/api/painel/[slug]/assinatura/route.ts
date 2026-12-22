@@ -1,6 +1,6 @@
 import { casaDoAdmin, requirePanelAccess } from "@/lib/auth";
 import { acrescentarMesas, confirmarPagamento, linkDePagamento, resumoAssinatura, trocarPeriodo, trocarPlano } from "@/lib/cobranca";
-import { handle } from "@/lib/http";
+import { corpo, handle } from "@/lib/http";
 import { limitar } from "@/lib/limite";
 import { ApiError, getPanelView, tirarUltimaMesa } from "@/lib/store";
 
@@ -21,7 +21,7 @@ export async function POST(req: Request, { params }: Ctx) {
   return handle(async () => {
     const acesso = await requirePanelAccess(slug);
     if (acesso.isDemo) throw new ApiError("A casa de exemplo não tem mensalidade", 403);
-    const body = await req.json().catch(() => ({}));
+    const body = await corpo(req);
     const { restaurant, tables } = await getPanelView(slug);
     if (body.action === "mesas") {
       await limitar(`mesas:${slug}`, 30, 3600, "Muitas mudanças seguidas. Tente de novo daqui a pouco.");

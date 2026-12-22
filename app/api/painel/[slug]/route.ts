@@ -1,6 +1,6 @@
 import { lerTema } from "@/lib/tema";
 import { requirePanelAccess, requirePanelAtivo } from "@/lib/auth";
-import { handle } from "@/lib/http";
+import { corpo, handle } from "@/lib/http";
 import { validCategoryName, validCouvert, validItemInput, validInfoCasa, validPessoas, validRodizio, validServiceFee, validPin } from "@/lib/regras";
 import {
   ApiError, createCategory, createItem, deleteCategory, deleteItem, getPanelView, moveCategory, renameCategory,
@@ -35,7 +35,7 @@ export async function POST(req: Request, { params }: Ctx) {
   const { slug } = await params;
   return handle(async () => {
     const acesso = await requirePanelAtivo(slug);
-    const body = await req.json().catch(() => ({}));
+    const body = await corpo(req);
     // O exemplo é aberto pra qualquer um testar pedidos, mas o cardápio e a taxa dele não mudam.
     if (acesso.isDemo && EDITA_CASA.has(String(body.action))) throw new ApiError("No restaurante de exemplo o cardápio não muda. Crie a sua casa pra editar.", 403);
     switch (body.action) {

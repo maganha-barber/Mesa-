@@ -3,7 +3,7 @@ import type { InfoCasa } from "./regras";
 import { ApiError } from "./erros";
 import { lerOpcoes, SEM_OPCOES } from "./opcoes";
 import { OPCOES_DEMO } from "./opcoes-demo";
-import { lerNsuMesas, limiteDeMesas, novoPagoAte, NSU_SUBIDA, planoDaCobranca, type Cobranca, baseDoPeriodo, cupomNaCasa, testeDaCasa, travada } from "./assinatura";
+import { limiteDeMesas, maisDias, mesaForaDoPlano, novoPagoAte, type Libera, type Cobranca, baseDoPeriodo, cupomNaCasa, testeDaCasa, travada } from "./assinatura";
 import { CUPOM_JA_USADO, chaveNome } from "./cupomUso";
 import type { AdminDados } from "./adminStats";
 import { PLANOS, type Cupom, type Periodo, type PlanoId } from "./planos";
@@ -120,8 +120,8 @@ function tableByToken(token: string) {
 }
 
 /** Casa travada por falta de pagamento: ninguém vê o painel, então pedido e chamado não podem entrar. */
-function exigirAberta(r: Restaurant) {
-  if (travada(r)) throw new ApiError("Os pedidos por aqui estão pausados. Peça direto ao garçom.", 409);
+function exigirAberta(r: Restaurant, mesa: Table) {
+  if (travada(r) || mesaForaDoPlano(mesa.number, r)) throw new ApiError("Os pedidos por aqui estão pausados. Peça direto ao garçom.", 409);
 }
 
 function restaurantBySlug(slug: string) {
@@ -151,7 +151,7 @@ export async function getTableView(token: string): Promise<TableView> {
 
 export async function placeOrder(token: string, lines: RawLine[]): Promise<Order> {
   const { table, restaurant } = tableByToken(token);
-  exigirAberta(restaurant);
+  exigirAberta(restaurant, table);
   const built = validateOrderLines(lines, pratosPraMesa(restaurant), { emRodizio: mesaNoRodizio(daSessao(table, restaurant.isDemo)), rodizio: restaurant.rodizio });
   semEnxurrada(table.id);
 
@@ -172,7 +172,7 @@ export async function placeOrder(token: string, lines: RawLine[]): Promise<Order
 
 export async function callWaiter(token: string, type: CallType): Promise<Call> {
   const { table, restaurant } = tableByToken(token);
-  exigirAberta(restaurant);
+  exigirAberta(restaurant, table);
   if (type !== "garcom" && type !== "conta") throw new ApiError("Tipo de chamado inválido");
   // Não duplica: se já tem chamado aberto do mesmo tipo, devolve ele.
   const open = openCallsOf(restaurant.id, table.id).find((c) => c.type === type);
@@ -276,7 +276,7 @@ function semEnxurrada(tableId: string) {
 }
 export async function entrarNoRodizio(token: string, pessoas: number): Promise<Order> {
   const { table, restaurant } = tableByToken(token);
-  exigirAberta(restaurant);
+  exigirAberta(restaurant, table);
   const rod = restaurant.rodizio;
   if (!rod?.on) throw new ApiError("Essa casa não está com rodízio agora", 409);
   const total = pessoasNoRodizio(daSessao(table, restaurant.isDemo)) + pessoas;
@@ -522,15 +522,33 @@ export async function cobrancaPorNsu(orderNsu: string) {
   return pagamentos.find((p) => p.orderNsu === orderNsu) ?? null;
 }
 
-export async function marcarCobrancaPaga(orderNsu: string, info: { invoiceSlug: string; transactionNsu: string; metodo: string | null; paidAmountCents: number; receiptUrl: string | null }) {
+export async function casaPorId(id: string) {
+  const r = db.restaurants.find((x) => x.id === id);
+  if (!r) throw new ApiError("Casa não encontrada", 404);
+  return r;
+}
+
+const transacoes = new Map<string, string>();
+/** A mesma transação não pode quitar duas cobranças. */
+export async function transacaoUsada(transactionNsu: string, orderNsu: string) {
+  const dona = transacoes.get(transactionNsu);
+  return !!dona && dona !== orderNsu;
+}
+
+export async function marcarCobrancaPaga(orderNsu: string, info: { invoiceSlug: string; transactionNsu: string; metodo: string | null; paidAmountCents: number; receiptUrl: string | null }, libera: Libera) {
   const p = pagamentos.find((x) => x.orderNsu === orderNsu && x.status === "aberta");
   if (!p) return false;
   Object.assign(p, { status: "paga", paidAt: new Date().toISOString(), captureMethod: info.metodo, paidAmountCents: info.paidAmountCents, receiptUrl: info.receiptUrl });
+  transacoes.set(info.transactionNsu, orderNsu);
   const r = db.restaurants.find((x) => x.id === p.restaurantId);
-  const mesas = lerNsuMesas(orderNsu);
-  if (r && mesas) await entregarMesas(r.id, mesas.extras, mesas.quantas);
-  else if (r && orderNsu.startsWith(NSU_SUBIDA)) Object.assign(r, { plan: "salao", proximoPlano: null, mesasExtras: 0 });
-  else if (r) Object.assign(r, { paidUntil: novoPagoAte(baseDoPeriodo(r), p.months), plan: planoDaCobranca(p.description) ?? r.proximoPlano ?? r.plan, proximoPlano: null });
+  if (!r) return true;
+  if (libera.tipo === "mesas") await entregarMesas(r.id, libera.extras, libera.quantas);
+  else if (libera.tipo === "salao") Object.assign(r, { plan: "salao", proximoPlano: null, mesasExtras: 0 });
+  else {
+    const base = baseDoPeriodo(r), plano = libera.plano ?? (libera.tipo === "meses" ? r.proximoPlano : null);
+    r.paidUntil = libera.tipo === "meses" ? novoPagoAte(base, libera.meses) : maisDias(base, libera.dias);
+    if (plano) Object.assign(r, { plan: plano, proximoPlano: null }, plano === "salao" ? { mesasExtras: 0 } : {});
+  }
   return true;
 }
 
@@ -552,7 +570,8 @@ export async function entregarMesas(restaurantId: string, extras: number, quanta
   const r = db.restaurants.find((x) => x.id === restaurantId);
   if (!r) return;
   if (r.plan === "mesa") await somarExtras(restaurantId, extras);
-  await criarMesas(restaurantId, Math.max(0, Math.min(quantas, limiteDeMesas(r) - db.tables.filter((t) => t.restaurantId === restaurantId).length)));
+  const limite = limiteDeMesas(r), criar = Math.min(quantas, limite - db.tables.filter((t) => t.restaurantId === restaurantId).length);
+  if (criar > 0) await criarMesas(restaurantId, criar, limite);
 }
 
 /** Tira a última mesa da casa. As vendas dela ficam no histórico. */
@@ -569,8 +588,10 @@ export async function tirarUltimaMesa(restaurantId: string) {
 }
 
 /** Continua a numeração das mesas que a casa já tem. */
-export async function criarMesas(restaurantId: string, quantas: number) {
-  const ultima = Math.max(0, ...db.tables.filter((t) => t.restaurantId === restaurantId).map((t) => t.number));
+export async function criarMesas(restaurantId: string, quantas: number, limite: number) {
+  const numeros = db.tables.filter((t) => t.restaurantId === restaurantId).map((t) => t.number);
+  if (numeros.length + quantas > limite) throw new ApiError("As mesas mudaram agora há pouco. Confira e tente de novo.", 409);
+  const ultima = Math.max(0, ...numeros);
   for (let i = 1; i <= quantas; i++) db.tables.push({ id: uid(), restaurantId, number: ultima + i, token: tableToken(), openedAt: null, people: null });
 }
 

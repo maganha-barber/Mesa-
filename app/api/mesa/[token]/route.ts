@@ -1,5 +1,6 @@
 import { ApiError } from "@/lib/erros";
-import { handle } from "@/lib/http";
+import { corpo, handle } from "@/lib/http";
+import { limitar } from "@/lib/limite";
 import { validPessoas } from "@/lib/regras";
 import { entrarNoRodizio, getTableView, setTablePeopleByToken } from "@/lib/store";
 
@@ -12,7 +13,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ token: 
 export async function POST(req: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   return handle(async () => {
-    const body = await req.json().catch(() => ({}));
+    const body = await corpo(req);
+    await limitar(`mesa:${token}`, 20, 60, "Muitas mudanças seguidas. Espere um minuto.");
     if (body.action === "rodizio") return entrarNoRodizio(token, validPessoas(body.people));
     if (body.action !== "pessoas") throw new ApiError("Ação inválida");
     await setTablePeopleByToken(token, validPessoas(body.people));
