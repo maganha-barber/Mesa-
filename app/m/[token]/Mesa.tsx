@@ -230,7 +230,9 @@ export default function MesaPage() {
       className={`flex items-center justify-between gap-3 whitespace-nowrap rounded-[12px] bg-manga px-4 py-3 font-display font-bold text-sobre-manga transition hover:bg-manga-hover active:scale-[0.98] disabled:bg-jabuticaba-2 disabled:text-white/60 ${extra}`}>
       <span className="flex items-center gap-2 text-base md:text-lg">
         <ShoppingBag className="size-5" />
-        {cartCount > 0 ? <>Meu pedido <span className="font-sans font-semibold">· {cartCount}</span></> : "Meu pedido"}
+        {/* celular estreito: "Pedido", pra caber o total sem cortar */}
+        <span className="max-[420px]:hidden">Meu pedido</span><span className="min-[421px]:hidden">Pedido</span>
+        {cartCount > 0 && <span className="font-sans font-semibold">· {cartCount}</span>}
       </span>
       {cartCount > 0 && <span className="preco text-lg md:text-xl">{cartTotal === 0 && emRodizio ? "Rodízio" : brl(cartTotal)}</span>}
     </button>
@@ -418,7 +420,7 @@ export default function MesaPage() {
         <div className="mx-auto flex max-w-6xl items-stretch gap-2 px-3 py-3 md:gap-3 md:px-8">
           {botaoGarcom("ring-2 ring-inset ring-jabuticaba")}
           {botaoConta("ring-2 ring-inset ring-jabuticaba")}
-          {botaoPedido("flex-1 disabled:bg-loucca-2 disabled:text-tinta-2")}
+          {botaoPedido("min-w-0 flex-1 disabled:bg-loucca-2 disabled:text-tinta-2")}
         </div>
       </div>
 
@@ -947,7 +949,8 @@ function FaixaRodizio({ rodizio, pessoas, cardapio, onTrocar, onAbrir }: {
   return (
     <button onClick={onAbrir} className="group flex w-full flex-wrap items-center gap-x-4 gap-y-3 rounded-[16px] bg-jabuticaba px-5 py-4 text-left text-white transition active:scale-[0.99]">
       <Acento className="w-8 shrink-0 text-manga" />
-      <span className="min-w-0 flex-1">
+      {/* basis: no celular o preço e o botão descem pra linha de baixo, em vez de espremer o nome uma palavra por linha */}
+      <span className="min-w-0 flex-1 basis-[12rem]">
         <span className="block font-display text-xl font-extrabold leading-tight md:text-2xl">{rodizio.nome} à vontade</span>
         <span className="block text-base text-white/80">{rodizio.detalhe || "Ou peça à la carte, item por item."}</span>
       </span>
