@@ -212,7 +212,7 @@ export default function PainelPage() {
 
         {tab === "pedidos" && <>
           {!soComandas && <PrimeirosPassos data={data} slug={slug} irPara={setTab} />}
-          <Pedidos slug={slug} orders={data.orders} tables={data.tables} comRodizio={!!casa.rodizio?.on} soComandas={soComandas} onStatus={(orderId, status, reason) => act({ action: "orderStatus", orderId, status, reason })} />
+          <Pedidos slug={slug} orders={data.orders} tables={data.tables} comRodizio={!!casa.rodizio?.on} onStatus={(orderId, status, reason) => act({ action: "orderStatus", orderId, status, reason })} />
         </>}
         {tab === "mesas" && <Salao data={data} act={act} slug={slug} refresh={refresh} />}
         {tab === "financas" && <Financas slug={slug} irPara={setTab} />}
