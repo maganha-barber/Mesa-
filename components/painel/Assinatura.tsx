@@ -172,12 +172,12 @@ export function CartaoAssinatura({ slug, restaurant, mesas, onMudou }: { slug: s
         <div>
           <h2 className="font-display text-2xl font-extrabold tracking-[-0.02em]">Plano {restaurant.plan === "salao" ? "Salão" : "Mesa"}, {restaurant.billing}</h2>
           <p className="mt-1 text-lg">
-            {gratis ? "Conta de admin: sempre paga, sem cobrança. " : ""}{cancelada ? `Cancelada. Funciona até ${data(s.ate)}.` : s.tipo === "pendente" ? "Ainda não ativada." : s.tipo === "teste" ? `Teste grátis até ${data(s.ate)}.` : s.tipo === "bloqueada" && s.nuncaPagou ? "Ainda não assinada." : s.tipo === "bloqueada" || s.tipo === "atrasada" ? `Venceu em ${data(s.ate)}.` : `Paga até ${data(s.ate)}.`}
-            {!cancelada && <>{" "}Próxima: <b>{brl(prox.amountCents)}</b> {prox.months === 12 ? "por 12 meses" : "por 1 mês"}{prox.comDesconto ? " com desconto" : ""}{restaurant.proximoPlano && restaurant.proximoPlano !== restaurant.plan ? ", já no plano Mesa" : ""}.</>}
+            {gratis && !cancelada ? "Conta de admin, sem cobrança. " : ""}{cancelada ? `Cancelada. Funciona até ${data(s.ate)}.` : s.tipo === "pendente" ? "Ainda não ativada." : s.tipo === "teste" ? `Teste grátis até ${data(s.ate)}.` : s.tipo === "bloqueada" && s.nuncaPagou ? "Ainda não assinada." : s.tipo === "bloqueada" || s.tipo === "atrasada" ? `Venceu em ${data(s.ate)}.` : `Paga até ${data(s.ate)}.`}
+            {!cancelada && !gratis && <>{" "}Próxima: <b>{brl(prox.amountCents)}</b> {prox.months === 12 ? "por 12 meses" : "por 1 mês"}{prox.comDesconto ? " com desconto" : ""}{restaurant.proximoPlano && restaurant.proximoPlano !== restaurant.plan ? ", já no plano Mesa" : ""}.</>}
             {cancelada && info?.cancelamento && info.cancelamento.devolverCents > 0 && " Quer continuar? Pague a próxima mensalidade e a assinatura volta."}
           </p>
         </div>
-        {(!cancelada || !!info?.cancelamento?.devolverCents) && <BotaoPagar slug={slug} valorCents={prox.amountCents} />}
+        {((!cancelada && !!info && !gratis) || !!info?.cancelamento?.devolverCents) && <BotaoPagar slug={slug} valorCents={prox.amountCents} />}
       </div>
       {pagas.length > 0 && (
         <ul className="mt-5 divide-y divide-loucca-3">

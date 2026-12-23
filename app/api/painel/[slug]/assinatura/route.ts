@@ -15,7 +15,7 @@ export async function GET(_req: Request, { params }: Ctx) {
     const acesso = await requirePanelAccess(slug);
     const [{ restaurant }, gratis] = await Promise.all([getPanelView(slug), casaDoAdmin(slug, acesso.id)]);
     const [resumo, cancelar] = await Promise.all([resumoAssinatura(restaurant), resumoCancelamento(restaurant)]);
-    return { ...resumo, ...cancelar, ...(gratis ? { cotacao: null } : {}), gratis };
+    return { ...resumo, ...cancelar, gratis };
   });
 }
 
@@ -28,7 +28,6 @@ export async function POST(req: Request, { params }: Ctx) {
     const { restaurant, tables } = await getPanelView(slug);
     if (body.action === "cancelar") {
       await limitar(`cancelar:${slug}`, 10, 3600, "Muitas tentativas seguidas. Tente de novo daqui a pouco.");
-      if (await casaDoAdmin(slug, acesso.id)) throw new ApiError("Conta de admin não tem mensalidade pra cancelar.", 409);
       return cancelarAssinatura(restaurant, { tipo: txt(body.tipo), devolverCents: Number(body.devolverCents) }, txt(body.motivo));
     }
     if (body.action === "voltar") {
