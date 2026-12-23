@@ -28,6 +28,8 @@ export interface Restaurant {
   coupon?: { codigo: string; descontoCents: number; ate: string } | null;
   /** mensalidade paga até essa data (null = ainda não pagou nenhuma) */
   paidUntil?: string | null;
+  /** assinatura cancelada: quando o acesso acaba (null = normal) */
+  cancelaEm?: string | null;
   /** fim dos dias grátis da casa nova */
   testeAte?: string | null;
   /** couvert artístico por pessoa; só entra na conta com `couvertOn` (noite de música) */
@@ -133,7 +135,7 @@ export interface Call {
  * O que o cliente da mesa pode ver da casa: tira o que é da assinatura (plano, período, cupom) e o endereço do painel.
  * Tudo que vai pra mesa passa por aqui.
  */
-export const casaPraMesa = (r: Restaurant): Restaurant => ({ ...r, slug: "", plan: "mesa", billing: "mensal", proximoPlano: null, mesasExtras: 0, coupon: null, paidUntil: null, testeAte: null });
+export const casaPraMesa = (r: Restaurant): Restaurant => ({ ...r, slug: "", plan: "mesa", billing: "mensal", proximoPlano: null, mesasExtras: 0, coupon: null, paidUntil: null, testeAte: null, cancelaEm: null });
 
 /** Pedidos seguidos que uma mesa pode mandar por minuto (evita alguém inundar a cozinha). */
 export const PEDIDOS_POR_MINUTO = 6;

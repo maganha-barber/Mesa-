@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { usePopup } from "@/components/Popup";
 import type { CasaStats, ContaAdmin, PagamentoAdmin } from "@/lib/adminStats";
+import type { Cancelamento } from "@/lib/cancelamento";
 import { api } from "@/lib/client";
 import type { ContagemDia, Lead } from "@/lib/leads";
 import { brl } from "@/lib/types";
@@ -9,7 +10,7 @@ import { brl } from "@/lib/types";
 /* Peças que as seções do admin dividem. */
 
 export type DadosAdmin = {
-  email: string; dias: number; casas: CasaStats[]; pagamentos: PagamentoAdmin[]; porMes: { mes: string; cents: number }[]; contasLogin: ContaAdmin[];
+  email: string; dias: number; casas: CasaStats[]; pagamentos: PagamentoAdmin[]; porMes: { mes: string; cents: number }[]; contasLogin: ContaAdmin[]; devolucoes: Cancelamento[];
   totais: {
     casas: number; pagantes: number; cortesias: number; pendentes: number; atrasadas: number; agora: number; mrrCents: number;
     recebidoCents: number; recebidoPeriodoCents: number; pedidos: number; contas: number; faturadoCents: number;
@@ -22,16 +23,18 @@ export const quando = (iso: string | null) => (iso ? new Date(iso).toLocaleStrin
 export const nomePeriodo = (dias: number) => (dias === 1 ? "24h" : dias === 365 ? "1 ano" : `${dias} dias`);
 export const linkWhats = (telefone: string, texto: string) => `https://wa.me/55${telefone.replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "")}?text=${encodeURIComponent(texto)}`;
 
-export type Grupo = "pagante" | "teste" | "cortesia" | "atrasada" | "travada";
+export type Grupo = "pagante" | "teste" | "cortesia" | "atrasada" | "travada" | "cancelada";
 export const GRUPOS: Record<Grupo, { nome: string; cor: string }> = {
   pagante: { nome: "Pagante", cor: "bg-[#d5efdf] text-[#14532d]" },
   teste: { nome: "Teste grátis", cor: "bg-manga/40 text-tinta" },
   cortesia: { nome: "Cortesia", cor: "bg-loucca-3 text-tinta" },
   atrasada: { nome: "Atrasada", cor: "bg-goiabada text-white" },
   travada: { nome: "Travada", cor: "bg-jabuticaba text-white" },
+  cancelada: { nome: "Cancelada", cor: "bg-loucca-2 text-tinta-2" },
 };
 export function grupoDa(c: CasaStats): Grupo {
   const t = c.situacao.tipo;
+  if (t === "cancelada" || (c.situacao.tipo === "bloqueada" && c.situacao.cancelou)) return "cancelada";
   if (t === "bloqueada") return "travada";
   if (t === "atrasada") return "atrasada";
   if (t === "teste" || t === "pendente") return "teste";
@@ -120,6 +123,9 @@ export function useAcoes(onMudou: () => void) {
     },
     async semCupom(c: CasaStats) {
       if (await popup.confirmar(`Tirar o cupom de ${c.name}?`, { texto: c.cupomDescontoCents ? `As próximas cobranças saem com o preço cheio (${brl(c.mensalCents)} por mês).` : "Os dias grátis acabam. Se a casa ainda não pagou, o painel trava na hora.", ok: "Tirar cupom", perigo: true })) await rodar({ action: "tirarCupom", restaurantId: c.id });
+    },
+    async devolvido(c: Cancelamento) {
+      if (await popup.confirmar(`Já devolveu ${brl(c.devolverCents)} pra ${c.casa}?`, { texto: "Só marca aqui que o dinheiro voltou, e a casa passa a ver isso no comprovante dela. A devolução em si é feita no app da InfinitePay.", ok: "Já devolvi" })) await rodar({ action: "devolvido", id: c.id });
     },
     async excluir(email: string) {
       const ok = await popup.confirmar(`Excluir a conta ${email} de vez?`, {

@@ -2,7 +2,7 @@ import { emailsAdmin, requireAdmin } from "@/lib/admin";
 import { calcularAdmin } from "@/lib/adminStats";
 import { corpo, handle } from "@/lib/http";
 import { linkDePagamento } from "@/lib/cobranca";
-import { ApiError, dadosDoAdmin, excluirConta, getPanelView, liberarCasa, tirarCupom } from "@/lib/store";
+import { ApiError, dadosDoAdmin, excluirConta, getPanelView, liberarCasa, marcarDevolvido, tirarCupom } from "@/lib/store";
 
 const PERIODOS = [1, 7, 30, 90, 365];
 
@@ -33,6 +33,7 @@ export async function POST(req: Request) {
       if (String(body.confirmacao ?? "").trim().toLowerCase() !== email) throw new ApiError("Digite o e-mail certinho pra confirmar");
       return excluirConta(email);
     }
+    if (body.action === "devolvido") return marcarDevolvido(String(body.id ?? "").match(/^[0-9a-f-]{36}$/i)?.[0] ?? "00000000-0000-0000-0000-000000000000");
     const id = String(body.restaurantId ?? "");
     if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ApiError("Casa não encontrada", 404);
     if (body.action === "tirarCupom") return tirarCupom(id);

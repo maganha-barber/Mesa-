@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { L, PaginaLegal, S, V } from "@/components/legal/PaginaLegal";
+import { DIAS_ARREPENDIMENTO, DIAS_UTEIS_DEVOLUCAO } from "@/lib/cancelamento";
 import { EMPRESA } from "@/lib/legal";
 import { PLANOS, reais, MAX_MESAS_EXTRAS, MESA_EXTRA_CENTS, MESES_PAGOS_NO_ANO } from "@/lib/planos";
 
@@ -45,7 +46,7 @@ export default function Termos() {
         `Mesa custa ${reais(mesa.mensalCents)} por mês (até ${mesa.limiteMesas} mesas) e Salão ${reais(salao.mensalCents)} por mês. Sem taxa por pedido.`,
         "Dias grátis só com cupom. Sem cupom, o painel e os pedidos abrem depois do primeiro pagamento.",
         "Nos primeiros 7 dias da primeira assinatura você pode desistir e recebe tudo de volta.",
-        "Depois disso, cancela quando quiser, sem multa. Vale até o fim do período já pago.",
+        "Depois disso, cancela pelo painel quando quiser, sem multa. No mensal, vale até o fim do período já pago; no anual, devolvemos o que sobrar.",
         "O cardápio, os preços, as taxas e o atendimento ao cliente da mesa são do restaurante.",
         "O Mesaí não recebe o pagamento da conta da mesa: isso fica entre o cliente e o restaurante.",
         "Se a mensalidade atrasar 15 dias, o painel e os pedidos das mesas ficam pausados até o pagamento.",
@@ -178,14 +179,19 @@ export default function Termos() {
       </Sec>
 
       <Sec id="cancelamento">
-        <p><b>Direito de desistir em 7 dias.</b> Na primeira assinatura de cada casa, o restaurante pode desistir em até 7 dias corridos depois do primeiro pagamento e recebe de volta o valor pago, no mesmo meio de pagamento.</p>
-        <p><b>Plano mensal.</b> Pode ser cancelado a qualquer momento, sem multa e sem fidelidade, pelo painel ou por e-mail. A casa continua funcionando até o fim do período já pago, e não há nova cobrança. Não há devolução proporcional de dias de um mês já começado.</p>
+        <p><b>Como cancelar.</b> Pelo painel, em <b>Assinatura → Cancelar assinatura</b>, a qualquer dia e hora, sem multa, sem fidelidade e sem precisar falar com ninguém. O pedido vale na hora em que é confirmado, e a tela mostra um comprovante com data e número de protocolo. Quem preferir, ou não conseguir entrar no painel, pode pedir pelo e-mail <V valor={EMPRESA.email} falta="e-mail de contato" />: vale a data em que o e-mail foi enviado.</p>
+        <p><b>Direito de desistir em {DIAS_ARREPENDIMENTO} dias.</b> Na primeira assinatura de cada casa, o restaurante pode desistir em até {DIAS_ARREPENDIMENTO} dias corridos depois do primeiro pagamento, sem dizer o motivo, e recebe de volta tudo o que pagou nesse período. A gente dá esse prazo a toda casa, seja empresa ou pessoa física. O painel e os pedidos param quando a desistência é confirmada.</p>
+        <p><b>Plano mensal.</b> A casa continua funcionando até o fim do período já pago, e não há nova cobrança. Não há devolução proporcional de dias de um mês já começado.</p>
         <p>
-          <b>Plano anual.</b> Pode ser cancelado a qualquer momento. Passados os 7 dias, devolvemos o valor dos meses inteiros que ainda
-          faltam, descontados os meses já usados calculados pelo preço mensal normal (sem o desconto do anual). A casa funciona até o fim
-          do mês em curso.
+          <b>Plano anual.</b> Passados os {DIAS_ARREPENDIMENTO} dias, devolvemos o valor pago menos os meses já usados, contando o mês em curso, cada um pelo
+          preço mensal normal (sem o desconto do anual). A casa funciona até o fim do mês em curso. Exemplo: no plano Mesa anual, de{" "}
+          {reais(mesa.mensalCents * MESES_PAGOS_NO_ANO)}, quem cancela no terceiro mês usou {reais(mesa.mensalCents * 3)} e recebe {reais(mesa.mensalCents * (MESES_PAGOS_NO_ANO - 3))}. A partir do
+          décimo mês não sobra valor a devolver, e a casa funciona até o fim do ano pago.
         </p>
-        <p>Devoluções são feitas em até 10 dias úteis depois do pedido, no mesmo meio de pagamento. No cartão, o prazo para aparecer na fatura depende do banco emissor.</p>
+        <p><b>Dias grátis.</b> Quem cancela durante o teste usa até o último dia grátis e não paga nada.</p>
+        <p><b>Mensalidade atrasada.</b> Quem cancela com a mensalidade vencida não precisa pagar os dias de atraso. O painel e os pedidos param na hora.</p>
+        <p><b>Devolução.</b> É feita em até {DIAS_UTEIS_DEVOLUCAO} dias úteis depois do pedido, no mesmo meio de pagamento. Se a empresa de pagamento não permitir mais o estorno, ou não permitir devolver só uma parte, a devolução é feita por Pix ao titular da assinatura. No cartão, o prazo para aparecer na fatura depende do banco emissor.</p>
+        <p><b>Voltar atrás.</b> Quando não há valor a devolver, o cancelamento pode ser desfeito pelo painel até o último dia de acesso. Depois disso, ou quando houver devolução, basta assinar de novo. O direito de desistir em {DIAS_ARREPENDIMENTO} dias vale só na primeira assinatura.</p>
       </Sec>
 
       <Sec id="restaurante">
@@ -283,7 +289,7 @@ export default function Termos() {
 
       <Sec id="encerramento">
         <L itens={[
-          "A assinatura vale por tempo indeterminado e se renova a cada período até ser cancelada.",
+          "A assinatura vale por tempo indeterminado e continua a cada período pago, até ser cancelada.",
           "O Mesaí pode suspender ou encerrar a conta, com aviso, se o restaurante violar estes termos e não corrigir em 5 dias. Em casos graves (fraude, conteúdo ilegal, risco à segurança de outras pessoas ou ordem judicial), a suspensão pode ser imediata.",
           "O Mesaí pode também deixar de oferecer o serviço, avisando com pelo menos 30 dias de antecedência e devolvendo o valor proporcional do período pago e não usado.",
         ]} />

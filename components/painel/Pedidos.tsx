@@ -22,7 +22,7 @@ const COLUNAS: { status: OrderStatus; titulo: string; curto: string; fundo: stri
 const MIN_ATRASO = 15;
 const minutosDesde = (iso: string) => Math.floor((Date.now() - Date.parse(iso)) / 60000);
 
-export function Pedidos({ slug, orders, tables, comRodizio, soComandas, onStatus }: { slug: string; orders: Order[]; tables: Table[]; comRodizio: boolean; /** tela da cozinha: sem resumo nem entregues */ soComandas: boolean; onStatus: (id: string, s: OrderStatus, reason?: string) => void }) {
+export function Pedidos({ slug, orders, tables, comRodizio, onStatus }: { slug: string; orders: Order[]; tables: Table[]; comRodizio: boolean; onStatus: (id: string, s: OrderStatus, reason?: string) => void }) {
   // "Limpar lista" só esconde nesta tela (guarda os ids neste aparelho); os pedidos continuam nas Finanças.
   const chaveLimpos = `mesai:limpos:${slug}`;
   const [limpos, setLimpos] = useState<Set<string>>(() => {
@@ -53,7 +53,7 @@ export function Pedidos({ slug, orders, tables, comRodizio, soComandas, onStatus
   return (
     <>
       {/* O dia num olhar */}
-      {!soComandas && <section aria-label="Resumo do dia" className="mb-6 grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
+      <section aria-label="Resumo do dia" className="mb-6 grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         <div className="relative overflow-hidden rounded-[20px] bg-jabuticaba p-3.5 text-white sm:p-5">
           <Acento className="absolute -right-4 -top-3 w-28 text-jabuticaba-2" />
           <p className="relative text-sm text-white/75 sm:text-base">Pedidos nas últimas 24h</p>
@@ -65,7 +65,7 @@ export function Pedidos({ slug, orders, tables, comRodizio, soComandas, onStatus
         <Resumo icone={<Armchair className="size-5" />} titulo="Mesas com conta aberta" valor={`${ocupadas}`} detalhe={`de ${tables.length} mesas`} cor="bg-manga" />
         <Resumo icone={<ChefHat className="size-5" />} titulo="Pratos na cozinha" valor={`${naCozinha}`} detalhe={naCozinha ? "entre novos e no fogo" : "cozinha tranquila"} cor="bg-[#f7dde4]" />
         <Resumo icone={<Trophy className="size-5" />} titulo="Mais pedido" valor={campeao ? campeao[0] : "—"} detalhe={campeao ? `${campeao[1]} ${campeao[1] === 1 ? "vez" : "vezes"} hoje` : "ainda sem pedidos"} cor="bg-loucca-2" texto />
-      </section>}
+      </section>
 
       <div role="group" aria-label="Fila" className="mb-3 grid grid-cols-3 gap-1 rounded-[14px] bg-white p-1 sm:hidden">
         {COLUNAS.map((c) => {
@@ -101,7 +101,7 @@ export function Pedidos({ slug, orders, tables, comRodizio, soComandas, onStatus
         })}
       </div>
 
-      {!soComandas && <section className="mt-10">
+      <section className="mt-10">
         <h2 className="flex items-center gap-2 font-display text-2xl font-extrabold tracking-[-0.02em]">
           <Acento className="w-6 text-jabuticaba-3" /> Entregues e cancelados
           {finalizados.length > 0 && <span className="preco ml-1 text-lg text-tinta-2">{finalizados.length}</span>}
@@ -141,7 +141,7 @@ export function Pedidos({ slug, orders, tables, comRodizio, soComandas, onStatus
             <Pagination {...pag} />
           </>
         )}
-      </section>}
+      </section>
     </>
   );
 }

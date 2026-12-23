@@ -1,14 +1,16 @@
 /* Números do painel de admin, calculados a partir dos dados crus do banco. */
+import type { Cancelamento } from "./cancelamento";
 import { semPagar, situacao, testeDaCasa, type Situacao } from "./assinatura";
 import { MESA_EXTRA_CENTS, MESES_PAGOS_NO_ANO, PLANOS, precoPlano } from "./planos";
 
 export interface AdminDados {
-  restaurants: { id: string; slug: string; name: string; isDemo: boolean; plan: "mesa" | "salao"; billing: "mensal" | "anual"; mesasExtras: number; createdAt: string | null; paidUntil: string | null; billingName: string; billingPhone: string; cupomAte: string | null; cupomDescontoCents: number; suspeita: string | null }[];
+  restaurants: { id: string; slug: string; name: string; isDemo: boolean; plan: "mesa" | "salao"; billing: "mensal" | "anual"; mesasExtras: number; createdAt: string | null; paidUntil: string | null; cancelaEm: string | null; billingName: string; billingPhone: string; cupomAte: string | null; cupomDescontoCents: number; suspeita: string | null }[];
   tables: { id: string; restaurantId: string; number: number; token: string }[];
   orders: { restaurantId: string; tableId: string; status: string; totalCents: number; createdAt: string }[];
   members: { restaurantId: string; userId: string; role: string }[];
   emails: Record<string, string>;
   payments: { restaurantId: string; amountCents: number; paidAmountCents: number | null; status: string; paidAt: string | null; createdAt: string; captureMethod: string | null }[];
+  cancelamentos: Cancelamento[];
 }
 
 /** Uma conta = pedidos seguidos da mesma mesa sem intervalo maior que 2 horas. */
@@ -19,6 +21,8 @@ export interface CasaStats {
   id: string; slug: string; name: string; isDemo: boolean; plano: string; billing: string; createdAt: string | null;
   donos: string[]; pagador: string; telefone: string;
   cupomAte: string | null; cupomDescontoCents: number; suspeita: string | null;
+  /** cancelamento em curso ou que encerrou a casa */
+  cancelamento: Cancelamento | null;
   situacao: Situacao;
   /** preço de tabela do plano, por mês */
   mensalCents: number;
@@ -57,13 +61,14 @@ export function calcularAdmin(d: AdminDados, desde: string, admins: Set<string>,
     });
     const pagamentos = d.payments.filter((p) => p.restaurantId === r.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     const p = precoPlano(r.plan, r.billing);
-    const s = situacao({ paidUntil: r.paidUntil, testeAte: testeDaCasa(r.createdAt, r.cupomAte, r.cupomDescontoCents) }, agora);
+    const s = situacao({ paidUntil: r.paidUntil, cancelaEm: r.cancelaEm, testeAte: testeDaCasa(r.createdAt, r.cupomAte, r.cupomDescontoCents) }, agora);
     const jaPagou = pagamentos.some((x) => x.status === "paga" && x.amountCents > TESTE_CENTS);
     return {
       id: r.id, slug: r.slug, name: r.name, isDemo: r.isDemo, plano: PLANOS[r.plan].nome, billing: r.billing, createdAt: r.createdAt,
       donos: d.members.filter((m) => m.restaurantId === r.id).map((m) => d.emails[m.userId] ?? m.userId.slice(0, 8)),
       pagador: r.billingName, telefone: r.billingPhone,
       cupomAte: r.cupomAte, cupomDescontoCents: r.cupomDescontoCents, suspeita: r.suspeita,
+      cancelamento: r.cancelaEm ? d.cancelamentos.find((c) => c.restaurantId === r.id && !c.desfeitoEm) ?? null : null,
       situacao: s, mensalCents: p.porMesCents + (r.plan === "mesa" ? Math.round(r.mesasExtras * MESA_EXTRA_CENTS * (r.billing === "anual" ? MESES_PAGOS_NO_ANO / 12 : 1)) : 0), jaPagou, cortesia: !jaPagou && !semPagar(s) && (s.tipo === "ativa" || s.tipo === "vencendo"),
       pedidosAgora: validos.filter((o) => agora - Date.parse(o.createdAt) < INTERVALO_CONTA_MS).length,
       mesas, contas: mesas.reduce((s, m) => s + m.contas, 0), pedidos: validos.length, cancelados: pedidosCasa.length - validos.length,
@@ -82,11 +87,13 @@ export function calcularAdmin(d: AdminDados, desde: string, admins: Set<string>,
     paga: p.status === "paga", teste: p.amountCents <= TESTE_CENTS, metodo: p.captureMethod, criadoEm: p.createdAt, pagoEm: p.paidAt,
   })).sort((a, b) => (b.pagoEm ?? b.criadoEm).localeCompare(a.pagoEm ?? a.criadoEm));
   const pagos = pagamentos.filter((p) => p.paga);
+  const devolvidos = d.cancelamentos.filter((c) => c.devolverCents > 0 && c.devolvidoEm);
+  const devolvido = (cs: Cancelamento[]) => cs.reduce((s, c) => s + c.devolverCents, 0);
   // os últimos 6 meses, contando o atual
   const [ano, mes] = mesBR(new Date(agora).toISOString()).split("-").map(Number);
   const porMes = Array.from({ length: 6 }, (_, i) => {
     const m = new Date(Date.UTC(ano, mes - 6 + i, 1)).toISOString().slice(0, 7);
-    return { mes: m, cents: pagos.filter((p) => p.pagoEm && mesBR(p.pagoEm) === m).reduce((s, p) => s + p.valorCents, 0) };
+    return { mes: m, cents: pagos.filter((p) => p.pagoEm && mesBR(p.pagoEm) === m).reduce((s, p) => s + p.valorCents, 0) - devolvido(devolvidos.filter((c) => mesBR(c.devolvidoEm!) === m)) };
   });
   const contasLogin: ContaAdmin[] = Object.entries(d.emails).map(([id, email]) => ({
     email, admin: admins.has(email.toLowerCase()),
@@ -94,16 +101,18 @@ export function calcularAdmin(d: AdminDados, desde: string, admins: Set<string>,
   })).sort((a, b) => a.casas.length - b.casas.length || a.email.localeCompare(b.email));
   return {
     casas, pagamentos, porMes, contasLogin,
+    /** cancelamentos com dinheiro a devolver, o mais antigo primeiro; a casa pode já ter sido apagada */
+    devolucoes: d.cancelamentos.filter((c) => c.devolverCents > 0 && !c.devolvidoEm && !c.desfeitoEm).sort((a, b) => a.criadoEm.localeCompare(b.criadoEm)),
     totais: {
       casas: reais.length,
       pagantes: pagantes.length,
       cortesias: emDia.length - pagantes.length,
       agora: reais.filter((c) => c.pedidosAgora > 0).length,
-      recebidoPeriodoCents: pagos.filter((p) => doPeriodo(p.pagoEm)).reduce((s, p) => s + p.valorCents, 0),
+      recebidoPeriodoCents: pagos.filter((p) => doPeriodo(p.pagoEm)).reduce((s, p) => s + p.valorCents, 0) - devolvido(devolvidos.filter((c) => doPeriodo(c.devolvidoEm))),
       pendentes: reais.filter((c) => semPagar(c.situacao)).length,
-      atrasadas: reais.filter((c) => c.situacao.tipo === "atrasada" || (c.situacao.tipo === "bloqueada" && !c.situacao.nuncaPagou)).length,
+      atrasadas: reais.filter((c) => c.situacao.tipo === "atrasada" || (c.situacao.tipo === "bloqueada" && !c.situacao.nuncaPagou && !c.situacao.cancelou)).length,
       mrrCents: pagantes.reduce((s, c) => s + valorPorMes(c, agora), 0),
-      recebidoCents: reais.reduce((s, c) => s + c.recebidoCents, 0),
+      recebidoCents: reais.reduce((s, c) => s + c.recebidoCents, 0) - devolvido(devolvidos),
       pedidos: reais.reduce((s, c) => s + c.pedidos, 0),
       contas: reais.reduce((s, c) => s + c.contas, 0),
       faturadoCents: reais.reduce((s, c) => s + c.faturadoCents, 0),

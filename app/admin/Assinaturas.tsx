@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ChevronDown, MessageCircle } from "lucide-react";
 import { valorPorMes, type CasaStats } from "@/lib/adminStats";
 import { Pagination, usePagination } from "@/components/Pagination";
+import { prazoDevolucao, type Cancelamento } from "@/lib/cancelamento";
 import { brl } from "@/lib/types";
 import { Busca } from "./Busca";
 import { ateDa, data, Etiqueta, Filtros, GRUPOS, grupoDa, linkWhats, Numero, Numeros, podeTirar, useAcoes, Vazio, type DadosAdmin, type Grupo } from "./partes";
@@ -12,16 +13,18 @@ function prazo(c: CasaStats) {
   const s = c.situacao;
   switch (s.tipo) {
     case "teste": return `acaba em ${plural(s.dias, "dia", "dias")} (${data(s.ate)})`;
+    case "cancelada": return `funciona até ${data(s.ate)}`;
     case "ativa": return `até ${data(s.ate)}`;
     case "vencendo": return `vence em ${plural(s.dias, "dia", "dias")} (${data(s.ate)})`;
     case "atrasada": return `venceu em ${data(s.ate)} · trava em ${plural(s.travaEm, "dia", "dias")}`;
-    case "bloqueada": return s.nuncaPagou ? `sem pagar desde ${data(s.ate)}` : `venceu em ${data(s.ate)}`;
+    case "bloqueada": return s.cancelou ? `encerrada em ${data(s.ate)}` : s.nuncaPagou ? `sem pagar desde ${data(s.ate)}` : `venceu em ${data(s.ate)}`;
     default: return "sem data";
   }
 }
 function mensagem(c: CasaStats) {
   const oi = `Oi${c.pagador ? `, ${c.pagador.split(" ")[0]}` : ""}! Aqui é do Mesaí. `;
   const s = c.situacao;
+  if (grupoDa(c) === "cancelada") return `${oi}Vi que a ${c.name} cancelou a assinatura. Deu tudo certo por aí?`;
   if (s.tipo === "teste") return `${oi}O teste grátis da ${c.name} vai até ${data(s.ate)}. Está precisando de alguma ajuda?`;
   if (s.tipo === "vencendo") return `${oi}A mensalidade da ${c.name} vence em ${data(s.ate)}. Dá pra pagar pelo painel, com Pix ou cartão.`;
   if (s.tipo === "atrasada") return `${oi}A mensalidade da ${c.name} venceu em ${data(s.ate)}. Dá pra pagar pelo painel, com Pix ou cartão. Posso ajudar?`;
@@ -49,6 +52,7 @@ export function Assinaturas({ d, onMudou }: { d: DadosAdmin; onMudou: () => void
         <Numero rotulo="Cortesia" valor={String(conta("cortesia"))} detalhe="Liberadas sem mensalidade" />
         <Numero rotulo="Atrasadas ou travadas" valor={String(conta("atrasada") + conta("travada"))} detalhe={`${plural(conta("atrasada"), "atrasada", "atrasadas")} · ${plural(conta("travada"), "travada", "travadas")}`} />
       </Numeros>
+      {d.devolucoes.length > 0 && <Devolucoes lista={d.devolucoes} casas={d.casas} acoes={acoes} />}
       <div className="mt-6 flex flex-wrap items-center gap-3">
         <Busca valor={busca} onChange={(v) => { setBusca(v); pag.setPage(1); }} dica="Buscar casa, dono, pagador ou telefone" />
         <Filtros valor={filtro} onChange={(k) => { setFiltro(k); pag.setPage(1); }} opcoes={[{ k: "todas" as const, nome: "Todas", n: reais.length }, ...(Object.keys(GRUPOS) as Grupo[]).map((k) => ({ k, nome: GRUPOS[k].nome, n: conta(k) }))]} />
@@ -60,6 +64,29 @@ export function Assinaturas({ d, onMudou }: { d: DadosAdmin; onMudou: () => void
       <Pagination {...pag} />
       <p className="mt-6 text-sm text-tinta-2">Cortesia é a casa em dia que nunca pagou uma mensalidade: liberada por aqui ou pelo teste de R$ 1. Ela não entra nas mensalidades por mês.</p>
     </>
+  );
+}
+
+/** Quem cancelou e tem dinheiro a receber de volta. A InfinitePay não devolve pela integração: é no app dela. */
+function Devolucoes({ lista, casas, acoes }: { lista: Cancelamento[]; casas: CasaStats[]; acoes: ReturnType<typeof useAcoes> }) {
+  return (
+    <section className="mt-3 rounded-[18px] bg-manga p-5 text-jabuticaba">
+      <h2 className="font-display text-xl font-extrabold">{lista.length === 1 ? "1 devolução a fazer" : `${lista.length} devoluções a fazer`}</h2>
+      <ul className="mt-3 space-y-2">
+        {lista.map((c) => {
+          const casa = casas.find((x) => x.id === c.restaurantId), prazo = prazoDevolucao(c.criadoEm);
+          return (
+            <li key={c.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-[14px] bg-white p-4 text-tinta">
+              <span className="min-w-[200px] flex-1"><b>{c.casa}</b>{casa?.pagador && ` · ${casa.pagador}`}
+                <span className="block text-sm text-tinta-2">{c.tipo === "arrependimento" ? "desistiu nos 7 dias" : "cancelou o anual"} em {data(c.criadoEm)} · pagou com {c.metodo === "pix" ? "Pix" : c.metodo === "credit_card" ? "cartão" : "InfinitePay"} · {c.protocolo}</span></span>
+              <span className="text-right max-sm:text-left"><b className="preco block text-lg">{brl(c.devolverCents)}</b><span className="text-sm text-tinta-2">até {data(prazo)}</span></span>
+              <button disabled={acoes.mudando} onClick={() => acoes.devolvido(c)} className="rounded-[10px] bg-jabuticaba px-3.5 py-2 font-semibold text-white disabled:opacity-50 max-sm:w-full">Já devolvi</button>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-3 text-sm">No app da InfinitePay: Seu negócio, Suas vendas, escolha a venda e toque em Cancelar venda. Se for devolver só uma parte, ou se o app não deixar mais cancelar, combine um Pix pro titular da assinatura.</p>
+    </section>
   );
 }
 
@@ -93,6 +120,7 @@ function Assinatura({ c, acoes }: { c: CasaStats; acoes: ReturnType<typeof useAc
             {c.cupomAte && <button disabled={acoes.mudando} onClick={() => acoes.semCupom(c)} className={`${botao} text-goiabada underline`}>Tirar cupom</button>}
             {podeTirar(c) && <button disabled={acoes.mudando} onClick={() => acoes.liberar(c, 0)} className={`${botao} text-goiabada underline`}>Tirar liberação</button>}
           </div>
+          {c.cancelamento && <p className="mt-3 text-sm">Cancelou em <b>{data(c.cancelamento.criadoEm)}</b> · {c.cancelamento.protocolo} · motivo: {c.cancelamento.motivo || "não disse"}{c.cancelamento.devolverCents > 0 && ` · devolução de ${brl(c.cancelamento.devolverCents)} ${c.cancelamento.devolvidoEm ? `feita em ${data(c.cancelamento.devolvidoEm)}` : "pendente"}`}</p>}
           <p className="mt-3 text-sm text-tinta-2">
             Dono: {c.donos.join(", ") || "—"}{c.telefone && ` · ${c.telefone}`} · já pagou {brl(c.recebidoCents)}
             {c.cupomAte && ` · cupom ${c.cupomDescontoCents ? `de ${brl(c.cupomDescontoCents)} por mês` : "de dias grátis"} até ${data(c.cupomAte)}`}

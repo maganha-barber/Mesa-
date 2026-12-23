@@ -16,6 +16,7 @@ export function Geral({ d, l }: { d: DadosAdmin; l: DadosLeads | null }) {
   const suspeitas = reais.filter((c) => c.suspeita);
   const avisos = [
     { n: novos.length, texto: novos.length === 1 ? "lead esperando resposta" : "leads esperando resposta", quem: novos.slice(0, 3).map((x) => x.restaurante).join(", "), aba: "leads" },
+    { n: d.devolucoes.length, texto: d.devolucoes.length === 1 ? "devolução a fazer" : "devoluções a fazer", quem: d.devolucoes.slice(0, 3).map((c) => c.casa).join(", "), aba: "assinaturas" },
     { n: atrasadas.length, texto: atrasadas.length === 1 ? "mensalidade atrasada" : "mensalidades atrasadas", quem: nomes(atrasadas), aba: "assinaturas" },
     { n: travadas.length, texto: travadas.length === 1 ? "casa travada" : "casas travadas", quem: nomes(travadas), aba: "assinaturas" },
     { n: acabando.length, texto: acabando.length === 1 ? "teste acabando" : "testes acabando", quem: nomes(acabando), aba: "assinaturas" },

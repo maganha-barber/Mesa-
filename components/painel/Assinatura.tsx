@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CreditCard, ExternalLink, Lock, CheckCircle2 } from "lucide-react";
+import { CancelarAssinatura, CancelarNaTrava, type InfoCancelamento } from "@/components/painel/Cancelar";
 import { GerenciarMesas } from "@/components/painel/GerenciarMesas";
 import { TrocarPlano } from "@/components/painel/TrocarPlano";
 import { api } from "@/lib/client";
@@ -76,6 +77,7 @@ const textoDaFaixa = (s: Situacao): string | null => {
     case "pendente": return "Ative a assinatura pra continuar usando o Mesaí. Pix ou cartão.";
     case "vencendo": return `Sua mensalidade vence em ${s.dias} ${s.dias === 1 ? "dia" : "dias"} (${data(s.ate)}).`;
     case "atrasada": return `A mensalidade venceu em ${data(s.ate)}. O painel trava em ${s.travaEm} ${s.travaEm === 1 ? "dia" : "dias"}.`;
+    case "cancelada": return `Assinatura cancelada. O painel e os pedidos funcionam até ${data(s.ate)}.`;
     default: return null;
   }
 };
@@ -117,15 +119,17 @@ export function FaixaAssinatura({ slug, restaurant, onPago }: { slug: string; re
   );
 
   if (s.tipo === "bloqueada") return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-jabuticaba p-6 text-white">
-      <div className="max-w-md text-center">
+    <div className="fixed inset-0 z-[80] flex overflow-y-auto bg-jabuticaba p-6 text-white">
+      <div className="m-auto w-full max-w-md text-center">
         <Lock className="mx-auto size-10 text-manga" />
-        <h2 className="mt-4 font-display text-3xl font-extrabold">{s.nuncaPagou ? "Falta só a assinatura" : "Painel travado"}</h2>
-        <p className="mt-3 text-lg text-white/85">{s.nuncaPagou ? "Pague a assinatura e o painel abre na hora." : `A mensalidade venceu em ${data(s.ate)}. Pague pra voltar a receber os pedidos.`} {s.nuncaPagou ? "O cardápio e as mesas ficam guardados." : "Nada foi apagado: cardápio, mesas e histórico estão guardados."} Até lá, as mesas veem o cardápio, mas não fazem pedidos.</p>
+        <h2 className="mt-4 font-display text-3xl font-extrabold">{s.cancelou ? "Assinatura encerrada" : s.nuncaPagou ? "Falta só a assinatura" : "Painel travado"}</h2>
+        {s.cancelou ? <p className="mt-3 text-lg text-white/85">O painel e os pedidos pararam em {data(s.ate)}. Quer voltar? Escolha o plano e pague: o cardápio, as mesas e o histórico continuam aqui.</p> :
+        <p className="mt-3 text-lg text-white/85">{s.nuncaPagou ? "Pague a assinatura e o painel abre na hora." : `A mensalidade venceu em ${data(s.ate)}. Pague pra voltar a receber os pedidos.`} {s.nuncaPagou ? "O cardápio e as mesas ficam guardados." : "Nada foi apagado: cardápio, mesas e histórico estão guardados."} Até lá, as mesas veem o cardápio, mas não fazem pedidos.</p>}
         <EscolherPlano slug={slug} restaurant={restaurant} onMudou={onPago} />
         <div className="mt-6 flex justify-center"><BotaoPagar slug={slug} valorCents={valor} /></div>
         <Link href="/painel?lista" className="mt-5 inline-block font-semibold underline underline-offset-4">Ver as minhas casas</Link>
         {aviso === "nao" && <p className="mt-4 text-sm">Ainda não recebemos a confirmação. Se você já pagou, ela chega em alguns minutos.</p>}
+        <CancelarNaTrava slug={slug} restaurant={restaurant} onMudou={onPago} />
       </div>
     </div>
   );
@@ -138,7 +142,7 @@ export function FaixaAssinatura({ slug, restaurant, onPago }: { slug: string; re
         <p className="flex-1 font-semibold">
           {aviso === "nao" ? "Ainda não recebemos a confirmação do pagamento. Se você já pagou, ela chega em alguns minutos." : texto}
         </p>
-        {texto && <BotaoPagar slug={slug} valorCents={valor} claro />}
+        {texto && s.tipo !== "cancelada" && <BotaoPagar slug={slug} valorCents={valor} claro />}
       </div>
     </div>
   );
@@ -146,17 +150,20 @@ export function FaixaAssinatura({ slug, restaurant, onPago }: { slug: string; re
 
 const METODO: Record<string, string> = { pix: "Pix", credit_card: "Cartão" };
 
+type InfoAssinatura = InfoCancelamento & { ligado: boolean; cobrancas: Cobranca[]; gratis?: boolean };
+
 /** Seção Assinatura: situação, próxima cobrança, mesas, troca de plano e histórico. */
 export function CartaoAssinatura({ slug, restaurant, mesas, onMudou }: { slug: string; restaurant: Restaurant; mesas: number; onMudou: () => void }) {
-  const [info, setInfo] = useState<{ ligado: boolean; cobrancas: Cobranca[]; gratis?: boolean } | null>(null);
+  const [info, setInfo] = useState<InfoAssinatura | null>(null);
+  const [vez, setVez] = useState(0);
   useEffect(() => {
     if (restaurant.isDemo) return;
-    api<{ ligado: boolean; cobrancas: Cobranca[]; gratis?: boolean }>(`/api/painel/${slug}/assinatura`).then(setInfo).catch(() => setInfo({ ligado: false, cobrancas: [] }));
-  }, [slug, restaurant.isDemo, restaurant.paidUntil]);
+    api<InfoAssinatura>(`/api/painel/${slug}/assinatura`).then(setInfo).catch(() => setInfo({ ligado: false, cobrancas: [], cancelamento: null, cotacao: null }));
+  }, [slug, restaurant.isDemo, restaurant.paidUntil, restaurant.cancelaEm, vez]);
   if (restaurant.isDemo) return null;
   const s = situacao(restaurant);
   const prox = proximaCobranca(restaurant);
-  const gratis = !!info?.gratis;
+  const gratis = !!info?.gratis, cancelada = s.tipo === "cancelada";
   const pagas = info?.cobrancas.filter((c) => c.status === "paga") ?? [];
   return (
     <>
@@ -165,11 +172,12 @@ export function CartaoAssinatura({ slug, restaurant, mesas, onMudou }: { slug: s
         <div>
           <h2 className="font-display text-2xl font-extrabold tracking-[-0.02em]">Plano {restaurant.plan === "salao" ? "Salão" : "Mesa"}, {restaurant.billing}</h2>
           <p className="mt-1 text-lg">
-            {gratis ? "Conta de admin: sempre paga, sem cobrança. " : ""}{s.tipo === "pendente" ? "Ainda não ativada." : s.tipo === "teste" ? `Teste grátis até ${data(s.ate)}.` : s.tipo === "bloqueada" && s.nuncaPagou ? "Ainda não assinada." : s.tipo === "bloqueada" || s.tipo === "atrasada" ? `Venceu em ${data(s.ate)}.` : `Paga até ${data(s.ate)}.`}
-            {" "}Próxima: <b>{brl(prox.amountCents)}</b> {prox.months === 12 ? "por 12 meses" : "por 1 mês"}{prox.comDesconto ? " com desconto" : ""}{restaurant.proximoPlano && restaurant.proximoPlano !== restaurant.plan ? ", já no plano Mesa" : ""}.
+            {gratis && !cancelada ? "Conta de admin, sem cobrança. " : ""}{cancelada ? `Cancelada. Funciona até ${data(s.ate)}.` : s.tipo === "pendente" ? "Ainda não ativada." : s.tipo === "teste" ? `Teste grátis até ${data(s.ate)}.` : s.tipo === "bloqueada" && s.nuncaPagou ? "Ainda não assinada." : s.tipo === "bloqueada" || s.tipo === "atrasada" ? `Venceu em ${data(s.ate)}.` : `Paga até ${data(s.ate)}.`}
+            {!cancelada && !gratis && <>{" "}Próxima: <b>{brl(prox.amountCents)}</b> {prox.months === 12 ? "por 12 meses" : "por 1 mês"}{prox.comDesconto ? " com desconto" : ""}{restaurant.proximoPlano && restaurant.proximoPlano !== restaurant.plan ? ", já no plano Mesa" : ""}.</>}
+            {cancelada && info?.cancelamento && info.cancelamento.devolverCents > 0 && " Quer continuar? Pague a próxima mensalidade e a assinatura volta."}
           </p>
         </div>
-        <BotaoPagar slug={slug} valorCents={prox.amountCents} />
+        {((!cancelada && !!info && !gratis) || !!info?.cancelamento?.devolverCents) && <BotaoPagar slug={slug} valorCents={prox.amountCents} />}
       </div>
       {pagas.length > 0 && (
         <ul className="mt-5 divide-y divide-loucca-3">
@@ -185,8 +193,9 @@ export function CartaoAssinatura({ slug, restaurant, mesas, onMudou }: { slug: s
       )}
       {info && !info.ligado && <p className="mt-4 text-sm text-tinta-2">O pagamento ainda não está ligado neste servidor.</p>}
     </section>
-    {info && <GerenciarMesas slug={slug} restaurant={restaurant} mesas={mesas} cobrancas={info.cobrancas} gratis={gratis} onMudou={onMudou} />}
-    {info && <TrocarPlano slug={slug} restaurant={restaurant} mesas={mesas} cobrancas={info.cobrancas} gratis={gratis} onMudou={onMudou} />}
+    {info && !cancelada && <GerenciarMesas slug={slug} restaurant={restaurant} mesas={mesas} cobrancas={info.cobrancas} gratis={gratis} onMudou={onMudou} />}
+    {info && !cancelada && <TrocarPlano slug={slug} restaurant={restaurant} mesas={mesas} cobrancas={info.cobrancas} gratis={gratis} onMudou={onMudou} />}
+    {info && <CancelarAssinatura slug={slug} restaurant={restaurant} info={info} onMudou={() => { setVez((v) => v + 1); onMudou(); }} />}
     </>
   );
 }

@@ -74,7 +74,7 @@ export function Admin() {
 
   const pendencias: Partial<Record<Aba, number>> = {
     leads: l?.leads.filter((x) => x.status === "novo").length ?? 0,
-    assinaturas: d.casas.filter((c) => !c.isDemo && ["atrasada", "travada"].includes(grupoDa(c))).length,
+    assinaturas: d.casas.filter((c) => !c.isDemo && ["atrasada", "travada"].includes(grupoDa(c))).length + d.devolucoes.length,
   };
   return (
     <div className="flex min-h-svh flex-1 flex-col bg-loucca lg:flex-row">

@@ -15,7 +15,7 @@ export function Financas({ d }: { d: DadosAdmin }) {
   const pag = usePagination(filtro === "pagas" ? pagas : abertas, 10);
   const [agora] = useState(() => Date.now());
   // quem já paga e vence nos próximos 30 dias; no anual, a renovação é de 10 mensalidades
-  const proximas = d.casas.filter((c) => !c.isDemo && c.jaPagou && ateDa(c) && Date.parse(ateDa(c)!) > agora && Date.parse(ateDa(c)!) < agora + 30 * 86_400_000)
+  const proximas = d.casas.filter((c) => !c.isDemo && c.jaPagou && !c.cancelamento && ateDa(c) && Date.parse(ateDa(c)!) > agora && Date.parse(ateDa(c)!) < agora + 30 * 86_400_000)
     .map((c) => ({ id: c.id, nome: c.name, ate: ateDa(c)!, cents: valorPorMes(c) * (c.billing === "anual" ? 12 : 1) })).sort((a, b) => a.ate.localeCompare(b.ate));
   const previsto = proximas.reduce((s, p) => s + p.cents, 0);
   return (
@@ -24,7 +24,7 @@ export function Financas({ d }: { d: DadosAdmin }) {
         <Numero destaque rotulo={`Recebido · ${nomePeriodo(d.dias)}`} valor={brl(d.totais.recebidoPeriodoCents)} detalhe="Já com os testes de R$ 1" />
         <Numero rotulo="Mensalidades por mês" valor={brl(d.totais.mrrCents)} detalhe={`${d.totais.pagantes} ${d.totais.pagantes === 1 ? "casa pagante" : "casas pagantes"}`} />
         <Numero rotulo="A receber em 30 dias" valor={brl(previsto)} detalhe={`${proximas.length} ${proximas.length === 1 ? "renovação" : "renovações"}`} />
-        <Numero rotulo="Recebido no total" valor={brl(d.totais.recebidoCents)} detalhe="Desde o começo" />
+        <Numero rotulo="Recebido no total" valor={brl(d.totais.recebidoCents)} detalhe="Desde o começo, já sem o que foi devolvido" />
       </Numeros>
       <div className="mt-3 grid gap-3 lg:grid-cols-2">
         <Cartao titulo="Recebido por mês"><Barras linhas={d.porMes.map((m) => ({ nome: nomeMes(m.mes), n: m.cents, texto: brl(m.cents) }))} /></Cartao>
