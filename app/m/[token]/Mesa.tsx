@@ -544,7 +544,7 @@ export default function MesaPage() {
           {conta.taxaPct > 0 && <p className="mt-2 text-sm text-tinta-2">A taxa de serviço é opcional. Se não quiser pagar, é só avisar o garçom.</p>}
           {conta.couvertCents > 0 && <p className="mt-1 text-sm text-tinta-2">Hoje tem música ao vivo: o couvert é por pessoa. Ajuste quantas pessoas estão na mesa.</p>}
         </section>
-        {conta.totalCents > 0 && <DividirConta totalCents={conta.totalCents} pessoas={data.table.people} />}
+        {conta.totalCents > 0 && <DividirConta totalCents={conta.totalCents} />}
 
         <button onClick={() => call("conta")} disabled={billCalled || conta.linhas.length === 0}
           className={`mt-4 flex w-full items-center justify-center gap-2.5 rounded-[12px] px-5 py-4 font-display text-lg font-bold transition active:scale-[0.99] disabled:cursor-default ${billCalled ? "bg-goiabada text-white" : "bg-manga text-sobre-manga hover:bg-manga-hover disabled:opacity-50"}`}>

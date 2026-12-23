@@ -153,7 +153,7 @@ function ContaDaMesa({ m, data, livres, act, slug, fechar }: { slug: string; m: 
             {conta.couvertCents > 0 && <div className="flex justify-between"><dt>Couvert ({conta.pessoas} {conta.pessoas === 1 ? "pessoa" : "pessoas"})</dt><dd className="preco">{brl(conta.couvertCents)}</dd></div>}
             <div className="flex items-baseline justify-between font-display text-2xl font-extrabold"><dt>Total</dt><dd className="preco">{brl(conta.totalCents)}</dd></div>
           </dl>
-          {conta.totalCents > 0 && <DividirConta totalCents={conta.totalCents} pessoas={m.mesa.people} />}
+          {conta.totalCents > 0 && <DividirConta totalCents={conta.totalCents} />}
         </>
       )}
     </Sheet>
