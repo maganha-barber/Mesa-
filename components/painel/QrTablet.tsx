@@ -1,11 +1,12 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { linkDaMesa } from "@/lib/teste";
-import { ExternalLink, Lock, Play, Printer } from "lucide-react";
+import { ExternalLink, Lock, Printer } from "lucide-react";
 import { Logo } from "@/components/Marca";
 import { Pagination, usePagination } from "@/components/Pagination";
 import type { Restaurant, Table } from "@/lib/types";
+import { VideoAjuda } from "./VideoAjuda";
 
 export function QrTablet({ restaurant, tables, act }: { restaurant: Restaurant; tables: Table[]; act: (b: Record<string, unknown>) => Promise<boolean> }) {
   const pag = usePagination(tables, 12);
@@ -93,29 +94,11 @@ function SenhaTablet({ tem, onSalvar }: { tem: boolean; onSalvar: (pin: string) 
 /** Partes do vídeo, em segundos. Mudou o vídeo, confira os tempos. */
 const PARTES = [["Começo", 0], ["iPad", 25.7], ["Android", 84.5], ["Cozinha", 125.7]] as const;
 
-/** O vídeo que mostra o tablet sendo preparado. Só baixa quando alguém aperta o play. */
+/** O vídeo que mostra o tablet sendo preparado. */
 function VideoTablet() {
-  const video = useRef<HTMLVideoElement>(null);
-  function irPara(s: number) {
-    const v = video.current;
-    if (!v) return;
-    v.currentTime = s;
-    void v.play().catch(() => { /* o navegador pode pedir o toque no play */ });
-  }
   return (
     <div>
-      <video ref={video} controls playsInline preload="none" poster="/video/tablet-na-mesa.jpg" aria-label="Como preparar o tablet da mesa e o da cozinha"
-        className="aspect-video w-full rounded-[14px] bg-jabuticaba">
-        <source src="/video/tablet-na-mesa.mp4" type="video/mp4" />
-      </video>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {PARTES.map(([nome, s]) => (
-          <button key={nome} type="button" onClick={() => irPara(s)}
-            className="flex items-center gap-1.5 rounded-[10px] bg-loucca-2 px-3.5 py-2.5 font-display font-bold transition hover:bg-loucca-3 active:scale-95">
-            <Play className="size-4" /> {nome}
-          </button>
-        ))}
-      </div>
+      <VideoAjuda arquivo="tablet-na-mesa" descricao="Como preparar o tablet da mesa e o da cozinha" partes={PARTES} />
       <p className="mt-2 text-sm text-tinta-2">No vídeo, a aba das plaquinhas aparece como “Mesas”. Agora ela é esta aqui: “QR e tablet”.</p>
     </div>
   );

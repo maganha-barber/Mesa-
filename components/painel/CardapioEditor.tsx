@@ -1,6 +1,6 @@
 "use client";
 import { useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Eye, ImagePlus, Pencil, Plus, ScanLine, Search, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, ImagePlus, Pencil, Play, Plus, ScanLine, Search, Trash2 } from "lucide-react";
 import { FotoPrato } from "@/components/FotoPrato";
 import { Sheet } from "@/components/Sheet";
 import { Pagination, usePagination } from "@/components/Pagination";
@@ -11,7 +11,10 @@ import { precoInicial, SEM_OPCOES, temOpcoes, type GrupoOpcoes, type OpcoesPrato
 import { Bloco, OpcoesEditor } from "./OpcoesEditor";
 import { centavos } from "@/lib/lerCardapio";
 import { EscanearCardapio } from "./EscanearCardapio";
+import { VideoAjuda } from "./VideoAjuda";
 import { noCardapio, type Cardapio } from "@/lib/rodizio";
+
+const PARTES_VIDEO = [["Começo", 0], ["Tirar a foto", 10.4], ["Conferir", 28.5], ["Foto do prato", 54.2], ["Criar na mão", 62.3]] as const;
 
 /** Nome vazio, grupo sem opção: avisa antes de mandar pro servidor. */
 function conferirOpcoes(o: OpcoesPrato): string | null {
@@ -46,6 +49,7 @@ export function CardapioEditor({ data, slug, refresh, onToggle }: {
 }) {
   const url = `/api/painel/${slug}`;
   const demo = data.restaurant.isDemo;
+  const [video, setVideo] = useState(false);
   const [cat, setCat] = useState<string>("todas");
   const [busca, setBusca] = useState("");
   const [editando, setEditando] = useState<Rascunho | null>(null);
@@ -91,6 +95,10 @@ export function CardapioEditor({ data, slug, refresh, onToggle }: {
       {feito && <p role="status" className="mb-5 rounded-[12px] bg-[#d5efdf] px-4 py-3 text-base font-semibold text-[#14532d]">{feito}</p>}
       {escaneando && <EscanearCardapio data={data} slug={slug} onClose={() => setEscaneando(false)} onPronto={(m) => { setEscaneando(false); setFeito(m); setCat("todas"); setBusca(""); refresh(); }} />}
 
+      <Sheet open={video} onClose={() => setVideo(false)} title="Como criar o cardápio" largo>
+        <VideoAjuda arquivo="escanear-cardapio" descricao="Como escanear o cardápio de papel e criar os pratos" partes={PARTES_VIDEO} />
+      </Sheet>
+
       {/* Barra: busca, categorias e prato novo */}
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <label className="flex min-w-0 flex-1 basis-60 items-center gap-2 rounded-[12px] bg-white px-4 py-3 focus-within:ring-2 focus-within:ring-jabuticaba">
@@ -105,6 +113,10 @@ export function CardapioEditor({ data, slug, refresh, onToggle }: {
         <button onClick={() => { setFeito(null); setEscaneando(true); }} disabled={demo}
           className="flex items-center gap-2 rounded-[12px] bg-white px-4 py-3 font-display text-base font-bold transition hover:bg-loucca-2 active:scale-95 disabled:opacity-40">
           <ScanLine className="size-5" /> Escanear cardápio
+        </button>
+        <button onClick={() => setVideo(true)}
+          className="flex items-center gap-2 rounded-[12px] bg-white px-4 py-3 font-display text-base font-bold transition hover:bg-loucca-2 active:scale-95">
+          <Play className="size-5" /> Ver o vídeo
         </button>
         <button onClick={novo} disabled={demo || data.categories.length === 0}
           className="flex items-center gap-2 rounded-[12px] bg-manga px-5 py-3 font-display text-base font-bold text-jabuticaba transition hover:bg-[#ffbd26] active:scale-95 disabled:opacity-40">
@@ -141,7 +153,7 @@ export function CardapioEditor({ data, slug, refresh, onToggle }: {
           <Acento className="w-12 text-manga" />
           <h2 className="font-display text-3xl font-extrabold tracking-[-0.02em]">O cardápio está vazio</h2>
           <p className="max-w-lg text-lg text-tinta-2">
-            Tem o cardápio no papel? Tire uma foto e o Mesaí cadastra os pratos e os preços pra você conferir. Ou crie um por um.
+            Tem o cardápio no papel? Tire uma foto e o Mesaí cadastra os pratos e os preços pra você conferir. Ou crie um por um. O vídeo ali em cima mostra como.
           </p>
           <div className="flex flex-wrap gap-3">
             <button onClick={() => { setFeito(null); setEscaneando(true); }} disabled={demo}
