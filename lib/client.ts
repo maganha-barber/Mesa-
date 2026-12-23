@@ -16,8 +16,8 @@ export async function api<T>(url: string, body?: unknown, signal?: AbortSignal):
   return data as T;
 }
 
-/** Busca e repete a cada `ms` (pausa com a aba escondida, volta na hora ao reaparecer). */
-export function usePolling<T>(url: string, ms = 3000) {
+/** Busca e repete a cada `ms` (pausa com a aba escondida, volta na hora ao reaparecer). `semPausa`: segue mesmo escondida, pra impressão. */
+export function usePolling<T>(url: string, ms = 3000, semPausa = false) {
   const ultimo = useRef({ texto: "", em: 0 });
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +53,15 @@ export function usePolling<T>(url: string, ms = 3000) {
     document.addEventListener("visibilitychange", onVis);
     return () => { clearInterval(id); document.removeEventListener("visibilitychange", onVis); };
   }, [refresh, ms]);
+
+  // Aba escondida: o Chrome segura o relógio da página (até 1 vez por minuto). O de um worker continua no ritmo.
+  useEffect(() => {
+    if (!semPausa) return;
+    const endereco = URL.createObjectURL(new Blob([`setInterval(() => postMessage(0), ${ms})`], { type: "text/javascript" }));
+    const relogio = new Worker(endereco);
+    relogio.onmessage = () => { if (document.visibilityState !== "visible") void refresh(); };
+    return () => { relogio.terminate(); URL.revokeObjectURL(endereco); };
+  }, [semPausa, refresh, ms]);
 
   return { data, error, status, refresh };
 }

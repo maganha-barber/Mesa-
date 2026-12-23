@@ -179,10 +179,61 @@ export function maisDias(paidUntil: string | null | undefined, dias: number, ago
   return new Date((Number.isFinite(fim) && fim > agora ? fim : agora) + dias * DIA).toISOString();
 }
 
+/* ───── Passar do mensal pro anual ───── */
+/** Cobrança do anual: o código leva quanto do mensal foi descontado, em centavos. */
+export const NSU_ANUAL = "mesai-anual-";
+export const creditoDoAnual = (nsu: string) => Number(/^mesai-anual-(\d+)-/.exec(nsu)?.[1] ?? 0);
+
+/** O anual já está pago e correndo? */
+export const anualCorrendo = (r: Datas, cobrancas: Paga[], agora = Date.now()) => periodoPago(r, agora) && ultimaPaga(cobrancas)?.months === 12;
+
+/**
+ * Quanto do mensal já pago ainda não foi usado, em dinheiro e em tempo. Refaz a linha do tempo dos pagamentos: dias grátis e de
+ * cortesia não valem dinheiro. `desde`: o que foi pago antes de uma devolução já voltou pra pessoa e não conta.
+ */
+function sobraDoMensal(r: Datas, cobrancas: Pick<Cobranca, "orderNsu" | "status" | "months" | "paidAt" | "amountCents">[], desde: string | null, agora: number) {
+  const nada = { cents: 0, ms: 0 };
+  if (!periodoPago(r, agora) || anualCorrendo(r, cobrancas, agora)) return nada;
+  const ate = Date.parse(r.paidUntil!);
+  let fim = (r.testeAte && Date.parse(r.testeAte)) || 0, cents = 0, ms = 0;
+  const pagas = cobrancas.filter((c) => c.status === "paga" && c.paidAt && c.amountCents > 100 && (!desde || Date.parse(c.paidAt) > Date.parse(desde)))
+    .sort((a, b) => Date.parse(a.paidAt!) - Date.parse(b.paidAt!));
+  for (const c of pagas) {
+    const pago = Date.parse(c.paidAt!);
+    // mesas extras e subida de plano valem do pagamento até o fim do que já estava pago
+    const inicio = c.months ? Math.max(pago, fim) : Math.max(pago, (r.testeAte && Date.parse(r.testeAte)) || 0);
+    const final = c.months ? Date.parse(novoPagoAte(new Date(inicio).toISOString(), c.months, 0)) : fim;
+    if (c.months) fim = final;
+    if (c.months > 1 || final <= inicio) continue;
+    const falta = Math.min(final, ate) - Math.max(agora, inicio);
+    if (falta <= 0) continue;
+    cents += Math.round(c.amountCents * Math.min(1, Math.ceil(falta / DIA) / Math.round((final - inicio) / DIA || 1)));
+    if (c.months) ms += falta;
+  }
+  return { cents, ms };
+}
+
+export interface CotacaoAnual { cheioCents: number; creditoCents: number; amountCents: number; ate: string; descricao: string }
+
+/** Pagar o anual agora: ele começa hoje e o que sobrou do mensal vira desconto. */
+export function cotarAnual(r: Restaurant, plano: Restaurant["plan"], cobrancas: Cobranca[], desde: string | null = null, agora = Date.now()): CotacaoAnual & { ms: number } {
+  const cheio = proximaCobranca({ ...r, plan: plano, proximoPlano: null, mesasExtras: plano === "mesa" && r.plan === "mesa" ? r.mesasExtras : 0, billing: "anual" }, agora);
+  const sobra = sobraDoMensal(r, cobrancas, desde, agora);
+  const creditoCents = Math.min(sobra.cents, cheio.amountCents - 100);
+  return { cheioCents: cheio.amountCents, creditoCents, amountCents: cheio.amountCents - creditoCents, ate: fimDoAnual(r, sobra.ms, agora), descricao: cheio.descricao, ms: sobra.ms };
+}
+
+/** Doze meses a partir de hoje, sem perder dias grátis ou de cortesia que ainda faltavam. */
+export function fimDoAnual(r: Datas, tirarMs: number, agora = Date.now()) {
+  const base = baseDoPeriodo(r);
+  return novoPagoAte(base ? new Date(Date.parse(base) - tirarMs).toISOString() : null, 12, agora);
+}
+
 /** O que um pagamento confirmado libera. */
 export type Libera =
   | { tipo: "meses"; meses: number; plano: Restaurant["plan"] | null }
   | { tipo: "dias"; dias: number; plano: Restaurant["plan"] | null }
+  | { tipo: "anual"; tirarMs: number; plano: Restaurant["plan"] } // troca o que sobrou do mensal por 12 meses
   | { tipo: "salao" }
   | { tipo: "mesas"; extras: number; quantas: number };
 
@@ -194,7 +245,7 @@ const DIAS_PRECO_SEGURO = 3;
  * é comparado com o preço de agora: se não cobre, o dinheiro vira dias de assinatura na mesma proporção. Ninguém perde nada
  * e ninguém ganha plano, mesa ou desconto que já passou.
  */
-export function oQueLibera(r: Restaurant, c: Pick<Cobranca, "orderNsu" | "description" | "amountCents" | "months" | "createdAt">, cobrancas: Paga[], agora = Date.now()): Libera {
+export function oQueLibera(r: Restaurant, c: Pick<Cobranca, "orderNsu" | "description" | "amountCents" | "months" | "createdAt">, cobrancas: Cobranca[], agora = Date.now(), desde: string | null = null): Libera {
   const pago = c.amountCents;
   const emDias = (precoCents: number, diasDoPreco: number, plano: Restaurant["plan"] | null): Libera =>
     ({ tipo: "dias", dias: Math.max(1, Math.floor((diasDoPreco * pago) / precoCents)), plano });
@@ -206,6 +257,13 @@ export function oQueLibera(r: Restaurant, c: Pick<Cobranca, "orderNsu" | "descri
 
   const plano = planoDaCobranca(c.description);
   if (!plano) return { tipo: "meses", meses: c.months, plano: null }; // teste de R$ 1,00, que só o admin abre
+  if (c.orderNsu.startsWith(NSU_ANUAL)) {
+    const q = cotarAnual(r, plano, cobrancas, desde, agora), dado = creditoDoAnual(c.orderNsu);
+    // o crédito encolhe a cada dia: o link aberto há pouco vale mesmo assim
+    const folga = agora - Date.parse(c.createdAt) < DIAS_PRECO_SEGURO * DIA ? Math.ceil((q.cheioCents / MESES_PAGOS_NO_ANO) * ((DIAS_PRECO_SEGURO + 1) / 28)) : 0;
+    if (pago + q.creditoCents + (dado ? folga : 0) < q.cheioCents) return emDias(q.cheioCents, 365, plano);
+    return { tipo: "anual", plano, tirarMs: q.creditoCents ? Math.round(q.ms * Math.min(1, dado / q.creditoCents)) : 0 };
+  }
   const extras = plano === "mesa" && r.plan === "mesa" ? r.mesasExtras ?? 0 : 0;
   const hoje = proximaCobranca({ ...r, plan: plano, proximoPlano: null, mesasExtras: extras, billing: c.months === 12 ? "anual" : "mensal" }, agora).amountCents;
   const extrasPagas = Number(/\+ (\d+) mesas? extra/.exec(c.description)?.[1] ?? 0);

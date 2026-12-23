@@ -1,6 +1,6 @@
 /* Cancelamento da assinatura: quanto devolver e até quando a casa funciona (Termos, "Arrependimento, cancelamento e reembolso").
  * Só contas, sem banco: roda no navegador e no servidor. */
-import { novoPagoAte, NSU_MESAS, NSU_SUBIDA, situacao, type Cobranca } from "./assinatura";
+import { creditoDoAnual, novoPagoAte, NSU_MESAS, NSU_SUBIDA, situacao, type Cobranca } from "./assinatura";
 import type { Restaurant } from "./types";
 
 /** Dias corridos pra desistir da primeira assinatura e receber tudo de volta (CDC, art. 49). */
@@ -59,9 +59,10 @@ export function cotarCancelamento(r: Pick<Restaurant, "paidUntil" | "testeAte" |
     const sobra = Math.min(12, faltam);
     // ninguém usou mais meses do que passaram desde o pagamento
     const usados = Math.min(12 - sobra, Math.floor((agora - Date.parse(c.paidAt!)) / (28 * DIA)) + 1);
-    if (sobra === 12) { devolver += valor(c); tirar += 12; faltam -= 12; continue; }
+    const credito = creditoDoAnual(c.orderNsu); // parte do mensal que virou pagamento do anual
+    if (sobra === 12) { devolver += valor(c) + credito; tirar += 12; faltam -= 12; continue; }
     // o anual custa 10 mensalidades, então cada mês usado vale um décimo dele
-    let parte = Math.max(0, valor(c) - Math.round((usados * c.amountCents) / 10));
+    let parte = Math.max(0, valor(c) + credito - Math.round((usados * (c.amountCents + credito)) / 10));
     // mesas extras e subida de plano compradas no meio do ano, na mesma regra
     for (const x of pagas) {
       if (x.months !== 0 || !(x.orderNsu.startsWith(NSU_MESAS) || x.orderNsu.startsWith(NSU_SUBIDA)) || Date.parse(x.paidAt!) < Date.parse(c.paidAt!)) continue;

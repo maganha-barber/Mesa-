@@ -5,7 +5,7 @@ import type { InfoCasa } from "./regras";
 import { ApiError } from "./erros";
 import { lerOpcoes, SEM_OPCOES } from "./opcoes";
 import { OPCOES_DEMO } from "./opcoes-demo";
-import { limiteDeMesas, maisDias, mesaForaDoPlano, novoPagoAte, type Libera, type Cobranca, baseDoPeriodo, cupomNaCasa, testeDaCasa, travada } from "./assinatura";
+import { limiteDeMesas, maisDias, mesaForaDoPlano, novoPagoAte, type Libera, type Cobranca, baseDoPeriodo, fimDoAnual, cupomNaCasa, testeDaCasa, travada } from "./assinatura";
 import { CUPOM_JA_USADO, chaveNome } from "./cupomUso";
 import type { AdminDados } from "./adminStats";
 import type { Cancelamento } from "./cancelamento";
@@ -576,6 +576,7 @@ export async function marcarCobrancaPaga(orderNsu: string, info: { invoiceSlug: 
   if (!r) return true;
   if (libera.tipo === "mesas") await entregarMesas(r.id, libera.extras, libera.quantas);
   else if (libera.tipo === "salao") Object.assign(r, { plan: "salao", proximoPlano: null, mesasExtras: 0 });
+  else if (libera.tipo === "anual") Object.assign(r, { paidUntil: fimDoAnual(r, libera.tirarMs), billing: "anual", plan: libera.plano, proximoPlano: null, cancelaEm: null }, libera.plano === "salao" ? { mesasExtras: 0 } : {});
   else {
     const base = baseDoPeriodo(r), plano = libera.plano ?? (libera.tipo === "meses" ? r.proximoPlano : null);
     r.paidUntil = libera.tipo === "meses" ? novoPagoAte(base, libera.meses) : maisDias(base, libera.dias);
