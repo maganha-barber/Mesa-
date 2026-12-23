@@ -1,6 +1,6 @@
 import { situacao } from "@/lib/assinatura";
 import { casaDoAdmin, requirePanelAccess } from "@/lib/auth";
-import { acrescentarMesas, confirmarPagamento, linkDePagamento, resumoAssinatura, trocarPeriodo, trocarPlano } from "@/lib/cobranca";
+import { acrescentarMesas, confirmarPagamento, linkDePagamento, pagarAnual, resumoAssinatura, trocarPeriodo, trocarPlano } from "@/lib/cobranca";
 import { cancelarAssinatura, resumoCancelamento, voltarAtras } from "@/lib/cancelar";
 import { corpo, handle } from "@/lib/http";
 import { limitar } from "@/lib/limite";
@@ -34,7 +34,7 @@ export async function POST(req: Request, { params }: Ctx) {
       await limitar(`cancelar:${slug}`, 10, 3600, "Muitas tentativas seguidas. Tente de novo daqui a pouco.");
       return voltarAtras(restaurant);
     }
-    if (["mesas", "plano", "periodo"].includes(txt(body.action)) && situacao(restaurant).tipo === "cancelada") throw new ApiError("A assinatura está cancelada. Pra mudar o plano ou as mesas, volte atrás ou assine de novo.", 409);
+    if (["mesas", "plano", "periodo", "anual"].includes(txt(body.action)) && situacao(restaurant).tipo === "cancelada") throw new ApiError("A assinatura está cancelada. Pra mudar o plano ou as mesas, volte atrás ou assine de novo.", 409);
     if (body.action === "mesas") {
       await limitar(`mesas:${slug}`, 30, 3600, "Muitas mudanças seguidas. Tente de novo daqui a pouco.");
       return acrescentarMesas(restaurant, tables.length, Number(body.quantas), Number(body.esperadoCents) || 0, await casaDoAdmin(slug, acesso.id));
@@ -52,6 +52,11 @@ export async function POST(req: Request, { params }: Ctx) {
       if (body.periodo !== "mensal" && body.periodo !== "anual") throw new ApiError("Escolha mensal ou anual");
       await trocarPeriodo(restaurant, body.periodo);
       return { ok: true };
+    }
+    if (body.action === "anual") {
+      await limitar(`pagar:${slug}`, 15, 3600, "Muitas cobranças abertas seguidas. Tente de novo daqui a pouco.");
+      if (body.plano !== "mesa" && body.plano !== "salao") throw new ApiError("Escolha o plano");
+      return pagarAnual(restaurant, tables.length, body.plano, Number(body.esperadoCents) || 0, await casaDoAdmin(slug, acesso.id));
     }
     if (body.action === "pagar") await limitar(`pagar:${slug}`, 15, 3600, "Muitas cobranças abertas seguidas. Tente de novo daqui a pouco.");
     if (body.action === "pagar") return { url: await linkDePagamento(restaurant) };

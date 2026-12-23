@@ -6,7 +6,7 @@ import { CancelarAssinatura, CancelarNaTrava, type InfoCancelamento } from "@/co
 import { GerenciarMesas } from "@/components/painel/GerenciarMesas";
 import { TrocarPlano } from "@/components/painel/TrocarPlano";
 import { api } from "@/lib/client";
-import { NSU_MESAS, proximaCobranca, situacao, type Cobranca, type Situacao } from "@/lib/assinatura";
+import { NSU_MESAS, proximaCobranca, situacao, type Cobranca, type CotacaoAnual, type Situacao } from "@/lib/assinatura";
 import { PLANOS, precoPlano, reais } from "@/lib/planos";
 import { brl, type Restaurant } from "@/lib/types";
 
@@ -150,7 +150,7 @@ export function FaixaAssinatura({ slug, restaurant, onPago }: { slug: string; re
 
 const METODO: Record<string, string> = { pix: "Pix", credit_card: "Cartão" };
 
-type InfoAssinatura = InfoCancelamento & { ligado: boolean; cobrancas: Cobranca[]; gratis?: boolean };
+type InfoAssinatura = InfoCancelamento & { ligado: boolean; cobrancas: Cobranca[]; gratis?: boolean; anual?: Record<Restaurant["plan"], CotacaoAnual> | null };
 
 /** Seção Assinatura: situação, próxima cobrança, mesas, troca de plano e histórico. */
 export function CartaoAssinatura({ slug, restaurant, mesas, onMudou }: { slug: string; restaurant: Restaurant; mesas: number; onMudou: () => void }) {
@@ -159,7 +159,7 @@ export function CartaoAssinatura({ slug, restaurant, mesas, onMudou }: { slug: s
   useEffect(() => {
     if (restaurant.isDemo) return;
     api<InfoAssinatura>(`/api/painel/${slug}/assinatura`).then(setInfo).catch(() => setInfo({ ligado: false, cobrancas: [], cancelamento: null, cotacao: null }));
-  }, [slug, restaurant.isDemo, restaurant.paidUntil, restaurant.cancelaEm, vez]);
+  }, [slug, restaurant.isDemo, restaurant.paidUntil, restaurant.cancelaEm, restaurant.plan, restaurant.billing, restaurant.mesasExtras, vez]);
   if (restaurant.isDemo) return null;
   const s = situacao(restaurant);
   const prox = proximaCobranca(restaurant);
@@ -177,7 +177,7 @@ export function CartaoAssinatura({ slug, restaurant, mesas, onMudou }: { slug: s
             {cancelada && info?.cancelamento && info.cancelamento.devolverCents > 0 && " Quer continuar? Pague a próxima mensalidade e a assinatura volta."}
           </p>
         </div>
-        {((!cancelada && !!info && !gratis) || !!info?.cancelamento?.devolverCents) && <BotaoPagar slug={slug} valorCents={prox.amountCents} />}
+        {((!cancelada && !!info && !gratis && !(restaurant.billing === "anual" && info.anual?.[restaurant.plan].creditoCents)) || !!info?.cancelamento?.devolverCents) && <BotaoPagar slug={slug} valorCents={prox.amountCents} />}
       </div>
       {pagas.length > 0 && (
         <ul className="mt-5 divide-y divide-loucca-3">
@@ -194,7 +194,7 @@ export function CartaoAssinatura({ slug, restaurant, mesas, onMudou }: { slug: s
       {info && !info.ligado && <p className="mt-4 text-sm text-tinta-2">O pagamento ainda não está ligado neste servidor.</p>}
     </section>
     {info && !cancelada && <GerenciarMesas slug={slug} restaurant={restaurant} mesas={mesas} cobrancas={info.cobrancas} gratis={gratis} onMudou={onMudou} />}
-    {info && !cancelada && <TrocarPlano slug={slug} restaurant={restaurant} mesas={mesas} cobrancas={info.cobrancas} gratis={gratis} onMudou={onMudou} />}
+    {info && !cancelada && <TrocarPlano slug={slug} restaurant={restaurant} mesas={mesas} cobrancas={info.cobrancas} anual={info.anual ?? null} gratis={gratis} onMudou={onMudou} />}
     {info && <CancelarAssinatura slug={slug} restaurant={restaurant} info={info} onMudou={() => { setVez((v) => v + 1); onMudou(); }} />}
     </>
   );

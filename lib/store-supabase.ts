@@ -7,7 +7,7 @@ import { hashPin, PIN_DEMO, pinConfere } from "./regras";
 import { supabaseAdmin } from "./supabaseAdmin";
 import { lerOpcoes, type OpcoesPrato } from "./opcoes";
 import { PLANOS, type Cupom, type Periodo, type PlanoId } from "./planos";
-import { limiteDeMesas, maisDias, mesaForaDoPlano, novoPagoAte, type Libera, type Cobranca, baseDoPeriodo, cupomNaCasa, testeDaCasa, travada } from "./assinatura";
+import { limiteDeMesas, maisDias, mesaForaDoPlano, novoPagoAte, type Libera, type Cobranca, baseDoPeriodo, fimDoAnual, cupomNaCasa, testeDaCasa, travada } from "./assinatura";
 import { CUPOM_JA_USADO, chaveNome, hashDoc, hashIp, hashTel } from "./cupomUso";
 import type { AdminDados } from "./adminStats";
 import type { Cancelamento } from "./cancelamento";
@@ -718,9 +718,10 @@ async function liberar(restaurantId: string, libera: Libera) {
   // dois pagamentos ao mesmo tempo: só grava se ninguém mexeu na data desde a leitura
   for (let tentativa = 0; tentativa < 4; tentativa++) {
     const casa: any = check(await db().from("restaurants").select("*").eq("id", restaurantId).single(), "casa paga");
-    const base = baseDoPeriodo(toRestaurant(casa)), plano = libera.plano ?? (libera.tipo === "meses" ? casa.next_plan : null);
+    const r = toRestaurant(casa), base = baseDoPeriodo(r), plano = libera.plano ?? (libera.tipo === "meses" ? casa.next_plan : null);
     const muda = db().from("restaurants").update({
-      paid_until: libera.tipo === "meses" ? novoPagoAte(base, libera.meses) : maisDias(base, libera.dias), payment_status: "ativo",
+      paid_until: libera.tipo === "anual" ? fimDoAnual(r, libera.tirarMs) : libera.tipo === "meses" ? novoPagoAte(base, libera.meses) : maisDias(base, libera.dias), payment_status: "ativo",
+      ...(libera.tipo === "anual" ? { billing: "anual" } : {}),
       ...(casa.cancel_at ? { cancel_at: null } : {}), // pagou de novo: a assinatura volta
       ...(plano ? { plan: plano } : {}), ...(plano && casa.next_plan ? { next_plan: null } : {}), // a descida marcada começa agora
       ...(plano === "salao" && casa.extra_tables ? { extra_tables: 0 } : {}),

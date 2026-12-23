@@ -1,9 +1,10 @@
 "use client";
 import { useState } from "react";
-import { ArrowLeftRight, BellRing, Check, ChefHat, ExternalLink, Receipt, Settings2 } from "lucide-react";
+import { ArrowLeftRight, BellRing, Check, ChefHat, ExternalLink, Printer, Receipt, Settings2 } from "lucide-react";
 import { DividirConta } from "@/components/DividirConta";
 import { MesasDaCasa } from "@/components/painel/GerenciarMesas";
 import { Sheet } from "@/components/Sheet";
+import { imprimirConta, lerImpressao } from "@/lib/comanda";
 import { brl, contaDaMesa, couvertDaMesa, mesasOcupadas, pct, type Call, type Order, type PanelView, type Table } from "@/lib/types";
 import { minutesAgo } from "./tempo";
 
@@ -83,12 +84,12 @@ export function Salao({ data, act, slug, refresh }: { slug: string; refresh: () 
           );
         })}
       </ul>
-      {aberta && <ContaDaMesa key={aberta.mesa.id} m={aberta} data={data} livres={livres.map((l) => l.mesa)} act={act} fechar={() => setAbertaId(null)} />}
+      {aberta && <ContaDaMesa key={aberta.mesa.id} m={aberta} data={data} livres={livres.map((l) => l.mesa)} act={act} slug={slug} fechar={() => setAbertaId(null)} />}
     </>
   );
 }
 
-function ContaDaMesa({ m, data, livres, act, fechar }: { m: MesaAgora; data: PanelView; livres: Table[]; act: (b: Record<string, unknown>) => Promise<boolean>; fechar: () => void }) {
+function ContaDaMesa({ m, data, livres, act, slug, fechar }: { slug: string; m: MesaAgora; data: PanelView; livres: Table[]; act: (b: Record<string, unknown>) => Promise<boolean>; fechar: () => void }) {
   const [modo, setModo] = useState<"nada" | "fechar" | "trocar">("nada");
   const [indo, setIndo] = useState(false);
   const conta = contaDaMesa(m.pedidos, data.restaurant.serviceFeePct, couvertDaMesa(data.restaurant, m.mesa));
@@ -125,6 +126,7 @@ function ContaDaMesa({ m, data, livres, act, fechar }: { m: MesaAgora; data: Pan
             <button onClick={() => setModo("trocar")} disabled={!outras.length} className={`${botao} flex-1 whitespace-nowrap bg-white`}><ArrowLeftRight className="size-5" /> Trocar mesa</button>
           </>}
           <a href={`/m/${m.mesa.token}`} target="_blank" rel="noreferrer" className={`${botao} flex-1 whitespace-nowrap bg-white`}><ExternalLink className="size-5" /> Abrir cardápio</a>
+          {m.pedidos.length > 0 && <button onClick={() => imprimirConta(data, m.mesa.id, lerImpressao(slug).papel)} className={`${botao} flex-1 whitespace-nowrap bg-white`}><Printer className="size-5" /> Imprimir conta</button>}
         </div>
       )
     }>

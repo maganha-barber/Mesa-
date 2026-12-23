@@ -59,6 +59,13 @@ export function inicioSessao(t: Pick<Table, "openedAt">, agora = Date.now(), dem
   return t.openedAt ? Math.max(Date.parse(t.openedAt), teto) : agora - 6 * 3600_000;
 }
 
+/** A conta aberta de uma mesa, com taxa e couvert: a mesma que o cliente vê. Pedido de quem já saiu não entra. */
+export function contaAberta(d: Pick<PanelView, "restaurant" | "tables" | "orders">, tableId: string) {
+  const mesa = d.tables.find((t) => t.id === tableId);
+  const pedidos = mesa ? mesasOcupadas([mesa], d.orders).get(tableId)?.pedidos ?? [] : [];
+  return contaDaMesa(pedidos, d.restaurant.serviceFeePct, couvertDaMesa(d.restaurant, mesa));
+}
+
 /** A conta que está aberta em cada mesa (pedidos não cancelados desde o início da sessão). */
 export function mesasOcupadas(tables: Table[], orders: Order[]) {
   const m = new Map<string, { pedidos: Order[]; totalCents: number }>();

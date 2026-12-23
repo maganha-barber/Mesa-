@@ -1,19 +1,39 @@
 import "server-only";
-import { custoDasExtras, custoDaSubida, limiteDeMesas, NSU_MESAS, NSU_SUBIDA, oQueLibera, periodoPago, proximaCobranca, situacao, ultimaPaga } from "./assinatura";
+import { anualCorrendo, cotarAnual, custoDasExtras, custoDaSubida, limiteDeMesas, NSU_ANUAL, NSU_MESAS, NSU_SUBIDA, oQueLibera, periodoPago, proximaCobranca, situacao, ultimaPaga, type CotacaoAnual } from "./assinatura";
 import { ApiError } from "./erros";
 import { conferirPagamento, criarLink, infinitepayLigada } from "./infinitepay";
 import { MAX_MESAS_EXTRAS, PLANOS, reais, type Periodo, type PlanoId } from "./planos";
-import { casaPorId, cobrancaPorNsu, criarMesas, dadosDoPagador, entregarMesas, getRestaurantAccess, liberarCasa, listarCobrancas, marcarCobrancaPaga, mudarPlano, salvarCobranca, somarExtras, tirarCupom, transacaoUsada } from "./store";
+import { cancelamentosDaCasa, casaPorId, cobrancaPorNsu, criarMesas, dadosDoPagador, entregarMesas, getRestaurantAccess, liberarCasa, listarCobrancas, marcarCobrancaPaga, mudarPlano, salvarCobranca, somarExtras, tirarCupom, transacaoUsada } from "./store";
 import type { Restaurant } from "./types";
 
 export const SITE = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://www.xn--mesa-ypa.com").replace(/\/$/, "");
 
 /** O que o painel mostra da assinatura. */
 export async function resumoAssinatura(r: Restaurant) {
-  const cobrancas = await listarCobrancas(r.id);
+  const [cobrancas, desde] = await Promise.all([listarCobrancas(r.id), ultimaDevolucao(r.id)]);
+  const cotar = (plano: PlanoId): CotacaoAnual => { const { cheioCents, creditoCents, amountCents, ate, descricao } = cotarAnual(r, plano, cobrancas, desde); return { cheioCents, creditoCents, amountCents, ate, descricao }; };
   // só as pagas: o link de uma cobrança aberta (como o teste de R$ 1,00 do admin) não aparece pra casa
   const pagas = cobrancas.filter((c) => c.status === "paga").map((c) => ({ ...c, url: "" }));
-  return { ligado: infinitepayLigada(), situacao: situacao(r), proxima: proximaCobranca(r), cobrancas: pagas };
+  return { ligado: infinitepayLigada(), situacao: situacao(r), proxima: proximaCobranca(r), cobrancas: pagas, anual: r.isDemo || anualCorrendo(r, cobrancas) ? null : { mesa: cotar("mesa"), salao: cotar("salao") } };
+}
+
+/** Quando a casa recebeu dinheiro de volta pela última vez: o que foi pago antes disso não vira desconto. */
+async function ultimaDevolucao(id: string) {
+  return (await cancelamentosDaCasa(id)).filter((c) => !c.desfeitoEm && c.devolverCents > 0).map((c) => c.criadoEm).sort().at(-1) ?? null;
+}
+
+/** Passar pro anual pagando agora, com o que sobrou do mensal descontado. O plano e o período mudam quando o pagamento confirma. */
+export async function pagarAnual(r: Restaurant, mesas: number, plano: PlanoId, esperadoCents: number, gratis = false): Promise<{ url?: string }> {
+  const max = plano === "mesa" ? PLANOS.mesa.limiteMesas + (r.plan === "mesa" ? r.mesasExtras ?? 0 : 0) : PLANOS.salao.limiteMesas;
+  if (mesas > max) throw new ApiError(`O plano ${PLANOS[plano].nome} vai até ${max} mesas e a casa tem ${mesas}.`, 409);
+  if (gratis) { await mudarPlano(r.id, { plan: plano, billing: "anual", proximoPlano: null }); return {}; }
+  const [cobrancas, desde] = await Promise.all([listarCobrancas(r.id), ultimaDevolucao(r.id)]);
+  if (anualCorrendo(r, cobrancas)) throw new ApiError("O anual já está pago.", 409);
+  const q = cotarAnual(r, plano, cobrancas, desde);
+  if (q.amountCents !== esperadoCents) throw new ApiError(`O valor agora é ${reais(q.amountCents)}. Confira e confirme de novo.`, 409);
+  const codigo = `${NSU_ANUAL}${q.creditoCents}-`, descricao = q.descricao + (q.creditoCents ? ` (${reais(q.creditoCents)} do mensal já descontados)` : "");
+  const aberta = cobrancas.find((c) => c.status === "aberta" && c.orderNsu.startsWith(codigo) && c.amountCents === q.amountCents && c.description === descricao && Date.now() - Date.parse(c.createdAt) < 86_400_000);
+  return { url: aberta?.url ?? await abrirCobranca(r, `${codigo}${r.id.slice(0, 8)}-${Date.now().toString(36)}`, { amountCents: q.amountCents, months: 12, descricao }) };
 }
 
 /** Link pra pagar a próxima mensalidade. Reaproveita o link aberto dos últimos 3 dias se o valor for o mesmo. */
@@ -112,6 +132,10 @@ export async function confirmarPagamento(p: { orderNsu: string; transactionNsu: 
   if (!check.pago || check.amountCents < c.amountCents) return false;
   const receipt = p.receiptUrl && /^https:\/\//.test(p.receiptUrl) ? p.receiptUrl.slice(0, 500) : null;
   const casa = await casaPorId(c.restaurantId);
-  const libera = oQueLibera(casa, c, await listarCobrancas(c.restaurantId));
-  return marcarCobrancaPaga(orderNsu, { invoiceSlug, transactionNsu, metodo: check.metodo, paidAmountCents: check.paidAmountCents || check.amountCents, receiptUrl: receipt }, libera).then(async (ok) => ok || (await cobrancaPorNsu(orderNsu))?.status === "paga");
+  const libera = oQueLibera(casa, c, await listarCobrancas(c.restaurantId), Date.now(), await ultimaDevolucao(c.restaurantId));
+  return marcarCobrancaPaga(orderNsu, { invoiceSlug, transactionNsu, metodo: check.metodo, paidAmountCents: check.paidAmountCents || check.amountCents, receiptUrl: receipt }, libera).then(async (ok) => {
+    // o cupom de desconto só vale no mensal (Termos, "Cupons")
+    if (ok && libera.tipo === "anual" && casa.coupon?.descontoCents) await tirarCupom(casa.id).catch((e) => console.error("[anual] cupom", e));
+    return ok || (await cobrancaPorNsu(orderNsu))?.status === "paga";
+  });
 }

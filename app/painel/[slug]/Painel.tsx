@@ -19,10 +19,11 @@ import { QrTablet } from "@/components/painel/QrTablet";
 import { Couvert, RodizioCard, TaxaServico } from "@/components/painel/Regras";
 import { Salao } from "@/components/painel/Salao";
 import { minutesAgo } from "@/components/painel/tempo";
+import { lerImpressao, salvarImpressao, type AjusteImpressao } from "@/lib/comanda";
 import { api, somChamado, somPedido, usePolling } from "@/lib/client";
 import { situacao } from "@/lib/estoque";
 import { supabaseBrowser, supabaseLigado } from "@/lib/supabaseBrowser";
-import { brl, contaDaMesa, couvertDaMesa, pct, type PanelView } from "@/lib/types";
+import { brl, contaAberta, pct, type PanelView } from "@/lib/types";
 import { useSecao } from "@/lib/useSecao";
 import { useTelaFixa } from "@/lib/useTelaFixa";
 import { useTemaDaCasa } from "@/lib/useTema";
@@ -52,7 +53,10 @@ export default function PainelPage() {
     if (supabaseLigado) await supabaseBrowser().auth.signOut();
     router.replace("/entrar");
   }
-  const { data, error, status, refresh } = usePolling<PanelView>(url, 3000);
+  // impressão ligada neste aparelho: o painel continua buscando pedidos mesmo minimizado
+  const [impressao, setImpressao] = useState<AjusteImpressao>({ ligada: false, contas: false, papel: 80 });
+  useEffect(() => { void Promise.resolve().then(() => setImpressao(lerImpressao(slug))); }, [slug]);
+  const { data, error, status, refresh } = usePolling<PanelView>(url, 3000, impressao.ligada || impressao.contas);
   // o painel veste as mesmas cores do cardápio da casa
   useTemaDaCasa(data?.restaurant.tema);
 
@@ -180,7 +184,7 @@ export default function PainelPage() {
             {!soComandas && <p className="max-w-2xl text-lg text-tinta-2">{TITULO[tab][1]}</p>}
           </div>
           <div className="flex flex-wrap gap-2">
-            <Impressao slug={slug} orders={data.orders} visivel={tab === "pedidos"} className={botaoTopo} />
+            <Impressao slug={slug} data={data} ajuste={impressao} onAjuste={(a) => { salvarImpressao(slug, a); setImpressao(a); }} visivel={tab === "pedidos"} className={botaoTopo} />
             {tab === "pedidos" && <>
               {soComandas && <button onClick={alternarSom} className={sound ? botaoTopo : `${botaoTopo} bg-manga! text-sobre-manga`}>{sound ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />} {sound ? "Som ligado" : "Ligar som"}</button>}
               <button onClick={() => telaCheia(!soComandas)} className={botaoTopo}>{soComandas ? <><Minimize className="size-5" /> Sair da tela cheia</> : <><Maximize className="size-5" /> Tela cheia</>}</button>
@@ -197,7 +201,7 @@ export default function PainelPage() {
                   <div className="font-display text-xl font-bold leading-tight">Mesa {c.tableNumber}</div>
                   <div className="text-base">{c.type === "conta" ? "pediu a conta" : "chamou o garçom"} · {minutesAgo(c.createdAt)}</div>
                   {c.type === "conta" && (() => {
-                    const conta = contaDaMesa(data.orders.filter((o) => o.tableId === c.tableId), data.restaurant.serviceFeePct, couvertDaMesa(data.restaurant, data.tables.find((t) => t.id === c.tableId)));
+                    const conta = contaAberta(data, c.tableId);
                     return <div className="preco mt-0.5 text-lg font-bold">{brl(conta.totalCents)}{(conta.taxaCents > 0 || conta.couvertCents > 0) && <span className="ml-1 font-sans text-sm font-normal">com {[conta.taxaCents > 0 && `${pct(conta.taxaPct)} de serviço`, conta.couvertCents > 0 && `couvert de ${conta.pessoas}`].filter(Boolean).join(" e ")}</span>}</div>;
                   })()}
                 </div>
